@@ -634,7 +634,7 @@ teste('IL300: IP1 ≈ K1·IF (K1 ≈ 0,007) e IP2 ≈ IP1 (K3 ≈ 1)', () => {
 });
 
 // ---------------------------------------------------------------- placa perfurada
-teste('Placa perfurada: todos os exemplos montam dentro de 39 × 39 furos, sem peças sobrepostas e com todas as redes ligadas', () => {
+teste('Placa perfurada: todos os exemplos montam dentro da matriz de 34 × 34 furos, sem peças sobrepostas e com todas as redes ligadas', () => {
     for (const ex of EXEMPLOS) {
         const els = comIds(ex.els, ex.ligar), pl = PF.montar(els, lib(), { auto: true });
         const usados = new Map();

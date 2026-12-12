@@ -54,7 +54,7 @@ os demais são `PINO`. `Serial.xxx(` é trocado por funções do HAL antes de co
 Próximo: RP2040 (rp2040js) e compilar .ino no navegador.
 
 ## 5. Placa perfurada (`js/perfurada.js`, `js/perfurada-ui.js`) — feito
-Grade de 39 × 39 furos (2,54 mm, placa de 100 mm). Cada componente vira uma pegada (axial, radial, TO-92/TO-220 com a ordem
+Matriz de 34 × 34 furos de ~1 mm (2,54 mm; 1.156 furos, como as placas de 10 × 10 cm do mercado). Cada componente vira uma pegada (axial, radial, TO-92/TO-220 com a ordem
 dos pinos pelo modelo, DIP com o mapa do `* encapsulamento:` do subcircuito, módulo pelas barras da placa). As redes saem do
 mesmo `nos()` do simulador. Posições: maior peça primeiro, cada uma no lugar livre mais perto dos pinos já postos da mesma rede
 (as posições arrastadas ficam em `el.perf`). Ligações: busca em largura na grade, rede a rede (GND por último); o que não achar

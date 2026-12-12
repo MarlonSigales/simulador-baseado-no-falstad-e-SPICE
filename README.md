@@ -39,7 +39,7 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
   O firmware (setup/loop, digitalWrite, analogRead, PWM, delay, `Serial.print/println`, printf) usa os nomes da placa
   (`D13`, `A0`, `GPIO2`, `PC13`, `RB0`, `LED_BUILTIN`...), com ADC de 10 ou 12 bits e a tensão da placa (5 V ou 3,3 V).
   E o **Arduino Uno emulado** (ATmega328P) roda o .hex do Arduino IDE.
-- **🟫 Placa perfurada 10 × 10 cm:** monta o esquema numa placa de furos a 2,54 mm (39 × 39), com as pegadas dos
+- **🟫 Placa perfurada 10 × 10 cm:** monta o esquema numa placa de 34 × 34 furos (1.156) de ~1 mm a 2,54 mm, com as pegadas dos
   componentes, dos CIs (DIP, TO-92, TO-220, optoacopladores) e das placas de microcontrolador; arraste e gire as peças (R),
   as ligações são refeitas sozinhas (o que não tiver caminho vira jumper). Imprime em 1:1 o lado dos componentes (top),
   o lado da solda espelhado e a lista de materiais; baixa os dois lados em SVG. As posições ficam salvas no circuito.

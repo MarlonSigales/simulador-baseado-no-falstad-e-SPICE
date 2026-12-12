@@ -18,7 +18,7 @@
 
     const PASSO = 2.54; // mm entre furos
     const PLACA_MM = 100;
-    const N_FUROS = Math.floor(PLACA_MM / PASSO); // 39 × 39
+    const N_FUROS = 34; // matriz comum das placas de 10 × 10 cm: 34 × 34 = 1.156 furos de ~1 mm (margem de ~8 mm em volta)
 
     // ------------------------------------------------------------ pegadas (pads em furos; corpo para o desenho)
     const pad = (dx, dy, pino, rotulo, num) => ({ dx, dy, pino, rotulo: rotulo || '', num });
@@ -316,7 +316,7 @@
             L.push(`<text x="0.25" y="${Y(i) + 0.4}" font-size="0.9" fill="#888">${i + 1}</text>`);
         }
         let furos = '';
-        for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) furos += `<circle cx="${X(i).toFixed(2)}" cy="${Y(j).toFixed(2)}" r="0.45"/>`;
+        for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) furos += `<circle cx="${X(i).toFixed(2)}" cy="${Y(j).toFixed(2)}" r="0.5"/>`;
         L.push(`<g fill="none" stroke="#b9c2c0" stroke-width="0.12">${furos}</g>`);
         if (opcoes.ligacoes !== false) {
             const larg = solda ? 0.9 : 0.45, cor = solda ? '#222' : '#5b8f86';
