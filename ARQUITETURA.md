@@ -17,6 +17,13 @@ Tudo roda no navegador: HTML, CSS e JavaScript puros, sem servidor e sem CDN. Qu
   MOSFET nível 1 (VTO, KP, LAMBDA, W, L), amp-op ideal com saturação.
 - Ainda sem: capacitâncias de junção (CJO, CJE, CJC, TT), temperatura, BSIM, fontes B, chaves S/W, XSPICE.
 
+**Desempenho em alta frequência.** Circuito linear: a matriz só muda com o passo ou com uma chave, então a LU é guardada e cada
+passo faz só a substituição (O(n²)). Passo automático = 1/50 do período da fonte mais rápida (1/100 na quadrada).
+**Junções (`QJ`).** Carga Q(v) = depleção (CJ0, VJ, M, FC, linear acima de FC·VJ) + TT·I(v); trapézio sobre a carga, linearizado
+a cada iteração de Newton (é o mesmo tratamento do SPICE). Diodo: CJO/TT; BJT: CJE/TF e CJC/TR.
+**Fontes comportamentais (`B`).** A expressão é compilada uma vez (`compilarExpressao`, só símbolos conhecidos); no Newton,
+as derivadas em relação a cada V()/I() são numéricas e entram como transcondutâncias (modo I) ou na linha do ramo (modo V).
+
 ## 2. Biblioteca e Caixa SPICE (`js/spice.js`, `js/biblioteca.js`) — feito
 - Fontes: pasta escolhida no navegador (lê subpastas), arquivos soltos, texto colado e a pasta `modelos/` do repositório
   (listada em `modelos/indice.json`, que `node tests/gerar-embutidos.js` atualiza).

@@ -47,8 +47,10 @@ R1 A B 1k ; comentário
 });
 
 teste('Subcircuito com elemento sem suporte é marcado', () => {
-    const r = S.lerBiblioteca('.subckt Z A B\nB1 A B V=V(A)*2\n.ends');
-    ok(!r.subckts[0].suporte.ok && r.subckts[0].suporte.falta[0] === 'elemento B');
+    const r = S.lerBiblioteca('.subckt Z A B\nT1 A 0 B 0 Z0=50 TD=1n\n.ends');
+    ok(!r.subckts[0].suporte.ok && r.subckts[0].suporte.falta[0] === 'elemento T');
+    const r2 = S.lerBiblioteca('.subckt Z A B\nB1 A B V=foo(V(A))\n.ends');
+    ok(!r2.subckts[0].suporte.ok && /desconhecido/.test(r2.subckts[0].suporte.falta[0]), r2.subckts[0].suporte.falta[0]);
 });
 
 // ---------------------------------------------------------------- motor
@@ -427,6 +429,20 @@ teste('Microcontrolador (C): PWM no filtro RC dá a média', () => {
     ok(vc > 0.1 && vc < 1.5, `Vc = ${vc} (ciclo 16/255 → ~0,31 V)`);
 });
 
+teste('Bibliotecas do Arduino: Servo gera pulso de ~1,5 ms a cada 20 ms; LCD e Serial.parseInt pelo monitor serial', () => {
+    const s = simMCU('mcu-servo-lcd'), id = s.els.find((e) => e.tipo === 'mcu').id, r = s.els.find((e) => e.tipo === 'resistor');
+    s.rodar(0.05);
+    ok(s.g.enviar(id, '45\n'), 'enviar');
+    s.rodar(0.06);
+    const st = s.g.estado(id);
+    ok(!st.erro, st.erro);
+    ok(/Servo em 45/.test(st.serial), st.serial);
+    ok(st.lcd && /Angulo: 45/.test(st.lcd[0]), JSON.stringify(st.lcd));
+    // largura do pulso no D9 (tensão no resistor de carga)
+    let alto = 0, tot = 0;
+    s.rodar(0.04, (m) => { tot++; if (Math.abs(m.v(s.net.pinos[r.id][0]) - m.v(s.net.pinos[r.id][1])) > 2.5) alto++; });
+    perto(alto / tot * 0.02, 544e-6 + (2400e-6 - 544e-6) * 45 / 180, 60e-6, 'largura do pulso');
+});
 teste('Microcontrolador (C): erro de compilação vira mensagem com a linha do usuário', () => {
     const f = new MCU.FirmwareC('void setup() {\n  int x = ;\n}\nvoid loop() {}\n', { vdd: 5, ips: 1e6 });
     ok(f.erro && /linha 2/.test(f.erro), f.erro);
@@ -608,7 +624,7 @@ teste('Optoacopladores: todos os subcircuitos da biblioteca têm encapsulamento'
     const r = S.lerBiblioteca(EMB['optoacopladores.lib']), nomes = r.subckts.map((x) => x.nome);
     ok(nomes.length >= 12, 'só ' + nomes.length);
     ['PC817', 'TLP521', '4N25', '4N35', '6N137', 'IL300', 'HCNR201'].forEach((n) => ok(nomes.includes(n), 'falta ' + n));
-    r.subckts.forEach((x) => ok(x.encapsulamento || /VTL|H11F/.test(x.nome), x.nome + ' sem encapsulamento'));
+    r.subckts.forEach((x) => ok(x.encapsulamento, x.nome + ' sem encapsulamento'));
 });
 teste('PC817: com IF = 10 mA e VCE = 5 V o CTR fica entre 50 % e 600 %', () => {
     const L = lib();
@@ -694,6 +710,54 @@ teste('Stripboard: nenhuma tira (entre cortes) junta pinos de redes diferentes; 
     ok(Object.values(g).every((t) => /M02\*|M30/.test(t)), 'fim dos arquivos');
     const z = PF.zip(g);
     ok(z[0] === 0x50 && z[1] === 0x4b && z.length > 500, 'zip');
+});
+teste('Fonte comportamental B e E VALUE: VTL5C3 (LED + LDR) e H11F1 agora no tempo real', () => {
+    const L = lib();
+    ['VTL5C3', 'H11F1'].forEach((n) => ok(L.subckt(n).suporte.ok, n + ': ' + L.subckt(n).suporte.falta));
+    // H11F1: com 16 mA no LED a resistência do FET fica perto de 200 Ω
+    const c = emVolta({ tipo: 'caixa', pos: [400, 300], rot: 0, props: { modelo: 'H11F1' } }, [
+        [0, { tipo: 'fonteI', props: { I: '16m' } }], [1, { tipo: 'fio', props: {} }],
+        [2, { tipo: 'fonteV', props: { V: '0.1' } }], [3, { tipo: 'fio', props: {} }]], L);
+    c.ger[0].p.reverse(); c.ger[2].p.reverse();
+    const net = Circuito.construir(c.els, L), m = rodar(new Motor(net), 1e-5, 1e-3);
+    const i = Math.abs(corrente(net, m, c.ger[2].id));
+    perto(0.1 / i, 201, 20, 'R do foto-FET');
+    // E com VALUE: comparador
+    const net2 = { nNos: 3, prims: [] };
+    const ctx = { prims: net2.prims, avisos: [], no: (() => { let k = 3; return () => k++; })(), buscarModelo: () => null, buscarSubckt: () => null };
+    S.expandir({ nos: ['IN', 'OUT'], corpo: ['E1 OUT 0 VALUE={V(IN)>2.5 ? 5 : 0}'], modelos: [] }, [1, 2], 'X', ctx);
+    net2.prims.push({ tipo: 'V', nome: 'VIN', nos: [1, 0], fonte: { forma: 'dc', dc: 3 } }, { tipo: 'R', nome: 'RL', nos: [2, 0], valor: 1e3 });
+    const m2 = rodar(new Motor(net2), 1e-6, 1e-5);
+    perto(m2.v(2), 5, 1e-6, 'comparador');
+});
+teste('Jogo de missões: evento dá XP uma vez só e sobe o nível', () => {
+    const J = require('../js/gamificacao.js');
+    let r = J.registrar(J.novoEstado(), 'exemplo');
+    ok(r.ganhou.length === 1 && r.estado.xp === 10, JSON.stringify(r.estado));
+    r = J.registrar(r.estado, 'exemplo'); ok(r.ganhou.length === 0 && r.estado.xp === 10, 'repetiu');
+    let e = r.estado; J.MISSOES.forEach((m) => { e = J.registrar(e, m.evento).estado; });
+    ok(Object.keys(e.feitas).length === J.MISSOES.length && J.nivel(e.xp).indice >= 3, 'nível ' + J.nivel(e.xp).indice + ' xp ' + e.xp);
+});
+teste('Junção não linear: tempo de recuperação reversa do 1N4148 cresce com TT (≈ TT·ln(1+IF/IR))', () => {
+    const dur = (aj) => {
+        const els = comIds([{ tipo: 'fonteV', p: [[0, 160], [0, 0]], props: { forma: 'quadrada', amplitude: '5', freq: '1meg', offset: '0', duty: '0.5' } },
+            { tipo: 'resistor', p: [[0, 0], [160, 0]], props: { R: '1k' } }, { tipo: 'diodo', p: [[160, 0], [160, 160]], props: { modelo: '1N4148', ajustes: aj } },
+            { tipo: 'fio', p: [[0, 160], [160, 160]] }, { tipo: 'terra', pos: [0, 160], rot: 0 }]);
+        const net = Circuito.construir(els, lib()), m = new Motor(net), r = els[1];
+        let n = 0;
+        for (let i = 0; i < 2000; i++) { m.passo(1e-9); const ir = (m.v(net.pinos[r.id][0]) - m.v(net.pinos[r.id][1])) / 1000; if (i > 1000 && ir < -2e-3) n++; }
+        return n;
+    };
+    const d20 = dur(''), d0 = dur('TT=0'), d100 = dur('TT=100n');
+    ok(d0 < 6 && d20 > 9 && d20 < 22 && d100 > 3 * d20, `${d0} ${d20} ${d100}`);
+});
+teste('Alta frequência: filtro LC em 100 MHz com passo de 0,2 ns (LU reaproveitada) dá ~0,45 V na saída', () => {
+    const ex = EXEMPLOS.find((e) => e.id === 'rf-100mhz'), els = comIds(ex.els), net = Circuito.construir(els, lib()), m = new Motor(net);
+    const vo = () => m.v(net.pinos[els[4].id][0]) - m.v(net.pinos[els[4].id][1]);
+    let mx = 0;
+    for (let i = 0; i < 5000; i++) { m.passo(0.2e-9); if (i > 3000) mx = Math.max(mx, Math.abs(vo())); }
+    perto(mx, 0.447, 0.02, 'pico');
+    ok(m.fatoracoes === 1, 'fatorou ' + m.fatoracoes + ' vezes');
 });
 teste('Placa perfurada: cada placa de MCU (exceto Mega) entra como módulo/DIP com os pinos certos', () => {
     for (const [id, pl] of Object.entries(Pl.PLACAS)) {

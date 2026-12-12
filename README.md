@@ -45,6 +45,13 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
   com a distância entre as fileiras escolhida por clique); arraste e gire as peças (R),
   as ligações são refeitas sozinhas (o que não tiver caminho vira jumper). Imprime em 1:1 o lado dos componentes (top),
   o lado da solda espelhado e a lista de materiais; baixa os dois lados em SVG. As posições ficam salvas no circuito.
+- **Alta frequência (até 100 MHz):** passo de tempo `auto` (1/50 do período do sinal mais rápido), velocidades de 10 µs a 1 ns
+  simulados por segundo, osciloscópio a partir de 1 ns/div e matriz fatorada uma vez só nos circuitos lineares. Exemplo:
+  filtro LC em 100 MHz. Junções com capacitância não linear e tempo de trânsito (TT, TF, TR) como no SPICE.
+- **Fontes comportamentais** `B` (I=/V=) e `E`/`G` com `VALUE={…}` no tempo real (V(), I(), time, funções e condições).
+- **Bibliotecas do Arduino no firmware C:** `Serial.read/available/parseInt` (campo de envio no monitor serial), `Servo` e
+  `LiquidCrystal` (o visor aparece no bloco); botão para abrir um `.ino` no editor.
+- **Missões e medalhas** (o mesmo jogo da Central de Aplicativos), no topo da página.
 - **Duplo clique** num componente abre a janela de propriedades com a tabela de parâmetros do modelo SPICE (valor do `.model`
   e o ajuste só deste componente), "Voltar ao modelo" e "Salvar como modelo novo"; na Caixa SPICE mostra o subcircuito.
 - **Optoacopladores** (`modelos/optoacopladores.lib`): PC817, TLP521, 4N25, 4N35, CNY17-3, 4N33 (Darlington), 6N137
@@ -76,7 +83,7 @@ subpasta em `modelos/` e rode `node tests/gerar-embutidos.js`.
 
 ## Testes
 
-`node tests/testes.js` (64 testes, inclusive placas, optoacopladores e placa perfurada;: motor contra a teoria, leitor SPICE, biblioteca, Caixa SPICE, exemplos e netlist).
+`node tests/testes.js` (71 testes, inclusive placas, optoacopladores, placa perfurada, stripboard, Gerber, 100 MHz, fontes B e bibliotecas do Arduino;: motor contra a teoria, leitor SPICE, biblioteca, Caixa SPICE, exemplos e netlist).
 
 ## Arquivos
 
@@ -95,6 +102,7 @@ js/app.js                controles, osciloscópio, propriedades, biblioteca, arq
 js/placas.js             pinagem física das placas e chips (Arduino, ESP32, NodeMCU, STM32, AVR, PIC)
 js/perfurada.js          placa perfurada: pegadas, posições, ligações na grade e SVG 1:1
 js/perfurada-ui.js       janela da placa perfurada (arrastar, girar, imprimir)
+js/gamificacao.js        missões e medalhas (mesmo jogo da Central)
 js/mcu.js                microcontrolador (firmware C e Arduino Uno emulado)
 js/analises.js           análises no ngspice (netlist, resultados, Fourier, Monte Carlo, gráficos)
 js/analises-ui.js        janela das análises

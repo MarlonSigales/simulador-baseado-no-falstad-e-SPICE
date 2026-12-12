@@ -68,6 +68,7 @@
             tela.addEventListener('dblclick', (ev) => { const g = ev.target.closest('[data-ref]'); const pc = g && this.placa.pecas.find((p) => p.ref === g.dataset.ref); if (pc && pc.peg.larguras) this.proximaFileira(pc); });
         },
         abrir() {
+            this.app.jogo('placa');
             this.sel = null;
             this.refazer();
             $('#dlg-perfurada').showModal();
@@ -161,13 +162,14 @@
                 case 'svg-top': this.app.baixar('placa-componentes.svg', PF.svg(this.placa, { lado: 'componentes', ligacoes: this.ligacoes, titulo: 'Simulador de Circuitos' }), 'image/svg+xml'); break;
                 case 'svg-solda': this.app.baixar('placa-solda.svg', PF.svg(this.placa, { lado: 'solda', titulo: 'Simulador de Circuitos' }), 'image/svg+xml'); break;
                 case 'imprimir': this.imprimir(); break;
-                case 'gerber': this.app.baixar('placa-gerber.zip', PF.zip(PF.gerber(this.placa)), 'application/zip'); this.app.aviso('Gerber de uma face: cobre embaixo, serigrafia em cima, contorno e furação (mm).'); break;
+                case 'gerber': this.app.jogo('imprimir'); this.app.baixar('placa-gerber.zip', PF.zip(PF.gerber(this.placa)), 'application/zip'); this.app.aviso('Gerber de uma face: cobre embaixo, serigrafia em cima, contorno e furação (mm).'); break;
                 case 'gabarito': this.abrirImpressao(PF.gabarito(), 'Gabarito dos módulos'); break;
                 case 'csv': this.app.baixar('lista-de-materiais.csv', '\ufeff' + PF.materiaisCSV(this.placa), 'text/csv'); break;
                 case 'fileiras': this.trocarFileiras(b.dataset.ref, +b.dataset.larg); break;
             }
         },
         imprimir() {
+            this.app.jogo('imprimir');
             const top = PF.svg(this.placa, { lado: 'componentes', ligacoes: this.ligacoes, titulo: 'Simulador de Circuitos' });
             const sol = PF.svg(this.placa, { lado: 'solda', titulo: 'Simulador de Circuitos' });
             const bom = PF.listaMateriais(this.placa).map((b) => `<tr><td>${esc(b.ref)}</td><td>${esc(b.valor)}</td><td>${esc(b.enc)}</td><td>${esc(b.pos)}</td></tr>`).join('');

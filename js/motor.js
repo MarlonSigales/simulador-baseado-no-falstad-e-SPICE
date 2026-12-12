@@ -93,6 +93,51 @@
         return true;
     }
 
+    /** Fatoração LU com pivotamento parcial, no lugar (A vira L\U); perm guarda a troca de linhas. */
+    function fatorar(A, n, perm) {
+        for (let i = 0; i < n; i++) perm[i] = i;
+        for (let k = 0; k < n; k++) {
+            let p = k, max = Math.abs(A[k * n + k]);
+            for (let i = k + 1; i < n; i++) { const v = Math.abs(A[i * n + k]); if (v > max) { max = v; p = i; } }
+            if (max < 1e-30) return false;
+            if (p !== k) { for (let j = 0; j < n; j++) { const t = A[k * n + j]; A[k * n + j] = A[p * n + j]; A[p * n + j] = t; } const t = perm[k]; perm[k] = perm[p]; perm[p] = t; }
+            const piv = A[k * n + k];
+            for (let i = k + 1; i < n; i++) {
+                const f = A[i * n + k] / piv;
+                A[i * n + k] = f;
+                if (f === 0) continue;
+                for (let j = k + 1; j < n; j++) A[i * n + j] -= f * A[k * n + j];
+            }
+        }
+        return true;
+    }
+    /** Resolve com a LU pronta: O(n²) em vez de O(n³). b entra e sai (solução). */
+    function substituir(LU, n, perm, b, tmp) {
+        for (let i = 0; i < n; i++) tmp[i] = b[perm[i]];
+        for (let i = 1; i < n; i++) { let s = tmp[i]; for (let j = 0; j < i; j++) s -= LU[i * n + j] * tmp[j]; tmp[i] = s; }
+        for (let i = n - 1; i >= 0; i--) { let s = tmp[i]; for (let j = i + 1; j < n; j++) s -= LU[i * n + j] * tmp[j]; tmp[i] = s / LU[i * n + i]; }
+        b.set(tmp);
+    }
+
+    /**
+     * Carga e capacitância de uma junção pn como no SPICE: depleção CJ0/(1−v/VJ)^M (linear acima de FC·VJ) mais difusão
+     * TT·IS·(e^(v/(N·VT))−1). Devolve [Q, dQ/dv].
+     */
+    function cargaJuncao(e, v) {
+        let Q = 0, C = 0;
+        if (e.cj0 > 0) {
+            const vj = e.vjun, m = e.m, fc = e.fc, f1 = vj / (1 - m) * (1 - Math.pow(1 - fc, 1 - m));
+            if (v < fc * vj) { const a = 1 - v / vj; Q = e.cj0 * vj / (1 - m) * (1 - Math.pow(a, 1 - m)); C = e.cj0 / Math.pow(a, m); }
+            else {
+                const f2 = Math.pow(1 - fc, 1 + m), f3 = 1 - fc * (1 + m), dv = v - fc * vj;
+                Q = e.cj0 * (f1 + (1 / f2) * (f3 * dv + m / (2 * vj) * (v * v - fc * fc * vj * vj)));
+                C = e.cj0 / f2 * (f3 + m * v / vj);
+            }
+        }
+        if (e.tt > 0) { const ex = Math.exp(Math.min(v / (e.n * VT), 80)); Q += e.tt * e.is * (ex - 1); C += e.tt * e.is * ex / (e.n * VT); }
+        return [Q, C];
+    }
+
     class Motor {
         /**
          * @param {{nNos:number, prims:Array}} net
@@ -109,7 +154,8 @@
             this.naoLineares = false;
             this.prims.forEach((p) => {
                 porNome[p.nome] = p;
-                if (['V', 'E', 'H', 'OP', 'VD', 'PINO'].includes(p.tipo)) p.ramo = ramo++;
+                if (['V', 'E', 'H', 'OP', 'VD', 'PINO'].includes(p.tipo) || (p.tipo === 'B' && p.modo === 'V')) p.ramo = ramo++;
+                if (p.tipo === 'B') this.naoLineares = true;
                 if (p.tipo === 'K2') {
                     // indutores acoplados: Γ = inversa de [[L1, M], [M, L2]]
                     const det = p.L1 * p.L2 - p.M * p.M;
@@ -120,6 +166,7 @@
                 if (p.tipo === 'LAMP') { const e = estadoAnterior && estadoAnterior[p.nome]; p.teta = e ? e.teta : 0; }
                 if (p.tipo === 'VD' && p.saida === undefined) p.saida = 0;
                 if (p.tipo === 'D') { p.m = modeloCom(PADRAO.D, p.modelo); p.vd = 0; this.naoLineares = true; }
+                if (p.tipo === 'QJ') { const e = estadoAnterior && estadoAnterior[p.nome]; p.qant = e ? e.q : 0; p.iant = e ? e.i : 0; p.vant = e ? e.v : 0; p.vj = p.vant; this.naoLineares = true; }
                 if (p.tipo === 'Q') { p.m = modeloCom(PADRAO.Q, p.modelo); p.pol = p.modelo && p.modelo.tipo === 'PNP' ? -1 : (p.pol || 1); p.vbe = 0; p.vbc = 0; this.naoLineares = true; }
                 if (p.tipo === 'M') {
                     p.m = modeloCom(PADRAO.M, p.modelo);
@@ -137,6 +184,12 @@
                 p.i = 0;
             });
             this.prims.forEach((p) => {
+                if (p.tipo === 'B') p.deps.forEach((d) => {
+                    if (d.t !== 'i') return;
+                    const r = porNome[d.ref];
+                    if (!r || r.ramo === undefined) throw new Error(`${p.nome}: I(${d.ref.split('.').pop()}) precisa de uma fonte de tensão com esse nome`);
+                    d.ramo = r.ramo;
+                });
                 if (p.tipo === 'F' || p.tipo === 'H') {
                     const r = porNome[p.ref];
                     if (!r || r.ramo === undefined) throw new Error(`${p.nome}: fonte de controle ${p.ref} não encontrada`);
@@ -167,7 +220,18 @@
             for (let it = 0; it < (this.naoLineares ? MAX_ITER : 1); it++) {
                 this.montar(dt, t1, it);
                 const A = this.A, b = this.b;
-                if (!resolver(A, b, n)) throw new Error('Circuito sem solução: verifique nós soltos, fontes de tensão em paralelo ou laço de indutores e fontes.');
+                if (!this.naoLineares) {
+                    // circuito linear: a matriz só muda quando muda o passo ou uma chave; reaproveita a LU (rápido em alta frequência)
+                    if (!this.Ac || this.Ac.length !== A.length) { this.Ac = new Float64Array(A.length); this.LU = new Float64Array(A.length); this.perm = new Int32Array(n); this.tmp = new Float64Array(n); this.luOk = false; }
+                    let igual = this.luOk;
+                    if (igual) for (let i = 0; i < A.length; i++) if (A[i] !== this.Ac[i]) { igual = false; break; }
+                    if (!igual) {
+                        this.Ac.set(A); this.LU.set(A);
+                        if (!fatorar(this.LU, n, this.perm)) { this.luOk = false; throw new Error('Circuito sem solução: verifique nós soltos, fontes de tensão em paralelo ou laço de indutores e fontes.'); }
+                        this.luOk = true; this.fatoracoes = (this.fatoracoes || 0) + 1;
+                    }
+                    substituir(this.LU, n, this.perm, b, this.tmp);
+                } else if (!resolver(A, b, n)) throw new Error('Circuito sem solução: verifique nós soltos, fontes de tensão em paralelo ou laço de indutores e fontes.');
                 // Newton amortecido (só com MOSFET): o passo inteiro é encolhido para nenhuma tensão mudar mais de 2 V
                 // por iteração. Encolher o vetor todo mantém as equações lineares (fontes, fios) coerentes; portas CMOS divergem sem isso.
                 let limitou = false;
@@ -265,6 +329,50 @@
                     }
                     case 'LAMP': cond(p, q, 1 / this.rLampada(e)); break;
                     case 'D': this.estampaDiodo(e, iter, cond, fonteI); break;
+                    case 'B': { // fonte comportamental: linearização por derivadas numéricas em cada variável de controle
+                        const nd = e.deps.length, val = e.val || (e.val = new Float64Array(nd));
+                        for (let k = 0; k < nd; k++) { const d = e.deps[k]; val[k] = d.t === 'v' ? this.v(d.a) - this.v(d.b) : this.x[N + d.ramo]; }
+                        let f0 = e.f(val, t);
+                        if (!isFinite(f0)) f0 = 0;
+                        const gs = e.gs || (e.gs = new Float64Array(nd));
+                        let soma = f0;
+                        for (let k = 0; k < nd; k++) {
+                            const x0 = val[k], h = 1e-6 * (1 + Math.abs(x0));
+                            val[k] = x0 + h; const f1 = e.f(val, t); val[k] = x0;
+                            const g = isFinite(f1) ? (f1 - f0) / h : 0;
+                            gs[k] = g; soma -= g * x0;
+                        }
+                        if (e.modo === 'I') {
+                            // corrente de p para q pelo elemento = f0 + Σ g·(x − x0)
+                            fonteI(p, q, soma);
+                            for (let k = 0; k < nd; k++) {
+                                const d = e.deps[k], g = gs[k];
+                                if (!g) continue;
+                                if (d.t === 'v') { a(p, d.a, g); a(p, d.b, -g); a(q, d.a, -g); a(q, d.b, g); }
+                                else { ar(p, N + d.ramo, g); ar(q, N + d.ramo, -g); }
+                            }
+                        } else {
+                            const k = N + e.ramo;
+                            ar(p, k, 1); ar(q, k, -1); ra(k, p, 1); ra(k, q, -1);
+                            for (let j = 0; j < nd; j++) {
+                                const d = e.deps[j], g = gs[j];
+                                if (!g) continue;
+                                if (d.t === 'v') { ra(k, d.a, -g); ra(k, d.b, g); } else A[k * n + N + d.ramo] -= g;
+                            }
+                            b[k] = soma;
+                        }
+                        break;
+                    }
+                    case 'QJ': { // carga da junção (depleção + difusão TT·I): trapézio sobre a carga, linearizado na tensão atual
+                        let v = iter === 0 ? e.vant : this.v(p) - this.v(q);
+                        if (v > e.lim) v = e.lim; // limita para o exp() da difusão não estourar entre iterações
+                        e.vj = v;
+                        const [Q, Cv] = cargaJuncao(e, v), g = 2 * Cv / dt;
+                        const I0 = (2 / dt) * (Q - Cv * v - e.qant) - e.iant;
+                        e.geq = g; e.I0 = I0;
+                        cond(p, q, g); fonteI(p, q, I0);
+                        break;
+                    }
                     case 'Q': this.estampaBJT(e, iter, a, b); break;
                     case 'M': this.estampaMOS(e, a, b); break;
                     case 'OP': {
@@ -389,6 +497,12 @@
                     case 'G': e.i = e.valor * (this.v(e.nos[2]) - this.v(e.nos[3])); break;
                     case 'F': e.i = e.valor * this.x[N + e.ramoRef]; break;
                     case 'D': e.i = e.id; break;
+                    case 'B': {
+                        if (e.modo === 'V') { e.i = -this.x[N + e.ramo]; break; }
+                        const val = e.deps.map((d) => (d.t === 'v' ? this.v(d.a) - this.v(d.b) : this.x[N + d.ramo]));
+                        e.i = e.f(val, this.t + dt); break;
+                    }
+                    case 'QJ': { const [Q] = cargaJuncao(e, v); e.i = (2 / dt) * (Q - e.qant) - e.iant; e.qant = Q; e.iant = e.i; e.vant = v; break; }
                     case 'VD': e.i = -this.x[N + e.ramo]; break;
                     case 'PINO': {
                         const vp = this.v(p);
@@ -458,6 +572,7 @@
             const s = {};
             this.prims.forEach((p) => {
                 if (p.tipo === 'C' || p.tipo === 'L') s[p.nome] = { v: p.vant, i: p.iant };
+                if (p.tipo === 'QJ') s[p.nome] = { q: p.qant, i: p.iant, v: p.vant };
                 if (p.tipo === 'K2') s[p.nome] = { ant: p.ant };
                 if (p.tipo === 'LAMP') s[p.nome] = { teta: p.teta };
                 if (p.tipo === 'RELE') s[p.nome] = { ligado: p.ligado };

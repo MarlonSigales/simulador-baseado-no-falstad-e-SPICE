@@ -77,10 +77,38 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    (botões na janela da placa ou duplo clique no módulo); fica em el.props.fileiras.
 37 [resolvido 12/12/2026] Licença trocada para MIT (livre, citando o autor), a pedido do autor, para permitir as bibliotecas do Bordodynov
    no repositório; subpastas de modelos/ viram bibliotecas carregadas sob demanda (botão na Biblioteca).
-38 [pendente] Pôr o pacote do Bordodynov em modelos/bordodynov/: o ambiente de desenvolvimento não acessa o ltwiki.org (bloqueado);
-   precisa liberar o domínio ou enviar o .zip.
+38 [resolvido 12/12/2026] Pacote do Bordodynov em modelos/bordodynov/ (lib/cmp, lib/sub e os .zip completos), com crédito e link do LTwiki.
 33 [futuro] Medir e confirmar as distâncias entre fileiras dos módulos marcados "conferir" (ESP32 30/38, NodeMCU v3, Blue Pill) e a barra D8–D13 do Uno.
 34 [futuro] Placa perfurada com ilhas em tiras (stripboard) e exportar Gerber para fresar.
+
+39 [resolvido 12/12/2026] Fileiras do ESP32/NodeMCU/Blue Pill também nas propriedades do microcontrolador.
+40 [resolvido 12/12/2026] Lista de materiais em CSV (agrupada, com ";" para o Excel em português).
+41 [resolvido 12/12/2026] Tamanhos de placa: 2×8, 3×7, 4×6, 5×7, 7×9, 8×12, 9×15, 10×10 (barramentos), 10×15 e 12×18 cm
+   (furos dos anúncios; os marcados "confira os furos" foram estimados pela medida).
+42 [resolvido 12/12/2026] Stripboard (tiras): cortes onde a tira junta redes diferentes e fios entre tiras; posição favorece a mesma tira.
+43 [resolvido 12/12/2026] Gerber de uma face (cobre embaixo, serigrafia, contorno) + furação Excellon num .zip (lido sem erro pelo gerbonara).
+44 [resolvido 12/12/2026] Roteamento com até 24 tentativas (redes que falharam primeiro, depois ordens sorteadas com semente fixa).
+45 [resolvido 12/12/2026] Gabarito 1:1 dos módulos (todas as larguras de fileira) para conferir com a placa física; régua de 100 mm.
+46 [resolvido 12/12/2026] Bibliotecas do Arduino no firmware C: Serial.read/available/peek/parseInt (campo de envio no monitor serial,
+   também para o Uno .hex pela USART), Servo (pulso de 20 ms) e LiquidCrystal/_I2C (visor no bloco e no painel). Abrir .ino no editor.
+47 [resolvido 12/12/2026] Junções não lineares: CJ(V) com VJ, M, FC e difusão TT (diodo; BJT com TF/TR), como no SPICE
+   (recuperação reversa do 1N4148 ≈ TT·ln(1+IF/IR)). MOSFET continua com CGS/CGD lineares.
+48 [resolvido 12/12/2026] Fontes comportamentais B (I=/V=) e E/G VALUE={…} no tempo real (expressões com V(), I(), time, funções e ?:);
+   H11F1 e VTL5C3 passam a rodar em tempo real; 10.024 dos 16.845 subcircuitos do Bordodynov ficam 100 % suportados.
+49 [resolvido 12/12/2026] Alta frequência até 100 MHz: passo automático (1/50 do período do sinal mais rápido), velocidades de
+   10 µs/s a 1 ns/s, osciloscópio de 1 ns/div, LU reaproveitada nos circuitos lineares; exemplo de filtro LC em 100 MHz.
+50 [resolvido 12/12/2026] Jogo de missões (14 medalhas, 6 níveis), igual ao da Central, no topo do simulador.
+51 [pendente] Compilar .ino de verdade (avr-gcc em WebAssembly): os pacotes que existem no npm são novos, de um mantenedor só,
+   têm 33–55 MB e licenças GPL/AGPL; aguardando decisão do autor antes de pôr em vendor/. Enquanto isso, o .ino roda no interpretador C.
+52 [pendente] Pasta de modelos na nuvem MEGA: falta o link/forma de acesso da pasta da equipe.
+53 [futuro] Ainda sem suporte no tempo real (para os subcircuitos que faltam do Bordodynov): .PARAM/PARAMS e {expressões} nos valores,
+   POLY/TABLE/LAPLACE, chaves S/W, JFET (J), acoplamento K, elementos A (digitais do LTspice).
+
+=== QA (12/12/2026, 3ª rodada)
+- node tests/testes.js: 71 de 71 (novos: stripboard sem tira misturando redes, Gerber/zip, filtro LC em 100 MHz com 1 fatoração,
+  recuperação reversa com TT, fonte B (H11F1 ≈ 200 Ω) e E VALUE, Servo/LCD/parseInt, jogo de missões).
+- Playwright 1440 e 390 px: os 10 exemplos rodam sem erro; Bordodynov cmp (0,3 s) e sub (4,9 s) carregam, 2N2222 do Bordodynov
+  simula; servo pelo monitor serial (LCD "Angulo: 120"); filtro de 100 MHz com passo automático de 0,2 ns; sem erro no console.
 
 === QA (12/12/2026, 2ª rodada)
 - 65 de 65 testes (novo: fonte no borne do canto, faixas com +V/GND, fios até as faixas, ESP32 com 0,9" e 1,0").

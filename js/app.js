@@ -14,7 +14,8 @@
     const CORES_OSC = ['#a8e156', '#ffd166', '#ff8a80', '#7cc4ff']; // claras, para o fundo escuro do osciloscópio
     const VELOCIDADES = [
         ['1', 'Tempo real (1×)'], ['0.1', 'Lenta (0,1×)'], ['0.01', 'Muito lenta (0,01×)'], ['0.001', 'Câmera lenta (0,001×)'],
-        ['0.0001', 'Ultra lenta (0,0001×)'], ['max', 'Máxima (o quanto der)']
+        ['0.0001', 'Ultra lenta (0,0001×)'], ['1e-5', '10 µs por segundo (sinais de ~100 kHz)'], ['1e-6', '1 µs por segundo (sinais de ~1 MHz)'],
+        ['1e-7', '100 ns por segundo (sinais de ~10 MHz)'], ['1e-8', '10 ns por segundo (sinais de ~100 MHz)'], ['1e-9', '1 ns por segundo (bordas de ns)'], ['max', 'Máxima (o quanto der)']
     ];
     const salvarLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
     const lerLS = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
@@ -49,6 +50,7 @@
             this.montarBiblioteca();
             if (window.AnalisesUI) window.AnalisesUI.montar(this);
             if (window.PerfuradaUI) window.PerfuradaUI.montar(this);
+            if (window.Jogo && window.Jogo.ui) window.Jogo.ui.montar();
             $('#dlg-prop').addEventListener('close', () => { const el = this.ed.el(this.dlgPropEl); this.dlgPropEl = null; this.mostrarPropriedades(el && this.ed.sel === el.id ? el : this.ed.selecionado()); });
             const salvo = lerLS(CHAVE_CIRCUITO);
             if (salvo && Array.isArray(salvo.els) && salvo.els.length) this.abrirDados(salvo, true);
@@ -110,6 +112,7 @@
             if (botao) { botao.textContent = `✔ ${nome} carregada (${lista.length} arquivos)`; }
             this.listarBiblioteca(); this.reconstruir();
             this.aviso(`Biblioteca ${nome} carregada: use a busca da Biblioteca.`);
+            if (/bordodynov/i.test(nome)) this.jogo('bordodynov');
         },
         guardarBiblioteca() {
             const o = this.lib.exportar();
@@ -153,7 +156,28 @@
         mudouTopologia() { this.opOverlay = null; this.reconstruir(); this.guardar(); },
         mudouValor(el) { this.opOverlay = null; this.reconstruir(); this.guardar(); if (el && el.id === this.ed.sel) this.mostrarPropriedades(el); },
 
+        /**
+         * Passo automático: 1/50 do período do sinal mais rápido das fontes (1/100 na quadrada, por causa das bordas), entre
+         * 1 ps e 100 µs. É o que permite simular de áudio a 100 MHz sem mexer no passo à mão.
+         */
+        passoSugerido() {
+            let fmax = 0, borda = Infinity;
+            this.ed.els.forEach((e) => {
+                const p = e.props || {};
+                if (p.forma === 'seno') fmax = Math.max(fmax, S.valor(p.freq) || 0);
+                if (p.forma === 'quadrada') fmax = Math.max(fmax, 2 * (S.valor(p.freq) || 0));
+                if (p.forma === 'pwl') { const ts = String(p.pontos || '').split(',').map((x) => S.valor(x.trim().split(/\s+/)[0])).filter((x) => isFinite(x)); for (let i = 1; i < ts.length; i++) if (ts[i] > ts[i - 1]) borda = Math.min(borda, ts[i] - ts[i - 1]); }
+                if (e.tipo === 'mcu' || e.tipo === 'arduino') borda = Math.min(borda, 2e-6);
+            });
+            let dt = 10e-6;
+            if (fmax > 0) dt = Math.min(dt, 1 / (fmax * 50));
+            if (isFinite(borda)) dt = Math.min(dt, borda / 10);
+            return Math.max(1e-12, Math.min(1e-4, dt));
+        },
+        ajustarPassoAuto() { if (this.dtAuto) this.dt = this.passoSugerido(); },
+        mostrarPasso() { const dt = $('#passo'); if (dt) dt.value = (this.dtAuto ? 'auto ' : '') + S.formatar(this.dt, 's').replace(/ /g, ''); },
         reconstruir() {
+            if (this.dtAuto) { const v = this.passoSugerido(); if (v !== this.dt) { this.dt = v; this.mostrarPasso(); } }
             const estados = this.motor ? this.motor.estados() : null;
             const t = this.motor ? this.motor.t : 0;
             this.erro = '';
@@ -247,6 +271,7 @@
         // Grade de 10 × 8 divisões. Cada traço tem grandeza (V, I, P), escala por divisão (auto ou fixa) e posição.
         // Todos os traços guardam as amostras juntos (mesmo índice = mesmo instante), alinhados pela direita.
         adicionarOsc(el, g, conf) {
+            if (!conf) this.jogo('osc');
             if (this.osc.some((o) => o.el === el.id && o.g === g)) return;
             if (this.osc.length >= 4) this.osc.shift();
             const usadas = this.osc.map((o) => o.cor);
@@ -409,7 +434,7 @@
             this.escolherFerramenta('selecionar');
             const sel = $('#exemplos');
             sel.innerHTML = '<option value="">Abrir exemplo…</option>' + Ex.EXEMPLOS.map((e) => `<option value="${e.id}">${esc(e.nome)}</option>`).join('');
-            sel.addEventListener('change', () => { if (sel.value) { this.abrirExemplo(sel.value); sel.value = ''; document.body.classList.remove('sidebar-aberta'); } });
+            sel.addEventListener('change', () => { if (sel.value) { this.abrirExemplo(sel.value); this.jogo('exemplo'); sel.value = ''; document.body.classList.remove('sidebar-aberta'); } });
         },
         escolherFerramenta(f) {
             this.ed.ferramenta = f;
@@ -422,18 +447,19 @@
             const vel = $('#velocidade');
             vel.innerHTML = VELOCIDADES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
             vel.value = this.velocidade;
-            vel.addEventListener('change', () => { this.velocidade = vel.value; this.acumulado = 0; this.guardar(); });
+            vel.addEventListener('change', () => { this.velocidade = vel.value; this.acumulado = 0; this.guardar(); if (vel.value !== 'max' && parseFloat(vel.value) <= 1e-6) this.jogo('altafreq'); });
             const dt = $('#passo');
             dt.addEventListener('change', () => {
+                if (/^a/i.test(dt.value.trim())) { this.dtAuto = true; this.ajustarPassoAuto(); this.guardar(); this.mostrarPasso(); return; }
                 const v = S.valor(dt.value);
-                if (v > 0 && v < 1) { this.dt = v; this.guardar(); } else this.aviso('Passo de tempo inválido (ex.: 10u, 1m).');
-                dt.value = S.formatar(this.dt, 's').replace(/ /g, '');
+                if (v > 0 && v < 1) { this.dt = v; this.dtAuto = false; this.guardar(); } else this.aviso('Passo de tempo inválido (ex.: 10u, 1m, 0.1n ou auto).');
+                this.mostrarPasso();
             });
             const cor = $('#vel-corrente');
             cor.addEventListener('input', () => { this.fatorCorrente = Math.pow(10, parseFloat(cor.value)); });
             $('#mostrar-corrente').addEventListener('change', (ev) => { this.mostrarCorrente = ev.target.checked; });
             const td = $('#osc-tdiv');
-            td.innerHTML = '<option value="auto">automático</option>' + [1e-6, 2e-6, 5e-6, 1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 5e-3, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5]
+            td.innerHTML = '<option value="auto">automático</option>' + [1e-9, 2e-9, 5e-9, 1e-8, 2e-8, 5e-8, 1e-7, 2e-7, 5e-7, 1e-6, 2e-6, 5e-6, 1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 5e-3, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5]
                 .map((v) => `<option value="${v}">${S.formatar(v, 's')}/div</option>`).join('');
             td.addEventListener('change', () => { this.oscTdiv = td.value; this.limparOsc(); this.guardar(); });
             $('#osc-trig').addEventListener('change', (ev) => { this.oscTrig = ev.target.value; this.guardar(); });
@@ -451,6 +477,7 @@
                 if (!f || !el) return;
                 f.text().then((t) => { this.antes(); el.props.hex = t; el.props.nomeHex = f.name; this.mudouValor(el); const st = this.gerente.estado(el.id); this.aviso(st && st.erro ? 'Erro no .hex: ' + st.erro : `${f.name} carregado no ${el.id}.`); });
             });
+            $('#fw-arquivo').addEventListener('change', (ev) => { const f = ev.target.files[0]; ev.target.value = ''; if (f) f.text().then((t) => { $('#fw-codigo').value = t; $('#fw-msg').textContent = `${f.name} aberto: clique em Carregar.`; }); });
             $('#fw-codigo').addEventListener('keydown', (ev) => {
                 if (ev.key === 'Tab') { ev.preventDefault(); const t = ev.target, i = t.selectionStart; t.value = t.value.slice(0, i) + '  ' + t.value.slice(t.selectionEnd); t.selectionStart = t.selectionEnd = i + 2; }
                 if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); this.carregarFirmware(); }
@@ -465,12 +492,18 @@
         acao(a, alvo) {
             const sel = this.ed.selecionado();
             switch (a) {
-                case 'rodar': this.rodando = !this.rodando; if (this.rodando && this.erro) this.reconstruir(); this.atualizarBotaoRodar(); break;
+                case 'rodar': this.rodando = !this.rodando; if (this.rodando) this.jogo('rodar'); if (this.rodando && this.erro) this.reconstruir(); this.atualizarBotaoRodar(); break;
                 case 'passo': if (this.motor && !this.erro) { try { this.motor.passo(this.dt); this.amostrarOsc(); } catch (e) { this.erro = e.message; this.mostrarAvisos(); } } break;
                 case 'reiniciar': this.reiniciar(); break;
                 case 'zoom-mais': this.ed.zoom(1.25); break;
                 case 'zoom-menos': this.ed.zoom(0.8); break;
                 case 'centralizar': this.enquadrar(); break;
+                case 'firmware-abrir-ino': $('#fw-arquivo').click(); break;
+                case 'serial-enviar': {
+                    const el = this.ed.selecionado(), inp = $('#serial-txt');
+                    if (el && inp && inp.value !== '') { if (!this.gerente.enviar(el.id, inp.value + '\n')) this.aviso('O firmware não está rodando.'); else this.jogo('serial'); inp.value = ''; }
+                    break;
+                }
                 case 'pm-aplicar': this.aplicarParametros(false); break;
                 case 'pm-limpar': this.aplicarParametros(true); break;
                 case 'pm-novo': this.aplicarParametros(false, true); break;
@@ -495,7 +528,7 @@
                 case 'desfazer': this.voltar(this.desfazer, this.refazer); break;
                 case 'refazer': this.voltar(this.refazer, this.desfazer); break;
                 case 'novo': if (confirm('Começar um circuito novo? O atual será apagado (salve antes se quiser).')) { this.antes(); this.ed.els = []; this.osc = []; this.listarOsc(); this.reiniciar(); this.guardar(); } break;
-                case 'salvar': this.baixar(`circuito-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(this.dados(), null, 1), 'application/json'); break;
+                case 'salvar': this.jogo('salvar'); this.baixar(`circuito-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(this.dados(), null, 1), 'application/json'); break;
                 case 'abrir': $('#abrir-json').click(); break;
                 case 'exportar-spice': this.baixar('circuito.cir', Circ.exportarSpice(this.ed.els, this.lib, { passo: String(this.dt), tempo: String(Math.max(this.dt * 2000, 0.02)) }), 'text/plain'); break;
                 case 'girar': if (sel && !C.DEFS[sel.tipo].bipolo) { this.antes(); sel.rot = ((sel.rot || 0) + 1) % 4; this.mudouTopologia(); } else if (sel) { this.antes(); sel.p.reverse(); this.mudouTopologia(); } break;
@@ -571,6 +604,7 @@
                 this.aviso(`Modelo ${nome} salvo na biblioteca e usado em ${el.id}.`);
             } else el.props.ajustes = aj.join(' ');
             this.mudouValor(el);
+            this.jogo('parametros');
         },
 
         excluirSelecao() {
@@ -612,6 +646,8 @@
             this.antes(); this.ed.deslocar(els, dx, dy); this.mudouTopologia();
         },
 
+        /** Evento do jogo de missões (medalhas e XP). */
+        jogo(evento) { if (window.Jogo && window.Jogo.ui && window.Jogo.ui.estado) window.Jogo.ui.registrar(evento); },
         selecionou(el, focar) {
             this.mostrarPropriedades(el);
             if (focar && el) $('#painel-prop').scrollIntoView({ block: 'nearest' });
@@ -682,7 +718,9 @@
             const leitura = d.bipolo
                 ? `<dl class="leitura"><dt>Tensão</dt><dd id="lei-v">${S.formatar(vv, 'V')}</dd><dt>Corrente</dt><dd id="lei-i">${S.formatar(inf.i, 'A')}</dd><dt>Potência</dt><dd id="lei-p">${S.formatar(Math.abs(vv * inf.i), 'W')}</dd></dl>`
                 : `<dl class="leitura">${(d.nomesPinos || (d.nomesPinosDe ? d.nomesPinosDe(el, this.lib) : ['pino'])).map((n, i) => `<dt>${esc(n)}</dt><dd>${S.formatar(inf.v[i], 'V')}</dd>`).join('')}</dl>`;
-            const serial = d.criarExecucao ? `<div class="campo"><span>Monitor serial (printf / Serial)</span><pre class="serial" id="serial-mon"></pre><p class="aviso-txt" id="mcu-erro"></p></div>` : '';
+            const serial = d.criarExecucao ? `<div class="campo"><span>Monitor serial (printf / Serial)</span><pre class="serial" id="serial-mon"></pre>
+                <div class="serial-envio"><input type="text" id="serial-txt" placeholder="enviar ao firmware (Serial.read / parseInt)" spellcheck="false"><button type="button" class="btn btn-secondary btn-sm" data-acao="serial-enviar">Enviar</button></div>
+                <pre class="lcd-visor" id="mcu-lcd" hidden></pre><p class="aviso-txt" id="mcu-erro"></p></div>` : '';
             box.innerHTML = `<div class="prop-topo"><b>${esc(el.id)}</b> <span>${esc(d.nome)}</span></div>
                 ${linhas}${serial}
                 ${leitura}
@@ -723,6 +761,8 @@
                 const st = this.gerente.estado(el.id);
                 const txt = st ? st.serial : '';
                 if (mon.textContent !== txt) { mon.textContent = txt; mon.scrollTop = mon.scrollHeight; }
+                const lcd = $('#mcu-lcd');
+                if (lcd) { const t = st && st.lcd ? st.lcd.join('\n') : ''; lcd.hidden = !t; if (lcd.textContent !== t) lcd.textContent = t; }
                 $('#mcu-erro').textContent = st && st.erro ? '⚠ ' + st.erro : (C.DEFS[el.tipo].tipo === 'arduino' && !el.props.hex ? '' : '');
             }
             if (!el || !C.DEFS[el.tipo].bipolo) return;
@@ -860,7 +900,7 @@
                 if (!r.els.length) throw new Error('Não achei componentes no texto (ele começa com "$ "?).');
                 this.antes();
                 this.abrirDados({ els: r.els, dt: r.dt || this.dt, velocidade: this.velocidade, osc: [] });
-                $('#dlg-falstad').close();
+                $('#dlg-falstad').close(); this.jogo('falstad');
                 this.aviso(`${r.els.length} elementos importados.` + (r.avisos.length ? ' ' + r.avisos.join(' · ') : ''));
             } catch (e) { msg.textContent = '⚠ ' + e.message; msg.className = 'fw-msg erro'; if (!$('#dlg-falstad').open) this.aviso('Link do Falstad: ' + e.message); }
         },
@@ -881,19 +921,21 @@
             this.mudouValor(el);
             const st = this.gerente.estado(el.id), msg = $('#fw-msg');
             if (st && st.erro) { msg.textContent = '⚠ ' + st.erro; msg.className = 'fw-msg erro'; }
-            else { msg.textContent = '✔ Firmware carregado: rodando junto com a simulação.'; msg.className = 'fw-msg ok'; }
+            else { msg.textContent = '✔ Firmware carregado: rodando junto com a simulação.'; msg.className = 'fw-msg ok'; this.jogo('firmware'); }
         },
 
         // ------------------------------------------------------------ arquivos
-        dados() { return { formato: 'simulador-falstad-spice', versao: 1, els: this.ed.els.map((e) => { const c = Object.assign({}, e); delete c._fase; return c; }), dt: this.dt, velocidade: this.velocidade, osc: this.osc.map((o) => ({ el: o.el, g: o.g, escala: o.escala, pos: o.pos })), oscN: this.oscN, oscTdiv: this.oscTdiv, oscTrig: this.oscTrig, oscNivel: this.oscNivel }; },
+        dados() { return { formato: 'simulador-falstad-spice', versao: 1, els: this.ed.els.map((e) => { const c = Object.assign({}, e); delete c._fase; return c; }), dt: this.dt, dtAuto: !!this.dtAuto, velocidade: this.velocidade, osc: this.osc.map((o) => ({ el: o.el, g: o.g, escala: o.escala, pos: o.pos })), oscN: this.oscN, oscTdiv: this.oscTdiv, oscTrig: this.oscTrig, oscNivel: this.oscNivel }; },
         guardar() { clearTimeout(this._g); this._g = setTimeout(() => salvarLS(CHAVE_CIRCUITO, this.dados()), 300); },
         abrirDados(d, silencioso) {
             if (!d || !Array.isArray(d.els)) { this.aviso('Arquivo de circuito inválido.'); return; }
             this.ed.els = d.els.filter((e) => C.DEFS[e.tipo]);
             this.dt = d.dt > 0 ? d.dt : 10e-6;
+            this.dtAuto = !!d.dtAuto;
             this.velocidade = VELOCIDADES.some(([v]) => v === d.velocidade) ? d.velocidade : '0.01';
             this.oscN = d.oscN || 5;
-            $('#passo').value = S.formatar(this.dt, 's').replace(/ /g, '');
+            if (this.dtAuto) this.dt = this.passoSugerido();
+            this.mostrarPasso();
             $('#velocidade').value = this.velocidade;
             this.oscTdiv = d.oscTdiv || 'auto'; this.oscTrig = d.oscTrig || 'livre'; this.oscNivel = d.oscNivel || '';
             $('#osc-tdiv').value = this.oscTdiv; $('#osc-trig').value = this.oscTrig; $('#osc-nivel').value = this.oscNivel;
@@ -910,7 +952,7 @@
             if (!ex) return;
             this.antes();
             const els = Ex.comIds(ex.els, ex.ligar);
-            this.abrirDados({ els, dt: ex.passo, velocidade: ex.velocidade || '0.01', osc: (ex.osc || []).map((o) => ({ el: els[o.el].id, g: o.g })), oscN: 5 });
+            this.abrirDados({ els, dt: ex.passo, dtAuto: !!ex.passoAuto, oscTdiv: ex.oscTdiv, velocidade: ex.velocidade || '0.01', osc: (ex.osc || []).map((o) => ({ el: els[o.el].id, g: o.g })), oscN: 5 });
             this.rodando = true; this.atualizarBotaoRodar();
             this.aviso(ex.dica);
         },
@@ -939,6 +981,7 @@
         /** Atalhos do teclado no padrão do simulador do Prof. Falstad (ver README). */
         ligarTeclas() {
             document.addEventListener('keydown', (ev) => {
+                if (ev.target.id === 'serial-txt' && ev.key === 'Enter') { ev.preventDefault(); this.acao('serial-enviar'); return; }
                 if (ev.target.closest('input, select, textarea')) return;
                 const k = ev.key, ctrl = ev.ctrlKey || ev.metaKey, kl = k.toLowerCase();
                 if (ctrl) {

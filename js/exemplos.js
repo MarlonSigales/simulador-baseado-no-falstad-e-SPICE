@@ -57,6 +57,21 @@
             ]
         },
         {
+            id: 'rf-100mhz', nome: 'Alta frequência: filtro LC passa-baixas em 100 MHz',
+            dica: 'Senoide de 100 MHz numa linha de 50 Ω com filtro LC (ressonância em 100 MHz): a saída cai de 0,5 V (em baixa frequência) para ~0,45 V. Passo automático (0,2 ns) e velocidade de 10 ns por segundo: cada ciclo leva 1 s na tela. Mude a frequência da fonte para 30meg ou 300meg e compare a saída.',
+            passo: 0.2e-9, passoAuto: true, velocidade: '1e-8', oscTdiv: '5e-9', osc: [{ el: 0, g: 'V' }, { el: 4, g: 'V' }],
+            els: [
+                b('fonteV', 64, 224, 64, 96, { forma: 'seno', amplitude: '1', freq: '100meg', offset: '0', fase: '0' }),
+                b('resistor', 64, 96, 192, 96, { R: '50' }),
+                b('indutor', 192, 96, 320, 96, { L: '79.6n' }),
+                b('capacitor', 320, 96, 320, 224, { C: '31.8p' }),
+                b('resistor', 448, 96, 448, 224, { R: '50' }),
+                b('fio', 320, 96, 448, 96),
+                b('fio', 64, 224, 448, 224),
+                u('terra', 64, 224)
+            ]
+        },
+        {
             id: 'emissor-comum', nome: 'Amplificador emissor comum (2N3904)',
             dica: 'Entrada de 20 mV a 1 kHz; compare a entrada e a saída no osciloscópio (ganho ≈ RC/RE).',
             passo: 5e-6, osc: [{ el: 9, g: 'V' }, { el: 14, g: 'V' }],
@@ -140,6 +155,48 @@ void loop() {
                 b('resistor', 448, 176, 544, 176, { R: '1k' }),
                 b('capacitor', 544, 176, 544, 256, { C: '10u' }),
                 u('terra', 544, 256)
+            ],
+            ligar: [[0, 'D9', [448, 176]]]
+        },
+        {
+            id: 'mcu-servo-lcd', nome: 'Arduino Nano: servo e LCD pelo monitor serial (bibliotecas Servo e LiquidCrystal)',
+            dica: 'Selecione o Nano, digite um ângulo (1 a 180) no campo do monitor serial e tecle Enter: o pulso no D9 muda (veja no osciloscópio) e o LCD mostra o ângulo.',
+            passo: 20e-6, velocidade: '0.1', osc: [{ el: 1, g: 'V' }],
+            els: [
+                u('mcu', 320, 240, 0, { placa: 'nano', firmware: `#include <Servo.h>
+#include <LiquidCrystal.h>
+
+Servo motor;
+LiquidCrystal lcd(12, 11, 5, 4, 3, 2);
+int angulo = 90;
+
+void setup() {
+  Serial.begin(9600);
+  motor.attach(9);
+  motor.write(angulo);
+  lcd.begin(16, 2);
+  lcd.print("Servo pronto");
+  Serial.println("Digite um angulo de 0 a 180");
+}
+
+void loop() {
+  if (Serial.available() > 0) {
+    int n = Serial.parseInt();
+    if (n > 0 && n <= 180) {           // o "Enter" que sobra depois do número dá parseInt() = 0: ignora
+      angulo = n;
+      motor.write(angulo);
+      lcd.clear();
+      lcd.print("Angulo: ");
+      lcd.print(angulo);
+      Serial.print("Servo em ");
+      Serial.println(angulo);
+    }
+  }
+  delay(10);
+}
+` }),
+                b('resistor', 448, 176, 448, 288, { R: '10k' }),
+                u('terra', 448, 288)
             ],
             ligar: [[0, 'D9', [448, 176]]]
         },

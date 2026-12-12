@@ -154,8 +154,8 @@ DP2 A2 K2 PD_LIN
 .ends OPTO_LINEAR
 
 * H11F1 (onsemi/Vishay) — DIP-6, saída foto-FET (resistor controlado pela luz, bilateral, para sinais analógicos).
-* R(saída) ≈ 200 Ω com IF = 16 mA e cresce com IF menor. Usa fonte comportamental B: roda nas Análises SPICE (ngspice);
-* no tempo real aparece como "parcial".
+* R(saída) ≈ 200 Ω com IF = 16 mA e cresce com IF menor. Usa fonte comportamental B (roda no tempo real
+* e no ngspice).
 * pinos: ANODO CATODO S1 S2
 * encapsulamento: DIP-6 1 2 4 6
 .subckt H11F1 A K S1 S2
@@ -167,8 +167,9 @@ RO S1 S2 300meg
 .ends H11F1
 
 * VTL5C3 (Excelitas/Vactrol) — LED + LDR, resistência ≈ 1,5 kΩ com 10 mA e ~10 MΩ apagado, resposta lenta (dezenas de ms).
-* Comportamental (fonte B, roda no ngspice); a lentidão da LDR vem do filtro RC na corrente equivalente.
+* Comportamental (fonte B, roda no tempo real e no ngspice); a lentidão da LDR vem do filtro RC na corrente equivalente.
 * pinos: ANODO CATODO R1 R2
+* encapsulamento: DIP-4 1 2 3 4 (corpo cilíndrico de 4 terminais; confira o gabarito do seu)
 .subckt VTL5C3 A K R1 R2
 D1 A NK LED_VTL
 VS NK K 0

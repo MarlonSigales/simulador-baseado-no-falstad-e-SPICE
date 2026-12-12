@@ -8,8 +8,8 @@
     <meta name="description" content="Simulador de circuitos em tempo real no navegador, com a usabilidade do simulador do Prof. Falstad e modelos SPICE (.model e .subckt) para os componentes.">
     <link rel="icon" type="image/png" href="img/icone-instagri.png">
     <link rel="apple-touch-icon" href="img/icone-instagri-180.png">
-    <link rel="stylesheet" href="css/style.css?v=20261212c">
-    <link rel="stylesheet" href="css/simulador.css?v=20261212c">
+    <link rel="stylesheet" href="css/style.css?v=20261212e">
+    <link rel="stylesheet" href="css/simulador.css?v=20261212e">
 </head>
 <body>
     <header class="topbar">
@@ -51,7 +51,7 @@
                         <button type="button" class="btn btn-primary btn-sm" data-acao="perfurada" title="Monta o circuito numa placa perfurada de 10 × 10 cm e imprime o desenho em escala 1:1">🟫 Placa perfurada</button>
                         <button type="button" class="btn btn-primary btn-sm" data-acao="analises" title="Ponto de operação, Bode, DC, transitório, ruído, Fourier, paramétrica, temperatura e Monte Carlo no ngspice">📊 Análises SPICE</button>
                         <label class="sim-campo">Velocidade <select id="velocidade"></select></label>
-                        <label class="sim-campo">Passo de tempo <input id="passo" type="text" value="10µs" size="6" spellcheck="false" title="Aceita sufixo SPICE: 1u, 10u, 1m"></label>
+                        <label class="sim-campo">Passo de tempo <input id="passo" type="text" value="10µs" size="9" spellcheck="false" title="Aceita sufixo SPICE (1u, 10u, 1m, 0.1n) ou auto: 1/50 do período do sinal mais rápido (de áudio até 100 MHz)"></label>
                         <span class="sim-campo">t = <b id="tempo-sim">0 s</b> <small title="Tempo simulado por segundo real">(<span id="razao">—</span>)</small></span>
                         <span class="sim-sep"></span>
                         <label class="sim-campo" title="Velocidade dos pontos de corrente"><input type="checkbox" id="mostrar-corrente" checked> Corrente <input type="range" id="vel-corrente" min="1" max="6" step="0.1" value="3.6"></label>
@@ -223,34 +223,38 @@
                     <li><code>analogWrite(p, 0–255)</code> → PWM 490 Hz</li>
                     <li><code>delay(ms)</code>, <code>delayMicroseconds(us)</code>, <code>millis()</code>, <code>micros()</code></li>
                     <li><code>map()</code>, <code>constrain()</code>, <code>random(a, b)</code>, <code>printf()</code> → monitor serial</li>
-                    <li>Pinos: 2–13 = D2–D13; A0–A5 = 14–19</li>
+                    <li><code>Serial.begin/print/println/available/read/parseInt</code> (digite no campo do monitor serial)</li>
+                    <li><code>#include &lt;Servo.h&gt;</code>: <code>attach</code>, <code>write</code>, <code>writeMicroseconds</code>, <code>read</code></li>
+                    <li><code>#include &lt;LiquidCrystal.h&gt;</code> (ou <code>_I2C</code>): <code>begin</code>, <code>print</code>, <code>setCursor</code>, <code>clear</code></li>
+                    <li>Nomes dos pinos da placa: <code>D13</code>, <code>A0</code>, <code>GPIO2</code>, <code>PC13</code>, <code>RB0</code>, <code>LED_BUILTIN</code></li>
                 </ul>
                 <p class="muted">Interpretador JSCPP: aceita a maior parte do C (int, double, vetores, laços, funções, ponteiros simples). Ctrl+Enter carrega.</p>
             </aside>
         </div>
         <p class="fw-msg" id="fw-msg"></p>
-        <div class="fw-botoes"><button type="button" class="btn btn-primary btn-sm" data-acao="firmware-carregar">▶ Carregar no microcontrolador</button><button type="button" class="btn btn-secondary btn-sm" data-acao="firmware-fechar">Fechar</button></div>
+        <div class="fw-botoes"><button type="button" class="btn btn-secondary btn-sm" data-acao="firmware-abrir-ino" title="Abre um sketch .ino/.c do Arduino IDE no editor">📂 Abrir .ino</button><input type="file" id="fw-arquivo" accept=".ino,.c,.cpp,.h,.txt" hidden><button type="button" class="btn btn-primary btn-sm" data-acao="firmware-carregar">▶ Carregar no microcontrolador</button><button type="button" class="btn btn-secondary btn-sm" data-acao="firmware-fechar">Fechar</button></div>
     </dialog>
 
-    <script src="js/spice.js?v=20261212c"></script>
-    <script src="js/motor.js?v=20261212c"></script>
-    <script src="js/componentes-extra.js?v=20261212c"></script>
-    <script src="js/componentes.js?v=20261212c"></script>
-    <script src="vendor/jscpp/jscpp.min.js?v=20261212c"></script>
-    <script src="vendor/avr8js/avr8js.min.js?v=20261212c"></script>
-    <script src="js/placas.js?v=20261212c"></script>
-    <script src="js/mcu.js?v=20261212c"></script>
-    <script src="js/biblioteca.js?v=20261212c"></script>
-    <script src="js/circuito.js?v=20261212c"></script>
-    <script src="js/modelos-embutidos.js?v=20261212c"></script>
-    <script src="vendor/lz-string/lz-string.min.js?v=20261212c"></script>
-    <script src="js/importar-falstad.js?v=20261212c"></script>
-    <script src="js/exemplos.js?v=20261212c"></script>
-    <script src="js/editor.js?v=20261212c"></script>
-    <script src="js/analises.js?v=20261212c"></script>
-    <script src="js/analises-ui.js?v=20261212c"></script>
-    <script src="js/perfurada.js?v=20261212c"></script>
-    <script src="js/perfurada-ui.js?v=20261212c"></script>
-    <script src="js/app.js?v=20261212c"></script>
+    <script src="js/spice.js?v=20261212e"></script>
+    <script src="js/motor.js?v=20261212e"></script>
+    <script src="js/componentes-extra.js?v=20261212e"></script>
+    <script src="js/componentes.js?v=20261212e"></script>
+    <script src="vendor/jscpp/jscpp.min.js?v=20261212e"></script>
+    <script src="vendor/avr8js/avr8js.min.js?v=20261212e"></script>
+    <script src="js/placas.js?v=20261212e"></script>
+    <script src="js/mcu.js?v=20261212e"></script>
+    <script src="js/biblioteca.js?v=20261212e"></script>
+    <script src="js/circuito.js?v=20261212e"></script>
+    <script src="js/modelos-embutidos.js?v=20261212e"></script>
+    <script src="vendor/lz-string/lz-string.min.js?v=20261212e"></script>
+    <script src="js/importar-falstad.js?v=20261212e"></script>
+    <script src="js/exemplos.js?v=20261212e"></script>
+    <script src="js/editor.js?v=20261212e"></script>
+    <script src="js/analises.js?v=20261212e"></script>
+    <script src="js/analises-ui.js?v=20261212e"></script>
+    <script src="js/perfurada.js?v=20261212e"></script>
+    <script src="js/perfurada-ui.js?v=20261212e"></script>
+    <script src="js/gamificacao.js?v=20261212e"></script>
+    <script src="js/app.js?v=20261212e"></script>
 </body>
 </html>

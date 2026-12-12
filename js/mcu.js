@@ -47,6 +47,7 @@
         g.fillText(titulo, 0, -gm.h / 2 - 8);
         g.font = '9px Segoe UI, Roboto, Arial'; g.fillStyle = estado && estado.erro ? '#ff8a80' : '#a8e156';
         g.fillText(estado ? (estado.erro ? 'erro' : estado.fim ? 'parado' : 'rodando') : '', 0, gm.h / 2 + 9);
+        if (estado && estado.lcd) desenharLcd(g, estado.lcd, gm.h / 2 + 18);
         g.restore();
     }
     function primsPinos(el, n, ctx, nomes) {
@@ -90,6 +91,23 @@ void loop() {
     }
     const MACROS_GENERICO = { A0: 14, A1: 15, A2: 16, A3: 17, A4: 18, A5: 19, LED_BUILTIN: 13 };
 
+    /** Troca as chamadas das bibliotecas do Arduino por funções do HAL, sem mudar o número de linhas. */
+    function traduzirArduino(c) {
+        c = c.replace(/^[ \t]*#include\s*<(Arduino|Servo|LiquidCrystal|LiquidCrystal_I2C|Wire|SPI)\.h>[^\n]*/gm, '');
+        c = c.replace(/\bSerial\s*\.\s*(begin|println|print|available|read|peek|parseInt)\s*\(/g, '_serial_$1(');
+        const objetos = [];
+        // Servo a, b;   →   int a = 1, b = 2;
+        let k = 0;
+        c = c.replace(/\bServo\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*;/g, (m, nomes) => nomes.split(',').map((n) => n.trim()).map((n) => { objetos.push([n, 'servo']); return `int ${n} = ${++k};`; }).join(' '));
+        // LiquidCrystal lcd(12, 11, 5, 4, 3, 2);  /  LiquidCrystal_I2C lcd(0x27, 16, 2);
+        c = c.replace(/\bLiquidCrystal(?:_I2C)?\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*;/g, (m, n, a) => { objetos.push([n, 'lcd']); return `int ${n} = _lcd_novo${a.split(',').length}(${a});`; });
+        objetos.forEach(([n, tipo]) => {
+            c = c.replace(new RegExp(`\\b${n}\\s*\\.\\s*(\\w+)\\s*\\(\\s*\\)`, 'g'), `_${tipo}_$1(${n})`);
+            c = c.replace(new RegExp(`\\b${n}\\s*\\.\\s*(\\w+)\\s*\\(`, 'g'), `_${tipo}_$1(${n}, `);
+        });
+        return c;
+    }
+
     class FirmwareC {
         constructor(codigo, opcoes) {
             this.codigo = codigo;
@@ -100,6 +118,7 @@ void loop() {
             this.erro = ''; this.fim = false;
             this.lerTensao = () => 0;
             this.linhasCab = 0;
+            this.entrada = []; this.servos = {}; this.lcd = null;
             try { this.compilar(); } catch (e) { this.erro = this.ajustarLinha(e.message); }
         }
         /** Mensagem curta em português, com a linha do código do usuário (sem o cabeçalho que o app põe antes). */
@@ -151,8 +170,34 @@ void loop() {
                         rt.regFunc((rt, _t, x) => escr(rt.getStringFromCharArray(x) + fim), g, nome, [P], V);
                     });
                     rt.regFunc(() => escr('\r\n'), g, '_serial_println', [], V);
-                    rt.regFunc((rt) => rt.val(I, 0), g, '_serial_available', [], I);
-                    rt.regFunc((rt) => rt.val(I, -1), g, '_serial_read', [], I);
+                    rt.regFunc((rt) => rt.val(I, eu.entrada.length), g, '_serial_available', [], I);
+                    rt.regFunc((rt) => rt.val(I, eu.entrada.length ? eu.entrada.shift() : -1), g, '_serial_read', [], I);
+                    rt.regFunc((rt) => rt.val(I, eu.entrada.length ? eu.entrada[0] : -1), g, '_serial_peek', [], I);
+                    rt.regFunc((rt) => { // lê o próximo número inteiro que chegou (como Serial.parseInt)
+                        while (eu.entrada.length && !/[-0-9]/.test(String.fromCharCode(eu.entrada[0]))) eu.entrada.shift();
+                        let t = ''; while (eu.entrada.length && /[-0-9]/.test(String.fromCharCode(eu.entrada[0]))) t += String.fromCharCode(eu.entrada.shift());
+                        return rt.val(I, parseInt(t, 10) || 0);
+                    }, g, '_serial_parseInt', [], I);
+                    // Servo: pulso de 0,5 a 2,5 ms a cada 20 ms no pino (como a biblioteca Servo do Arduino)
+                    rt.regFunc((rt, _t, s, p) => { eu.servos[s.v] = { pino: p.v, us: 1500 }; const q = eu.pino(p.v); q.modo = 'saida'; q.servo = 1500e-6; return rt.val(I, p.v); }, g, '_servo_attach', [I, I], I);
+                    const servoUs = (s, us) => { const sv = eu.servos[s]; if (!sv) return; sv.us = Math.max(500, Math.min(2500, us)); eu.pino(sv.pino).servo = sv.us * 1e-6; };
+                    rt.regFunc((rt, _t, s, a) => servoUs(s.v, a.v <= 180 ? 544 + (2400 - 544) * a.v / 180 : a.v), g, '_servo_write', [I, I], V);
+                    rt.regFunc((rt, _t, s, us) => servoUs(s.v, us.v), g, '_servo_writeMicroseconds', [I, I], V);
+                    rt.regFunc((rt, _t, s) => rt.val(I, eu.servos[s.v] ? Math.round((eu.servos[s.v].us - 544) * 180 / (2400 - 544)) : 0), g, '_servo_read', [I], I);
+                    rt.regFunc((rt, _t, s) => { const sv = eu.servos[s.v]; if (sv) eu.pino(sv.pino).servo = null; delete eu.servos[s.v]; }, g, '_servo_detach', [I], V);
+                    // LiquidCrystal (e LiquidCrystal_I2C): o texto aparece no visor desenhado no bloco e no painel
+                    const lcdNovo = (rt) => { eu.lcd = { col: 16, lin: 2, x: 0, y: 0, txt: [' '.repeat(16), ' '.repeat(16)] }; return rt.val(I, 1); };
+                    [3, 6, 7, 10, 11].forEach((n) => rt.regFunc(lcdNovo, g, '_lcd_novo' + n, new Array(n).fill(I), I)); // I2C, 4 bits, 4 bits com RW, 8 bits
+                    rt.regFunc((rt, _t, l, c, r) => { const d = eu.lcd; if (!d) return; d.col = c.v; d.lin = r.v; d.txt = Array.from({ length: r.v }, () => ' '.repeat(c.v)); d.x = 0; d.y = 0; }, g, '_lcd_begin', [I, I, I], V);
+                    rt.regFunc(() => {}, g, '_lcd_init', [I], V);
+                    rt.regFunc(() => {}, g, '_lcd_backlight', [I], V);
+                    rt.regFunc((rt, _t, l) => { const d = eu.lcd; if (!d) return; d.txt = d.txt.map(() => ' '.repeat(d.col)); d.x = 0; d.y = 0; }, g, '_lcd_clear', [I], V);
+                    rt.regFunc((rt, _t, l) => { const d = eu.lcd; if (d) { d.x = 0; d.y = 0; } }, g, '_lcd_home', [I], V);
+                    rt.regFunc((rt, _t, l, c, r) => { const d = eu.lcd; if (d) { d.x = c.v; d.y = Math.min(d.lin - 1, r.v); } }, g, '_lcd_setCursor', [I, I, I], V);
+                    const lcdTxt = (t) => { const d = eu.lcd; if (!d) return; let ln = d.txt[d.y] || ''; for (const ch of t) { if (d.x < d.col) ln = ln.slice(0, d.x) + ch + ln.slice(d.x + 1); d.x++; } d.txt[d.y] = ln; };
+                    rt.regFunc((rt, _t, l, x) => lcdTxt(num(x.v)), g, '_lcd_print', [I, I], V);
+                    rt.regFunc((rt, _t, l, x) => lcdTxt(num(x.v)), g, '_lcd_print', [I, D], V);
+                    rt.regFunc((rt, _t, l, x) => lcdTxt(rt.getStringFromCharArray(x)), g, '_lcd_print', [I, P], V);
                 }
             };
             const config = {
@@ -163,8 +208,9 @@ void loop() {
             const rt = new L.CRuntime(config);
             const cab = cabecalho(this.op.macros || MACROS_GENERICO);
             this.linhasCab = cab.split('\n').length - 1;
-            // Serial.xxx( → _serial_xxx(  (mesma quantidade de linhas: os números de linha dos erros continuam certos)
-            const cod = this.codigo.replace(/\bSerial\s*\.\s*(begin|println|print|available|read)\s*\(/g, '_serial_$1(');
+            // Bibliotecas do Arduino em C: Serial.xxx( → _serial_xxx(, objetos Servo/LiquidCrystal viram números e os métodos
+            // viram funções (_servo_write(s, 90)...). As trocas não mudam o número de linhas (erros continuam na linha certa).
+            const cod = traduzirArduino(this.codigo);
             let fonte = cab + cod;
             if (!/\bint\s+main\s*\(/.test(cod)) fonte += '\nint main() { setup(); while (1) { loop(); } return 0; }\n';
             fonte = L.preprocessor.parse(rt, fonte);
@@ -192,6 +238,7 @@ void loop() {
         saida(num, t) {
             const q = this.pinos[num];
             if (!q) return { modo: 'entrada', alto: false };
+            if (q.servo && q.modo === 'saida') return { modo: 'saida', alto: (t % 0.02) < q.servo };
             if (q.pwm !== null && q.modo === 'saida') return { modo: 'saida', alto: ((t * 490) % 1) < q.pwm };
             return { modo: q.modo, alto: q.alto };
         }
@@ -243,6 +290,8 @@ void loop() {
                 this.portas[p].setPin(bit, v > this.op.vdd / 2);
                 if (num >= 14) this.adc.channelValues[num - 14] = v;
             }
+            // bytes digitados no monitor serial entram na USART (um por vez, quando o registrador de recepção estiver livre)
+            if (this.filaUsart && this.filaUsart.length && this.usart.rxBusy === false) this.usart.writeByte(this.filaUsart.shift());
             const alvo = this.cpu.cycles + Math.round(dt * this.op.clock);
             try {
                 while (this.cpu.cycles < alvo) { this.A.avrInstruction(this.cpu); this.cpu.tick(); }
@@ -303,7 +352,16 @@ void loop() {
         g.fillText(pl.nome, 0, -gm.h / 2 - 9);
         g.font = '9px Segoe UI, Roboto, Arial'; g.fillStyle = estado && estado.erro ? '#b3261e' : '#409580';
         g.fillText(estado ? (estado.erro ? 'erro no firmware' : estado.fim ? 'parado' : 'rodando · firmware C') : '', 0, gm.h / 2 + 9);
+        if (estado && estado.lcd) desenharLcd(g, estado.lcd, gm.h / 2 + 18);
         g.restore();
+    }
+    /** Visor LCD (LiquidCrystal) desenhado abaixo do bloco, com o texto que o firmware escreveu. */
+    function desenharLcd(g, linhas, y0) {
+        const cw = 7.2, w = Math.max(...linhas.map((l) => l.length)) * cw + 12, h = linhas.length * 13 + 8;
+        g.fillStyle = '#2f4f1f'; g.fillRect(-w / 2 - 3, y0 - 3, w + 6, h + 6);
+        g.fillStyle = '#9bc53d'; g.fillRect(-w / 2, y0, w, h);
+        g.fillStyle = '#18300c'; g.font = '12px Consolas, monospace'; g.textAlign = 'left'; g.textBaseline = 'top';
+        linhas.forEach((l, i) => g.fillText(l, -w / 2 + 6, y0 + 4 + i * 13));
     }
     function primsPlaca(el, n, ctx, pl) {
         const rout = C.num(el.props.Rout), vdd = pl.vdd;
@@ -408,7 +466,16 @@ void loop() {
                 });
             });
         }
-        estado(id) { const ex = this.exec[id]; return ex && ex.x ? { erro: ex.x.erro, fim: ex.x.fim, serial: ex.x.serial } : null; }
+        estado(id) { const ex = this.exec[id]; return ex && ex.x ? { erro: ex.x.erro, fim: ex.x.fim, serial: ex.x.serial, lcd: ex.x.lcd ? ex.x.lcd.txt.slice() : null } : null; }
+        /** Texto digitado no monitor serial: vai para Serial.read()/available() do firmware (e para a USART do Uno). */
+        enviar(id, texto) {
+            const ex = this.exec[id], x = ex && ex.x;
+            if (!x) return false;
+            const bytes = Array.from(texto).map((ch) => ch.charCodeAt(0) & 255);
+            if (x.entrada) { x.entrada.push(...bytes); return true; }
+            if (x.usart) { x.filaUsart = (x.filaUsart || []).concat(bytes); return true; }
+            return false;
+        }
     }
 
     // .hex de exemplo (pisca D13 a cada ~0,26 s), montado por tests/gerar-hex-pisca.js

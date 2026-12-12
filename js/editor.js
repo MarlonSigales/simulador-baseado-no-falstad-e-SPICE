@@ -225,12 +225,12 @@
             }
             if (a.tipo === 'criar') {
                 if (!a.moveu) { a.el.p[1] = [a.inicio[0] + 4 * G, a.inicio[1]]; } // clique simples: tamanho padrão
-                this.selecionarSo(a.el); this.app.selecionou(a.el); this.app.mudouTopologia();
+                this.selecionarSo(a.el); this.app.selecionou(a.el); this.app.mudouTopologia(); this.app.jogo('desenhar');
             } else if (a.tipo === 'mover' && !a.moveu && !a.criado) {
                 const d = C.DEFS[a.el.tipo];
                 if (d.clicavel) { this.app.antes(); d.clicar(a.el); this.app.mudouValor(a.el); }
                 else if (this.sels.size > 1) { this.selecionarSo(a.el); this.app.selecionou(a.el); }
-            } else if (a.tipo === 'mover' && a.criado) { this.selecionarSo(a.el); this.app.selecionou(a.el); this.app.mudouTopologia(); }
+            } else if (a.tipo === 'mover' && a.criado) { this.selecionarSo(a.el); this.app.selecionou(a.el); this.app.mudouTopologia(); this.app.jogo('desenhar'); }
             else if (a.tipo === 'ponta') {
                 const e = a.el;
                 if (e.p[0][0] === e.p[1][0] && e.p[0][1] === e.p[1][1]) this.app.excluir(e.id);

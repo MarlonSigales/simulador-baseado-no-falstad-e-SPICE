@@ -162,6 +162,7 @@
                 } catch (e) { this.msg(`⚠ ${vars[i].nome}: ${e.message || e}`, true); return; }
             }
             const erros = res.flatMap((x) => x.r.erros || []);
+            if (!erros.length && this.app.jogo) this.app.jogo('analise');
             this.msg(erros.length ? '⚠ ngspice: ' + erros.slice(0, 3).join(' | ') : `✔ Pronto (${res.length} ${res.length > 1 ? 'simulações' : 'simulação'}).`, !!erros.length);
             this.mostrar(tipo, res, saidas);
         },

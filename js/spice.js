@@ -153,7 +153,7 @@
         return { modelos, subckts, avisos };
     }
 
-    const SUPORTADOS = 'RCLVIDEGFHQMX';
+    const SUPORTADOS = 'RCLVIDEGFHQMXB';
     /** Lista o que o motor em tempo real ainda não roda dentro do subcircuito. */
     function verificarSuporte(sub) {
         const falta = new Set();
@@ -162,8 +162,9 @@
             const c = l[0].toUpperCase();
             if (c === '.') { if (!/^\.model/i.test(l)) falta.add(l.split(/\s/)[0].toUpperCase()); return; }
             if (!SUPORTADOS.includes(c)) falta.add(`elemento ${c}`);
-            if (l.includes('{')) falta.add('expressões {…}');
-            if ((c === 'E' || c === 'G') && /\b(value|poly|table|laplace)\b/i.test(l)) falta.add(`${c} com VALUE/POLY/TABLE`);
+            if (l.includes('{') && !/^[BEG]/i.test(l)) falta.add('expressões {…}');
+            if ((c === 'E' || c === 'G') && /\b(poly|table|laplace)\b/i.test(l)) falta.add(`${c} com POLY/TABLE/LAPLACE`);
+            if (c === 'B' || ((c === 'E' || c === 'G') && /\bvalue\b/i.test(l))) { const m = l.match(/(?:[IV]\s*=|value\s*=?)\s*\{?(.+?)\}?\s*$/i); try { compilarExpressao(m ? m[1].replace(/\s+(tc1|tc2|temp|ic)\s*=.*$/i, '') : ''); } catch (e) { falta.add(`${c}: ${e.message}`); } }
         });
         return { ok: falta.size === 0, falta: [...falta] };
     }
@@ -187,6 +188,75 @@
      * Expande um subcircuito em primitivos.
      * ctx: { no(nomeGlobal) → índice, prims: [], buscarModelo(nome, locais), buscarSubckt(nome), avisos: [] }
      */
+    // ------------------------------------------------------------ expressões das fontes comportamentais (B, E/G VALUE)
+    const FUNCOES = {
+        abs: 'Math.abs', sqrt: 'Math.sqrt', exp: '_exp', ln: 'Math.log', log: 'Math.log', log10: 'Math.log10', pow: 'Math.pow', pwr: '_pwr',
+        min: 'Math.min', max: 'Math.max', tanh: 'Math.tanh', sinh: 'Math.sinh', cosh: 'Math.cosh', sin: 'Math.sin', cos: 'Math.cos', tan: 'Math.tan',
+        atan: 'Math.atan', atan2: 'Math.atan2', asin: 'Math.asin', acos: 'Math.acos', sgn: 'Math.sign', sign: 'Math.sign', floor: 'Math.floor', ceil: 'Math.ceil',
+        round: 'Math.round', int: 'Math.trunc', limit: '_limit', if: '_se', u: '_u', uramp: '_uramp', buf: '_buf', inv: '_inv'
+    };
+    const AUX = {
+        _exp: (x) => Math.exp(Math.min(x, 80)), _pwr: (x, y) => Math.sign(x) * Math.pow(Math.abs(x), y), _limit: (x, a, b) => Math.min(Math.max(x, Math.min(a, b)), Math.max(a, b)),
+        _se: (c, a, b) => (c ? a : b), _u: (x) => (x > 0 ? 1 : 0), _uramp: (x) => (x > 0 ? x : 0), _buf: (x) => (x > 0.5 ? 1 : 0), _inv: (x) => (x > 0.5 ? 0 : 1)
+    };
+    /**
+     * Compila uma expressão do SPICE (V(a), V(a,b), I(Vx), time, números com sufixo, + − * / ^ **, comparações, &&, ||, ?: e as
+     * funções da tabela) numa função JS. Só gera código a partir dos símbolos conhecidos; qualquer outro nome é erro.
+     * Devolve { f(a, t), deps: [{ t: 'v', a, b } | { t: 'i', ref }] }.
+     */
+    function compilarExpressao(txt) {
+        const deps = [], chave = new Map();
+        const dep = (d) => { const k = JSON.stringify(d); if (!chave.has(k)) { chave.set(k, deps.length); deps.push(d); } return `a[${chave.get(k)}]`; };
+        const tk = [];
+        const re = /\s*(?:(\d+\.?\d*(?:e[+-]?\d+)?[a-z]*|\.\d+(?:e[+-]?\d+)?[a-z]*)|([A-Za-z_][\w.$]*)|(\*\*|<=|>=|==|!=|&&|\|\||[-+*/^(),<>?:!]))/iy;
+        let m, pos = 0;
+        txt = String(txt).trim();
+        while (pos < txt.length) {
+            re.lastIndex = pos; m = re.exec(txt);
+            if (!m) throw new Error(`expressão inválida perto de "${txt.slice(pos, pos + 12)}"`);
+            pos = re.lastIndex;
+            if (m[1]) { const v = valor(m[1]); if (isNaN(v)) throw new Error(`número inválido: ${m[1]}`); tk.push({ n: v }); }
+            else if (m[2]) tk.push({ id: m[2] }); else tk.push({ op: m[3] });
+        }
+        let i = 0;
+        const ve = () => tk[i], op = (o) => tk[i] && tk[i].op === o, pega = (o) => { if (!op(o)) throw new Error(`esperava "${o}" na expressão`); i++; };
+        const nomeNo = () => { const t = tk[i++]; if (!t || (t.id === undefined && t.n === undefined)) throw new Error('nó inválido em V()'); return String(t.id !== undefined ? t.id : (txt.match(/V\s*\(\s*([^,)\s]+)/i) || [])[1] || t.n).toUpperCase(); };
+        function prim() {
+            const t = ve();
+            if (!t) throw new Error('expressão incompleta');
+            if (t.n !== undefined) { i++; return `(${t.n})`; }
+            if (t.op === '(') { i++; const e = ternario(); pega(')'); return `(${e})`; }
+            if (t.op === '-') { i++; return `(-${prim()})`; }
+            if (t.op === '+') { i++; return prim(); }
+            if (t.op === '!') { i++; return `(${prim()} ? 0 : 1)`; }
+            if (t.id !== undefined) {
+                i++;
+                const id = t.id.toLowerCase();
+                if ((id === 'v' || id === 'i') && op('(')) {
+                    i++;
+                    if (id === 'v') { const a = nomeNo(); let b = null; if (op(',')) { i++; b = nomeNo(); } pega(')'); return dep({ t: 'v', a, b }); }
+                    const r = tk[i++]; pega(')'); return dep({ t: 'i', ref: String(r.id).toUpperCase() });
+                }
+                if (id === 'time') return 't';
+                if (id === 'pi') return String(Math.PI);
+                if (FUNCOES[id] && op('(')) { i++; const args = []; if (!op(')')) { args.push(ternario()); while (op(',')) { i++; args.push(ternario()); } } pega(')'); return `${FUNCOES[id]}(${args.join(',')})`; }
+                throw new Error(`nome desconhecido na expressão: ${t.id}`);
+            }
+            throw new Error(`símbolo inesperado: ${t.op}`);
+        }
+        function pot() { let e = prim(); while (op('^') || op('**')) { i++; e = `Math.pow(${e},${prim()})`; } return e; }
+        function mul() { let e = pot(); while (op('*') || op('/')) { const o = tk[i++].op; e = `(${e}${o}${pot()})`; } return e; }
+        function som() { let e = mul(); while (op('+') || op('-')) { const o = tk[i++].op; e = `(${e}${o}${mul()})`; } return e; }
+        function cmp() { let e = som(); while (['<', '>', '<=', '>=', '==', '!='].some(op)) { const o = tk[i++].op; e = `((${e}${o === '==' ? '===' : o === '!=' ? '!==' : o}${som()})?1:0)`; } return e; }
+        function e_() { let e = cmp(); while (op('&&')) { i++; e = `((${e})&&(${cmp()})?1:0)`; } return e; }
+        function ou() { let e = e_(); while (op('||')) { i++; e = `((${e})||(${e_()})?1:0)`; } return e; }
+        function ternario() { const c = ou(); if (op('?')) { i++; const a = ternario(); pega(':'); const b = ternario(); return `((${c})?(${a}):(${b}))`; } return c; }
+        const corpo = ternario();
+        if (i < tk.length) throw new Error('sobrou texto na expressão');
+        const f = new Function('a', 't', 'X', `const {${Object.keys(AUX).join(',')}} = X; return ${corpo};`);
+        return { f: (a, t) => f(a, t, AUX), deps };
+    }
+
     function expandir(sub, nosExternos, prefixo, ctx, profundidade = 0) {
         if (profundidade > 20) throw new Error('Subcircuitos aninhados demais (laço?)');
         const mapa = {};
@@ -210,7 +280,19 @@
                 case 'C': ctx.prims.push({ tipo: 'C', nome, nos: [no(t[1]), no(t[2])], valor: valor(limpos[3]) }); break;
                 case 'L': ctx.prims.push({ tipo: 'L', nome, nos: [no(t[1]), no(t[2])], valor: valor(limpos[3]) }); break;
                 case 'V': case 'I': ctx.prims.push({ tipo: c, nome, nos: [no(t[1]), no(t[2])], fonte: lerFonte(t.slice(3)) }); break;
-                case 'E': case 'G': ctx.prims.push({ tipo: c, nome, nos: [no(limpos[1]), no(limpos[2]), no(limpos[3]), no(limpos[4])], valor: valor(limpos[5]) }); break;
+                case 'B': case 'E': case 'G': {
+                    // fonte comportamental: B n+ n- I=expr | V=expr ; E/G n+ n- VALUE={expr}
+                    const mB = c === 'B' ? l.match(/^\S+\s+(\S+)\s+(\S+)\s+([IV])\s*=\s*(.+)$/i) : l.match(/^\S+\s+(\S+)\s+(\S+)\s+value\s*=?\s*\{(.+)\}\s*$/i);
+                    if (c !== 'B' && !mB) { ctx.prims.push({ tipo: c, nome, nos: [no(limpos[1]), no(limpos[2]), no(limpos[3]), no(limpos[4])], valor: valor(limpos[5]) }); break; }
+                    if (!mB) { ctx.avisos.push(`${nome}: fonte B não reconhecida`); break; }
+                    const modo = c === 'B' ? mB[3].toUpperCase() : c === 'E' ? 'V' : 'I';
+                    let ex = (c === 'B' ? mB[4] : mB[3]).replace(/^\{|\}$/g, '').replace(/\s+(tc1|tc2|temp|ic)\s*=.*$/i, '');
+                    let cmp;
+                    try { cmp = compilarExpressao(ex); } catch (e) { ctx.avisos.push(`${nome}: ${e.message}`); break; }
+                    const deps = cmp.deps.map((d) => (d.t === 'v' ? { t: 'v', a: no(d.a), b: d.b ? no(d.b) : 0 } : { t: 'i', ref: prefixo + '.' + d.ref }));
+                    ctx.prims.push({ tipo: 'B', nome, nos: [no(mB[1]), no(mB[2])], modo, f: cmp.f, deps });
+                    break;
+                }
                 case 'F': case 'H': ctx.prims.push({ tipo: c, nome, nos: [no(limpos[1]), no(limpos[2])], ref: prefixo + '.' + limpos[3].toUpperCase(), valor: valor(limpos[4]) }); break;
                 case 'D': ctx.prims.push({ tipo: 'D', nome, nos: [no(limpos[1]), no(limpos[2])], modelo: modelo(limpos[3]) }); break;
                 case 'Q': {
@@ -236,7 +318,7 @@
         });
     }
 
-    const API = { valor, formatar, linhas, tokens, lerBiblioteca, lerModelo, lerFonte, verificarSuporte, expandir, TIPOS_MODELO };
+    const API = { valor, formatar, linhas, tokens, lerBiblioteca, lerModelo, lerFonte, verificarSuporte, expandir, compilarExpressao, TIPOS_MODELO };
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
     else raiz.Spice = API;
 })(typeof window !== 'undefined' ? window : globalThis);

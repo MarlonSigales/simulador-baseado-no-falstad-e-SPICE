@@ -107,21 +107,31 @@
             d.prims(el, n, ctx);
         });
         // não idealidades dos semicondutores vindas do .model (ou dos ajustes do componente):
-        // resistências série viram nós internos; capacitâncias de junção entram como capacitores lineares (aproximação)
+        // resistências série viram nós internos; junções ganham a carga não linear (CJ(V) e tempo de trânsito)
         const serie = (p, i, R, suf) => {
             if (!(R > 0) || !isFinite(R)) return;
             const k = nNos++;
             prims.push({ tipo: 'R', nome: p.nome + '.' + suf, nos: [p.nos[i], k], valor: R, dono: p.dono });
             p.nos = p.nos.slice(); p.nos[i] = k;
         };
+        // capacitância de junção não linear (depleção que muda com a tensão + difusão do tempo de trânsito), como no SPICE
+        const juncao = (p, a, b, o, suf) => {
+            const cj0 = o.cj0 > 0 && isFinite(o.cj0) ? o.cj0 : 0, tt = o.tt > 0 && isFinite(o.tt) ? o.tt : 0;
+            if (!cj0 && !tt) return;
+            prims.push({ tipo: 'QJ', nome: p.nome + '.' + suf, nos: [a, b], dono: p.dono, cj0, tt, vjun: o.vj > 0 ? o.vj : 0.75, m: o.m > 0 && o.m < 1 ? o.m : 0.33, fc: o.fc > 0 && o.fc < 1 ? o.fc : 0.5, is: o.is, n: o.n, lim: Math.max(1.2, 40 * (o.n || 1) * 0.025852) });
+        };
         const cap = (p, a, b, C, suf) => { if (C > 0 && isFinite(C)) prims.push({ tipo: 'C', nome: p.nome + '.' + suf, nos: [a, b], valor: C, dono: p.dono }); };
         prims.slice().forEach((p) => {
             const m = p.modelo && p.modelo.params;
             if (!m) return;
-            if (p.tipo === 'D') { serie(p, 0, m.RS, 'RS'); cap(p, p.nos[0], p.nos[1], m.CJO, 'CJ'); }
+            if (p.tipo === 'D') { serie(p, 0, m.RS, 'RS'); juncao(p, p.nos[0], p.nos[1], { cj0: m.CJO ?? m.CJ0, vj: m.VJ, m: m.M, fc: m.FC, tt: m.TT, is: m.IS ?? 1e-14, n: m.N ?? 1 }, 'CJ'); }
             if (p.tipo === 'Q') {
                 serie(p, 0, m.RC, 'RC'); serie(p, 1, m.RB, 'RB'); serie(p, 2, m.RE, 'RE');
-                cap(p, p.nos[1], p.nos[2], m.CJE, 'CJE'); cap(p, p.nos[1], p.nos[0], m.CJC, 'CJC');
+                const pol = p.modelo.tipo === 'PNP' ? -1 : 1, [c, b, e] = p.nos;
+                // junções B-E e B-C (no PNP, do coletor/emissor para a base); TF/TR = tempos de trânsito direto/reverso
+                const ab = (x, y) => (pol > 0 ? [x, y] : [y, x]);
+                juncao(p, ...ab(b, e), { cj0: m.CJE, vj: m.VJE ?? m.PE, m: m.MJE ?? m.ME, fc: m.FC, tt: m.TF, is: m.IS ?? 1e-16, n: m.NF ?? 1 }, 'CJE');
+                juncao(p, ...ab(b, c), { cj0: m.CJC, vj: m.VJC ?? m.PC, m: m.MJC ?? m.MC, fc: m.FC, tt: m.TR, is: m.IS ?? 1e-16, n: m.NR ?? 1 }, 'CJC');
             }
             if (p.tipo === 'M') {
                 serie(p, 0, m.RD, 'RD'); serie(p, 2, m.RS, 'RS');
