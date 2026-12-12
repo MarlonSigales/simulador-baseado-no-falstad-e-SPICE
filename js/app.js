@@ -18,6 +18,13 @@
     ];
     const salvarLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
     const lerLS = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+    /** Texto de um arquivo de modelos: UTF-16 (alguns do LTspice), UTF-8 ou, se não for UTF-8 válido, Latin-1. */
+    function decodificar(buf) {
+        const b = new Uint8Array(buf);
+        if ((b[0] === 0xFF && b[1] === 0xFE) || (b.length > 3 && b[1] === 0 && b[3] === 0)) return new TextDecoder('utf-16le').decode(b);
+        try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (e) { return new TextDecoder('latin1').decode(b); }
+    }
+
 
     const App = {
         lib: new window.Biblioteca(),
@@ -83,7 +90,9 @@
         mostrarPastasRepo() {
             const box = $('#bib-repo');
             if (!box) return;
-            box.innerHTML = Object.entries(this.pastasRepo || {}).map(([k, l]) => `<button type="button" class="btn btn-secondary btn-sm" data-acao="bib-repo" data-pasta="${esc(k)}">⤓ Carregar ${esc(k)} (${l.length} arquivos)</button>`).join('');
+            const ROT = { 'bordodynov/lib/cmp': 'Bordodynov: componentes (~11 mil modelos, 3 MB)', 'bordodynov/lib/sub': 'Bordodynov: subcircuitos (960 arquivos, 32 MB)' };
+            box.innerHTML = Object.entries(this.pastasRepo || {}).map(([k, l]) => `<button type="button" class="btn btn-secondary btn-sm" data-acao="bib-repo" data-pasta="${esc(k)}">⤓ ${esc(ROT[k] || `Carregar ${k} (${l.length} arquivos)`)}</button>`).join('')
+                + (Object.keys(this.pastasRepo || {}).some((k) => k.startsWith('bordodynov')) ? '<p class="muted bib-credito">Bibliotecas de <b>Alexander Bordodynov</b> para o LTspice, publicadas no <a href="http://ltwiki.org/index.php?title=Components_Library_and_Circuits" target="_blank" rel="noopener">LTwiki</a>. Cite o autor ao usar.</p>' : '');
         },
         async carregarPastaRepo(nome, botao) {
             const lista = (this.pastasRepo || {})[nome] || [];
@@ -92,7 +101,7 @@
             const um = async () => {
                 while (i < lista.length) {
                     const f = lista[i++];
-                    try { const r = await fetch('modelos/' + f.split('/').map(encodeURIComponent).join('/')); if (r.ok) this.lib.adicionar(f, await r.text(), 'repositório'); } catch (e) { /* segue */ }
+                    try { const r = await fetch('modelos/' + f.split('/').map(encodeURIComponent).join('/')); if (r.ok) this.lib.adicionar(f, decodificar(await r.arrayBuffer()), 'repositório'); } catch (e) { /* segue */ }
                     feitos++;
                     if (botao && feitos % 25 === 0) botao.textContent = `Carregando ${nome}: ${feitos}/${lista.length}`;
                 }
@@ -638,7 +647,7 @@
                     <small class="dica-campo">No Arduino IDE: Sketch → Exportar binário compilado (use o .hex sem "with_bootloader").</small></div>`;
                 if (c.tipo === 'faixa') return `<label class="campo"><span>${esc(c.r)}: <b data-faixa-txt="${c.k}">${Math.round((parseFloat(v) || 0) * 100)} %</b></span><input type="range" min="0" max="1" step="0.01" id="${id}" data-faixa="${c.k}" value="${esc(v)}"></label>`;
                 if (c.tipo === 'bool') return `<label class="campo campo-bool"><input type="checkbox" id="${id}" data-campo="${c.k}" ${v ? 'checked' : ''}> ${esc(c.r)}</label>`;
-                if (c.tipo === 'sel') return `<label class="campo"><span>${esc(c.r)}</span><select id="${id}" data-campo="${c.k}">${c.op.map(([o, t]) => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+                if (c.tipo === 'sel') return `<label class="campo"><span>${esc(c.r)}</span><select id="${id}" data-campo="${c.k}">${(typeof c.op === 'function' ? c.op(el.props) : c.op).map(([o, t]) => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
                 if (c.tipo === 'modelo') {
                     const ms = this.lib.modelosDoTipo(c.tipos);
                     if (ms.length > 300) { // bibliotecas grandes (ex.: Bordodynov, milhares de modelos): campo com sugestões em vez de lista
@@ -751,7 +760,7 @@
                 const fs = [...lista].filter((f) => this.lib.aceitaArquivo(f.name));
                 if (!fs.length) { this.aviso('Nenhum arquivo de modelo (.lib, .mod, .sub, .cir, .txt...) na seleção.'); return; }
                 let m = 0, s = 0;
-                Promise.all(fs.map((f) => f.text().then((t) => { const r = this.lib.adicionar(f.webkitRelativePath || f.name, t, 'pasta'); m += r.modelos; s += r.subckts; }))).then(() => {
+                Promise.all(fs.map((f) => f.arrayBuffer().then(decodificar).then((t) => { const r = this.lib.adicionar(f.webkitRelativePath || f.name, t, 'pasta'); m += r.modelos; s += r.subckts; }))).then(() => {
                     this.guardarBiblioteca(); this.listarBiblioteca(); this.reconstruir();
                     this.aviso(`${fs.length} arquivo(s): ${m} modelos e ${s} subcircuitos.`);
                     const el = this.ed.selecionado(); if (el) this.mostrarPropriedades(el);
@@ -793,7 +802,7 @@
             const andar = async (d, cam) => { for await (const [nome, x] of d.entries()) { if (x.kind === 'directory') await andar(x, cam + nome + '/'); else if (this.lib.aceitaArquivo(nome)) arqs.push([cam + nome, x]); } };
             await andar(h, h.name + '/');
             let m = 0, s = 0;
-            for (const [cam, x] of arqs) { const r = this.lib.adicionar(cam, await (await x.getFile()).text(), 'pasta'); m += r.modelos; s += r.subckts; }
+            for (const [cam, x] of arqs) { const r = this.lib.adicionar(cam, decodificar(await (await x.getFile()).arrayBuffer()), 'pasta'); m += r.modelos; s += r.subckts; }
             this.listarBiblioteca(); this.reconstruir();
             this.aviso(`Pasta “${h.name}”: ${arqs.length} arquivo(s), ${m} modelos e ${s} subcircuitos.`);
         },

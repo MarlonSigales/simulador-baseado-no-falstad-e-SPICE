@@ -9,7 +9,7 @@
 (function (raiz) {
     const S = (typeof module !== 'undefined' && module.exports) ? require('./spice.js') : raiz.Spice;
     // inclui as extensões das bibliotecas do LTspice (standard.bjt, .dio, .mos, .jft, .res, .cap, .ind, .bead)
-    const EXT = /\.(lib|mod|sub|cir|txt|sp|spi|spice|inc|ckt|model|bjt|dio|mos|jft|res|cap|ind|bead|asc\.lib)$/i;
+    const EXT = /\.(lib|mod|sub|cir|txt|sp|spi|spice|inc|ckt|model|bjt|dio|mos|jft|res|cap|ind|bead|mdl|sp3|lib1|asc\.lib)$/i;
 
     class Biblioteca {
         constructor() { this.arquivos = {}; this.indice(); }

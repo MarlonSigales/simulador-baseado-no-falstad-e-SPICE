@@ -339,6 +339,8 @@ void loop() {
         icone: 'μ', nome: 'Microcontrolador (firmware em C)', curto: 'Microcontrolador (C)', grupo: 'microcontrolador', bipolo: false, tecla: 'u',
         props: { placa: 'nano', firmware: FIRMWARE_PADRAO, pinos: 'D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D13, A0, A1, A2, A3, A4, A5', VDD: '5', ips: '1meg', Rout: '0', Rpu: '35k' },
         campos: [{ k: 'placa', r: 'Placa / chip (pinos do original)', tipo: 'sel', op: OPCOES_PLACAS },
+            { k: 'fileiras', r: 'Distância entre as fileiras (placa perfurada)', tipo: 'sel', se: (p) => { const pl = P.PLACAS[p.placa]; return !!(pl && pl.larguras); },
+                op: (p) => { const pl = P.PLACAS[p.placa]; return [['', `padrão (${(P.largura(pl) / 10).toFixed(1).replace('.', ',')}")`]].concat(pl.larguras.map((l) => [String(l), `${(l / 10).toFixed(1).replace('.', ',')}" (${(l * 2.54).toFixed(2).replace('.', ',')} mm)`])); } },
             { k: 'firmware', r: 'Firmware (C)', tipo: 'firmware' },
             { k: 'pinos', r: 'Pinos (D0–D13, A0–A5, separados por vírgula)', texto: true, se: (p) => p.placa === 'generico' },
             { k: 'VDD', r: 'Alimentação (VDD)', u: 'V', se: (p) => p.placa === 'generico' },

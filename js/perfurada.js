@@ -20,24 +20,33 @@
     const PLACA_MM = 100;
     const N_FUROS = 34;
     /*
+     * Tamanhos comuns de placa perfurada (ilhada). Furos (colunas × linhas) dos anúncios mais comuns; nos marcados com
+     * "confira" a quantidade foi estimada pela medida (margem de ~3 mm) e pode variar de um fabricante para outro.
+     */
+    const TAMANHOS = {};
+    [['2x8', 20, 80, 8, 28], ['3x7', 30, 70, 10, 24], ['4x6', 40, 60, 14, 20], ['5x7', 50, 70, 18, 24], ['7x9', 70, 90, 24, 30],
+        ['8x12', 80, 120, 28, 42, true], ['9x15', 90, 150, 32, 56, true], ['10x10', 100, 100, 34, 34, false, true], ['10x15', 100, 150, 36, 56, true], ['12x18', 120, 180, 44, 68, true]]
+        .forEach(([id, w, h, N, M, confira, barramentos]) => { TAMANHOS[id] = { id, w, h, N, M, barramentos: !!barramentos, nome: `${w / 10} × ${h / 10} cm${barramentos ? ' (com barramentos)' : ''}${confira ? ' — confira os furos' : ''}` }; });
+    const comprimento = (ps) => ps.reduce((a, p, i) => (i ? a + Math.abs(p[0] - ps[i - 1][0]) + Math.abs(p[1] - ps[i - 1][1]) : 0), 0);
+    /*
      * Barramentos (como na placa 10-10 comum): 4 faixas de cobre, uma em cada lado, fora da matriz. Cada faixa tem um furo em
      * cada ponta, e em cada canto ficam 2 furos (um da faixa de cima/baixo e um da faixa do lado) a 5,08 mm: cabe um borne de
      * 2 vias. Coordenadas em furos, a partir do 1º furo da matriz (fora da matriz = −2 ou N+1).
      */
-    function barramentos(N) {
+    function barramentos(N, M = N) {
         return {
-            cima: { furos: [[-2, -2], [N + 1, -2]], borda: (x, y) => y === 0 },
-            baixo: { furos: [[-2, N + 1], [N + 1, N + 1]], borda: (x, y) => y === N - 1 },
-            esq: { furos: [[-2, 0], [-2, N - 1]], borda: (x) => x === 0 },
-            dir: { furos: [[N + 1, 0], [N + 1, N - 1]], borda: (x) => x === N - 1 }
+            cima: { furos: [[-2, -2], [N + 1, -2]] },
+            baixo: { furos: [[-2, M + 1], [N + 1, M + 1]] },
+            esq: { furos: [[-2, 0], [-2, M - 1]] },
+            dir: { furos: [[N + 1, 0], [N + 1, M - 1]] }
         };
     }
     // cantos: [faixa do + , faixa do −] e posição do borne (pad 0 em cima, pad 1 dois furos abaixo)
     const CANTOS = {
-        se: { faixas: ['cima', 'esq'], pos: (N) => [-2, -2], nome: 'canto superior esquerdo' },
-        id: { faixas: ['dir', 'baixo'], pos: (N) => [N + 1, N - 1], nome: 'canto inferior direito' },
-        sd: { faixas: ['cima', 'dir'], pos: (N) => [N + 1, -2], nome: 'canto superior direito' },
-        ie: { faixas: ['esq', 'baixo'], pos: (N) => [-2, N - 1], nome: 'canto inferior esquerdo' }
+        se: { faixas: ['cima', 'esq'], pos: (N, M) => [-2, -2], nome: 'canto superior esquerdo' },
+        id: { faixas: ['dir', 'baixo'], pos: (N, M) => [N + 1, M - 1], nome: 'canto inferior direito' },
+        sd: { faixas: ['cima', 'dir'], pos: (N, M) => [N + 1, -2], nome: 'canto superior direito' },
+        ie: { faixas: ['esq', 'baixo'], pos: (N, M) => [-2, M - 1], nome: 'canto inferior esquerdo' }
     }; // matriz comum das placas de 10 × 10 cm: 34 × 34 = 1.156 furos de ~1 mm (margem de ~8 mm em volta)
 
     // ------------------------------------------------------------ pegadas (pads em furos; corpo para o desenho)
@@ -176,7 +185,9 @@
      * ligações e avisos.
      */
     function montar(els, lib, opcoes = {}) {
-        const N = opcoes.furos || N_FUROS;
+        const tam = TAMANHOS[opcoes.tamanho] || TAMANHOS['10x10'];
+        const N = opcoes.furos || tam.N, M = opcoes.furos || tam.M;
+        const tiras = opcoes.tipo === 'tiras';
         const { r, rede } = redes(els, lib);
         const pecas = [], avisos = [], semPegada = [];
         els.forEach((el) => {
@@ -191,7 +202,7 @@
 
         // alimentação pelos barramentos: as fontes contínuas (até 2) vão num borne no canto; cada faixa fica com uma rede
         const faixas = {}, rotFaixa = {}; // lado → rede; lado → texto (ex.: +5V, GND)
-        const usaBarr = opcoes.barramentos !== false;
+        const usaBarr = opcoes.barramentos !== false && !!tam.barramentos && !tiras;
         if (usaBarr) {
             const dc = pecas.filter((pc) => (pc.el.tipo === 'fonteV' || pc.el.tipo === 'trilho') && pc.el.props.forma === 'dc' && pc.peg.pads.every((p) => p.rede) && pc.peg.pads[0].rede !== pc.peg.pads[1].rede);
             dc.sort((a, b) => (b.peg.pads.some((p) => p.rede === 'GND') - a.peg.pads.some((p) => p.rede === 'GND')) || Math.abs(S.valor(b.el.props.V)) - Math.abs(S.valor(a.el.props.V)));
@@ -202,7 +213,7 @@
                 let [pm, pn] = pc.peg.pads; // + e −
                 // o terra vai para a faixa da esquerda/de baixo (as duas se encontram no canto inferior esquerdo)
                 if (pm.rede === 'GND') [pm, pn] = [pn, pm];
-                const [x, y] = CANTOS[canto].pos(N);
+                const [x, y] = CANTOS[canto].pos(N, M);
                 pm.dx = 0; pm.dy = 0; pn.dx = 0; pn.dy = 2;
                 pc.peg.pads = [pm, pn];
                 pc.peg.corpo = { t: 'rect', x0: -0.9, y0: -0.7, x1: 0.9, y1: 2.7 };
@@ -217,19 +228,30 @@
         }
         // posições guardadas
         pecas.forEach((pc) => { const s = pc.el.perf; if (s && !opcoes.auto && !pc.canto) { pc.x = s.x; pc.y = s.y; pc.rot = s.rot || 0; } });
-        posicionar(pecas, N, avisos);
+        posicionar(pecas, N, M, avisos, tiras);
         // se sobrou jumper, tenta de novo roteando primeiro as redes que falharam (até 4 vezes) e fica com o melhor resultado
-        let lig = rotear(pecas, N, [], faixas), prio = [];
-        for (let k = 0; k < 4 && lig.jumpers.length; k++) {
-            prio = [...new Set(lig.jumpers.map((j) => j.rede).concat(prio))];
-            const outra = rotear(pecas, N, prio, faixas);
-            if (outra.jumpers.length < lig.jumpers.length) lig = outra;
+        let lig;
+        if (tiras) lig = rotearTiras(pecas, N, M);
+        else {
+            // se sobrou jumper: novas tentativas, primeiro priorizando as redes que falharam, depois em ordens sorteadas
+            // (sorteio com semente fixa: o mesmo circuito dá sempre a mesma placa); fica a de menos jumpers e menos fio
+            const custo = (l) => l.jumpers.length * 1000 + l.trilhas.reduce((a, t) => a + comprimento(t.pontos), 0);
+            lig = rotear(pecas, N, M, [], faixas);
+            let prio = [], sem = 12345;
+            const acaso = () => { sem = (sem * 1103515245 + 12345) % 2147483648; return sem / 2147483648; };
+            for (let k = 0; k < 24 && lig.jumpers.length; k++) {
+                if (k < 4) prio = [...new Set(lig.jumpers.map((j) => j.rede).concat(prio))];
+                else { prio = [...new Set(pecas.flatMap((pc) => pc.peg.pads.map((p) => p.rede)).filter(Boolean))]; for (let i = prio.length - 1; i > 0; i--) { const j = Math.floor(acaso() * (i + 1)); [prio[i], prio[j]] = [prio[j], prio[i]]; } }
+                const outra = rotear(pecas, N, M, prio, faixas);
+                if (custo(outra) < custo(lig)) lig = outra;
+            }
         }
-        if (lig.jumpers.length) avisos.push(`${lig.jumpers.length} ligação(ões) sem caminho na grade: ficam como jumper por cima (tracejado vermelho)`);
+        if (tiras) avisos.push(`Stripboard: ${lig.cortes.length} corte(s) nas tiras (X vermelho) e ${lig.jumpers.length} fio(s) entre tiras (linha azul, do lado dos componentes).`);
+        else if (lig.jumpers.length) avisos.push(`${lig.jumpers.length} ligação(ões) sem caminho na grade: ficam como jumper por cima (tracejado vermelho)`);
         // faixas com a mesma rede (ex.: terra à esquerda e embaixo) ligadas por um jumper no canto em que se encontram
         const ladosRede = {};
         Object.entries(faixas).forEach(([l, r]) => (ladosRede[r] = ladosRede[r] || []).push(l));
-        const B = barramentos(N), pontes = [];
+        const B = barramentos(N, M), pontes = [];
         Object.entries(ladosRede).forEach(([r, ls]) => {
             for (let i = 1; i < ls.length; i++) {
                 const a = B[ls[0]].furos, b = B[ls[i]].furos;
@@ -239,44 +261,50 @@
             }
         });
         if (pontes.length) avisos.push('Faixas do barramento com a mesma rede: ligue-as com um fio no canto (tracejado azul).');
-        return { N, pecas, trilhas: lig.trilhas, jumpers: lig.jumpers, avisos, redes: lig.redes, faixas, barras: lig.barras, pontes, barramentos: usaBarr, rotFaixa };
+        return { N, M, W: tam.w, H: tam.h, nome: tam.nome, tamanho: tam.id, tipo: tiras ? 'tiras' : 'ilhas', pecas, trilhas: lig.trilhas, jumpers: lig.jumpers, cortes: lig.cortes || [],
+            avisos, redes: lig.redes, faixas, barras: lig.barras || [], pontes, barramentos: usaBarr, rotFaixa };
     }
 
-    function ocupacao(pecas, N, exceto) {
-        const occ = Array.from({ length: N }, () => new Array(N).fill(null));
+    function ocupacao(pecas, N, exceto, M = N) {
+        const occ = Array.from({ length: N }, () => new Array(M).fill(null));
         pecas.forEach((pc) => {
             if (pc === exceto || pc.x === null) return;
             const e = extensao(pc.peg, pc.rot);
-            for (let x = pc.x + e.x0 - 1; x <= pc.x + e.x1 + 1; x++) for (let y = pc.y + e.y0 - 1; y <= pc.y + e.y1 + 1; y++) if (x >= 0 && y >= 0 && x < N && y < N) occ[x][y] = pc;
+            for (let x = pc.x + e.x0 - 1; x <= pc.x + e.x1 + 1; x++) for (let y = pc.y + e.y0 - 1; y <= pc.y + e.y1 + 1; y++) if (x >= 0 && y >= 0 && x < N && y < M) occ[x][y] = pc;
         });
         return occ;
     }
-    function cabe(pc, x, y, rot, N, occ) {
+    function cabe(pc, x, y, rot, N, occ, M = N) {
         const e = extensao(pc.peg, rot);
-        if (x + e.x0 < 0 || y + e.y0 < 0 || x + e.x1 >= N || y + e.y1 >= N) return false;
+        if (x + e.x0 < 0 || y + e.y0 < 0 || x + e.x1 >= N || y + e.y1 >= M) return false;
         for (let i = x + e.x0; i <= x + e.x1; i++) for (let j = y + e.y0; j <= y + e.y1; j++) if (occ[i][j]) return false;
         return true;
     }
     /** Posições automáticas: peças grandes primeiro; cada uma vai para o lugar livre mais perto dos pinos já postos da mesma rede. */
-    function posicionar(pecas, N, avisos) {
+    function posicionar(pecas, N, M, avisos, tiras) {
         const area = (pc) => { const e = extensao(pc.peg, 0); return (e.x1 - e.x0 + 1) * (e.y1 - e.y0 + 1); };
         const pend = pecas.filter((pc) => pc.x === null).sort((a, b) => area(b) - area(a));
         const fixas = pecas.filter((pc) => pc.x !== null);
         const postos = fixas.slice();
         pend.forEach((pc, idx) => {
-            const occ = ocupacao(postos, N);
+            const occ = ocupacao(postos, N, null, M);
             const alvos = [];
             postos.forEach((q) => q.peg.pads.forEach((p) => { if (p.rede && pc.peg.pads.some((m) => m.rede === p.rede)) { const [dx, dy] = girarPad(p.dx, p.dy, q.rot); alvos.push([q.x + dx, q.y + dy, p.rede]); } }));
             let melhor = null;
             for (const rot of [0, 1, 2, 3]) {
-                for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
-                    if (!cabe(pc, x, y, rot, N, occ)) continue;
+                for (let x = 0; x < N; x++) for (let y = 0; y < M; y++) {
+                    if (!cabe(pc, x, y, rot, N, occ, M)) continue;
                     let custo = 0;
                     pc.peg.pads.forEach((p) => {
                         const [dx, dy] = girarPad(p.dx, p.dy, rot), px = x + dx, py = y + dy;
                         const mesmos = alvos.filter((a) => a[2] === p.rede);
-                        custo += mesmos.length ? Math.min(...mesmos.map((a) => Math.abs(a[0] - px) + Math.abs(a[1] - py))) : 0.15 * (Math.abs(px - N / 2) + Math.abs(py - N / 2));
+                        if (tiras) {
+                            // stripboard: o que conta é cair na mesma tira (linha) que os pinos da mesma rede, sem dividir a tira com outra rede
+                            custo += mesmos.length ? Math.min(...mesmos.map((a) => (a[1] === py ? 0 : 3) + Math.abs(a[0] - px) * 0.15)) : 0.1 * Math.abs(py - M / 2);
+                            custo += 4 * alvos.filter((a) => a[1] === py && a[2] !== p.rede).length;
+                        } else custo += mesmos.length ? Math.min(...mesmos.map((a) => Math.abs(a[0] - px) + Math.abs(a[1] - py))) : 0.15 * (Math.abs(px - N / 2) + Math.abs(py - M / 2));
                     });
+                    if (tiras) { const ys = pc.peg.pads.map((p) => [y + girarPad(p.dx, p.dy, rot)[1], p.rede]); ys.forEach(([a, r], i) => ys.slice(i + 1).forEach(([b, r2]) => { if (a === b && r !== r2) custo += 8; })); }
                     const e = extensao(pc.peg, rot);
                     if (idx === 0 && !postos.length) custo = Math.abs(x + e.x0 - 1) + Math.abs(y + e.y0 - 2) + rot; // 1ª peça (a maior) num canto
                     if (y + e.y0 < 2) custo += 40; // a referência (R1, U1…) vai escrita acima da peça: não encostar na borda de cima
@@ -284,20 +312,20 @@
                 }
             }
             if (melhor) { pc.x = melhor.x; pc.y = melhor.y; pc.rot = melhor.rot; postos.push(pc); }
-            else { avisos.push(`${pc.ref} (${pc.peg.enc}) não coube na placa de ${N} × ${N} furos`); pc.fora = true; }
+            else { avisos.push(`${pc.ref} (${pc.peg.enc}) não coube na placa de ${N} × ${M} furos`); pc.fora = true; }
         });
     }
 
     /** Liga os pads de cada rede por caminhos na grade de furos (busca em largura); o que não achar caminho vira jumper. */
-    function rotear(pecas, N, prioridade = [], faixas = {}) {
-        const B = barramentos(N), barras = [];
-        const dono = Array.from({ length: N }, () => new Array(N).fill(null));
+    function rotear(pecas, N, M, prioridade = [], faixas = {}) {
+        const barras = [];
+        const dono = Array.from({ length: N }, () => new Array(M).fill(null));
         const padsPorRede = {};
         pecas.forEach((pc) => {
             if (pc.x === null || pc.fora) return;
             pc.peg.pads.forEach((p) => {
                 const [dx, dy] = girarPad(p.dx, p.dy, pc.rot), x = pc.x + dx, y = pc.y + dy;
-                if (x < 0 || y < 0 || x >= N || y >= N) return;
+                if (x < 0 || y < 0 || x >= N || y >= M) return;
                 dono[x][y] = p.rede || '#' + pc.ref + p.num; // pad sem rede ainda ocupa o furo
                 if (p.rede) (padsPorRede[p.rede] = padsPorRede[p.rede] || []).push([x, y]);
             });
@@ -309,7 +337,7 @@
         ordem.forEach(([nome, ps]) => {
             // rede num barramento: a árvore começa nos furos livres da borda da matriz junto da faixa (um fio curto liga o furo à faixa)
             const lados = ladosDe(nome), virtuais = new Map();
-            lados.forEach((l) => { for (let i = 0; i < N; i++) { const c = l === 'cima' ? [i, 0] : l === 'baixo' ? [i, N - 1] : l === 'esq' ? [0, i] : [N - 1, i]; if (dono[c[0]][c[1]] === null || dono[c[0]][c[1]] === nome) virtuais.set(c.join(','), l); } });
+            lados.forEach((l) => { const n = l === 'cima' || l === 'baixo' ? N : M; for (let i = 0; i < n; i++) { const c = l === 'cima' ? [i, 0] : l === 'baixo' ? [i, M - 1] : l === 'esq' ? [0, i] : [N - 1, i]; if (dono[c[0]][c[1]] === null || dono[c[0]][c[1]] === nome) virtuais.set(c.join(','), l); } });
             const comBarra = virtuais.size > 0;
             const arvore = comBarra ? [...virtuais.keys()].map((k) => k.split(',').map(Number)) : [ps[0]], resta = comBarra ? ps.slice() : ps.slice(1);
             const naArvore = new Set(arvore.map((p) => p.join(',')));
@@ -326,7 +354,7 @@
                     const [x, y] = fila[i];
                     for (const [ddx, ddy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
                         const nx = x + ddx, ny = y + ddy, k = nx + ',' + ny;
-                        if (nx < 0 || ny < 0 || nx >= N || ny >= N || ant.has(k)) continue;
+                        if (nx < 0 || ny < 0 || nx >= N || ny >= M || ant.has(k)) continue;
                         const d = dono[nx][ny];
                         if (d !== null && d !== nome) continue;
                         ant.set(k, x + ',' + y);
@@ -376,28 +404,33 @@
      * Na face dos componentes (top) as ligações aparecem finas (elas ficam por baixo); na face da solda o desenho é espelhado.
      */
     function svg(placa, opcoes = {}) {
-        const N = placa.N, m = (PLACA_MM - (N - 1) * PASSO) / 2;
+        const N = placa.N, M = placa.M || N, W = placa.W || PLACA_MM, H = placa.H || PLACA_MM;
+        const { mx, my } = margens(placa);
         const solda = opcoes.lado === 'solda';
-        const X = (i) => m + (solda ? N - 1 - i : i) * PASSO, Y = (j) => m + j * PASSO;
+        const X = (i) => mx + (solda ? N - 1 - i : i) * PASSO, Y = (j) => my + j * PASSO;
+        const m = my;
         const L = [];
-        L.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${PLACA_MM}mm" height="${PLACA_MM}mm" viewBox="0 0 ${PLACA_MM} ${PLACA_MM}" font-family="Arial, Helvetica, sans-serif">`);
-        L.push(`<rect x="0.1" y="0.1" width="${PLACA_MM - 0.2}" height="${PLACA_MM - 0.2}" rx="1.5" fill="#fff" stroke="#000" stroke-width="0.2"/>`);
+        L.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}" font-family="Arial, Helvetica, sans-serif">`);
+        L.push(`<rect x="0.1" y="0.1" width="${W - 0.2}" height="${H - 0.2}" rx="1.5" fill="#fff" stroke="#000" stroke-width="0.2"/>`);
         // marcas de canto e numeração da grade (a cada 5 furos)
-        for (let i = 0; i < N; i += 5) {
-            L.push(`<text x="${X(i)}" y="${m - 0.45}" font-size="1.1" text-anchor="middle" fill="#888">${i + 1}</text>`);
-            L.push(`<text x="0.25" y="${Y(i) + 0.4}" font-size="0.9" fill="#888">${i + 1}</text>`);
+        for (let i = 0; i < N; i += 5) L.push(`<text x="${X(i)}" y="${my - 0.45}" font-size="1.1" text-anchor="middle" fill="#888">${i + 1}</text>`);
+        for (let j = 0; j < M; j += 5) L.push(`<text x="0.25" y="${Y(j) + 0.4}" font-size="0.9" fill="#888">${j + 1}</text>`);
+        // stripboard: tiras de cobre em cada linha (cortes marcados com X)
+        if (placa.tipo === 'tiras') {
+            for (let j = 0; j < M; j++) L.push(`<rect x="${(Math.min(X(0), X(N - 1)) - 1.1).toFixed(2)}" y="${(Y(j) - 0.95).toFixed(2)}" width="${((N - 1) * PASSO + 2.2).toFixed(2)}" height="1.9" fill="${solda ? '#e8c39e' : 'none'}" stroke="#d9b38c" stroke-width="0.12"/>`);
+            (placa.cortes || []).forEach((c) => { const x = c.entre ? (X(c.x) + X(c.x + 1)) / 2 : X(c.x), y = Y(c.y); L.push(`<path d="M${x - 0.8},${y - 0.8} L${x + 0.8},${y + 0.8} M${x - 0.8},${y + 0.8} L${x + 0.8},${y - 0.8}" stroke="#c62828" stroke-width="0.35"><title>cortar a tira aqui</title></path>`); });
         }
         let furos = '';
-        for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) furos += `<circle cx="${X(i).toFixed(2)}" cy="${Y(j).toFixed(2)}" r="0.5"/>`;
+        for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) furos += `<circle cx="${X(i).toFixed(2)}" cy="${Y(j).toFixed(2)}" r="0.5"/>`;
         L.push(`<g fill="none" stroke="#b9c2c0" stroke-width="0.12">${furos}</g>`);
         // barramentos: 4 faixas de cobre (as de cima e de baixo de ponta a ponta), furo em cada ponta; furos de fixação nos cantos
         if (placa.barramentos !== false) {
-            const B = barramentos(N), f = placa.faixas || {};
+            const B = barramentos(N, M), f = placa.faixas || {};
             const faixa = (l) => {
                 const r = f[l], cor = r ? (r === 'GND' ? '#2f5d55' : '#b3541e') : '#c9cfcd';
                 const [a, b] = B[l].furos, [xa, ya] = [X(a[0]), Y(a[1])], [xb, yb] = [X(b[0]), Y(b[1])];
                 const hz = l === 'cima' || l === 'baixo';
-                const x0 = hz ? 0.7 : Math.min(xa, xb) - 1.9, x1 = hz ? PLACA_MM - 0.7 : Math.max(xa, xb) + 1.9;
+                const x0 = hz ? 0.7 : Math.min(xa, xb) - 1.9, x1 = hz ? W - 0.7 : Math.max(xa, xb) + 1.9;
                 const y0 = hz ? ya - 1.9 : Math.min(ya, yb) - 2.1, y1 = hz ? ya + 1.9 : Math.max(ya, yb) + 2.1;
                 const t = r ? esc((placa.rotFaixa && placa.rotFaixa[l]) || r) : '';
                 return `<rect x="${x0.toFixed(2)}" y="${y0.toFixed(2)}" width="${(x1 - x0).toFixed(2)}" height="${(y1 - y0).toFixed(2)}" rx="1.9" fill="${solda ? cor : 'none'}" fill-opacity="${solda ? 0.35 : 0}" stroke="${cor}" stroke-width="0.25"><title>barramento ${l}${r ? ': ' + esc(r) : ' (livre)'}</title></rect>`
@@ -405,18 +438,19 @@
                     + (t ? `<text x="${((x0 + x1) / 2).toFixed(2)}" y="${((y0 + y1) / 2 + 0.45).toFixed(2)}" font-size="1.2" text-anchor="middle" fill="${cor}" ${hz ? '' : `transform="rotate(-90 ${((x0 + x1) / 2).toFixed(2)} ${((y0 + y1) / 2).toFixed(2)})"`}>${t}</text>` : '');
             };
             L.push(['cima', 'baixo', 'esq', 'dir'].map(faixa).join(''));
-            [[9.6, 5.9], [PLACA_MM - 9.6, 5.9], [9.6, PLACA_MM - 5.9], [PLACA_MM - 9.6, PLACA_MM - 5.9]].forEach(([x, y]) => L.push(`<circle cx="${x}" cy="${y}" r="1" fill="none" stroke="#999" stroke-width="0.15"><title>furo de fixação</title></circle>`));
+            [[9.6, 5.9], [W - 9.6, 5.9], [9.6, H - 5.9], [W - 9.6, H - 5.9]].forEach(([x, y]) => L.push(`<circle cx="${x}" cy="${y}" r="1" fill="none" stroke="#999" stroke-width="0.15"><title>furo de fixação</title></circle>`));
         }
         if (opcoes.ligacoes !== false) {
             const larg = solda ? 0.9 : 0.45, cor = solda ? '#222' : '#5b8f86';
             placa.trilhas.forEach((t) => L.push(`<polyline points="${t.pontos.map(([x, y]) => `${X(x).toFixed(2)},${Y(y).toFixed(2)}`).join(' ')}" fill="none" stroke="${t.rede === 'GND' ? (solda ? '#000' : '#2f5d55') : cor}" stroke-width="${larg}" stroke-linecap="round" stroke-linejoin="round" ${solda ? '' : 'stroke-dasharray="1.2 0.6"'}><title>${esc(t.rede)}</title></polyline>`));
             (placa.barras || []).forEach((b) => { // fio do furo da borda até a faixa
                 const x = X(b.furo[0]), y = Y(b.furo[1]), lado = b.lado;
-                const [x2, y2] = lado === 'cima' ? [x, Y(-2)] : lado === 'baixo' ? [x, Y(N + 1)] : lado === 'esq' ? [X(-2), y] : [X(N + 1), y];
+                const [x2, y2] = lado === 'cima' ? [x, Y(-2)] : lado === 'baixo' ? [x, Y(M + 1)] : lado === 'esq' ? [X(-2), y] : [X(N + 1), y];
                 L.push(`<line x1="${x.toFixed(2)}" y1="${y.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${b.rede === 'GND' ? '#2f5d55' : '#b3541e'}" stroke-width="${solda ? 0.9 : 0.5}" stroke-linecap="round"><title>fio até o barramento (${esc(b.rede)})</title></line>`);
             });
             (placa.pontes || []).forEach((j) => L.push(`<line x1="${X(j.de[0])}" y1="${Y(j.de[1])}" x2="${X(j.para[0])}" y2="${Y(j.para[1])}" stroke="#1565c0" stroke-width="0.4" stroke-dasharray="0.8 0.5"><title>fio entre faixas (${esc(j.rede)})</title></line>`));
-            placa.jumpers.forEach((j) => L.push(`<line x1="${X(j.de[0])}" y1="${Y(j.de[1])}" x2="${X(j.para[0])}" y2="${Y(j.para[1])}" stroke="#c62828" stroke-width="0.35" stroke-dasharray="0.8 0.5"><title>jumper ${esc(j.rede)}</title></line>`));
+            placa.jumpers.filter((j) => j.fio).forEach((j) => L.push(`<line x1="${X(j.de[0])}" y1="${Y(j.de[1])}" x2="${X(j.para[0])}" y2="${Y(j.para[1])}" stroke="#1565c0" stroke-width="0.45" stroke-linecap="round"><title>fio entre tiras (${esc(j.rede)})</title></line><circle cx="${X(j.de[0])}" cy="${Y(j.de[1])}" r="0.4" fill="#1565c0"/><circle cx="${X(j.para[0])}" cy="${Y(j.para[1])}" r="0.4" fill="#1565c0"/>`));
+            placa.jumpers.filter((j) => !j.fio).forEach((j) => L.push(`<line x1="${X(j.de[0])}" y1="${Y(j.de[1])}" x2="${X(j.para[0])}" y2="${Y(j.para[1])}" stroke="#c62828" stroke-width="0.35" stroke-dasharray="0.8 0.5"><title>jumper ${esc(j.rede)}</title></line>`));
         }
         placa.pecas.forEach((pc) => {
             if (pc.x === null || pc.fora) return;
@@ -449,7 +483,7 @@
             g.push('</g>');
             L.push(g.join(''));
         });
-        L.push(`<text x="${PLACA_MM - 1.5}" y="${PLACA_MM - 1.2}" font-size="1.4" text-anchor="end" fill="#666">${esc(opcoes.titulo || '')} · ${solda ? 'lado da solda (espelhado)' : 'lado dos componentes'} · ${N} × ${N} furos · 100 × 100 mm · imprima em 100 %</text>`);
+        L.push(`<text x="${W - 1.5}" y="${H - 1.2}" font-size="${W < 60 ? 1 : 1.4}" text-anchor="end" fill="#666">${esc(opcoes.titulo || '')} · ${solda ? 'solda (espelhado)' : 'componentes'} · ${N} × ${M} furos · ${W} × ${H} mm · imprima em 100 %</text>`);
         L.push('</svg>');
         return L.join('\n');
     }
@@ -459,7 +493,169 @@
         return placa.pecas.map((pc) => ({ ref: pc.ref, valor: pc.peg.valor || '', enc: pc.peg.enc || '', pos: pc.canto ? CANTOS[pc.canto].nome : pc.x === null || pc.fora ? 'fora' : `${pc.x + 1},${pc.y + 1}` }));
     }
 
-    const API = { pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, N_FUROS, PASSO, PLACA_MM };
+    /** Margens (mm) da matriz: centrada na placa. */
+    function margens(placa) {
+        const W = placa.W || PLACA_MM, H = placa.H || PLACA_MM, M = placa.M || placa.N;
+        return { mx: (W - (placa.N - 1) * PASSO) / 2, my: (H - (M - 1) * PASSO) / 2 };
+    }
+
+    /**
+     * Stripboard (placa com tiras de cobre na horizontal): cada linha é uma tira. Pinos de redes diferentes na mesma tira
+     * pedem um corte entre eles (no furo livre do meio ou, sem furo livre, entre os furos); redes em tiras diferentes são
+     * ligadas por fios (jumpers) do lado dos componentes, na mesma coluna quando der.
+     */
+    function rotearTiras(pecas, N, M) {
+        const pads = [], dono = Array.from({ length: N }, () => new Array(M).fill(null));
+        pecas.forEach((pc) => {
+            if (pc.x === null || pc.fora) return;
+            pc.peg.pads.forEach((p) => { const [dx, dy] = girarPad(p.dx, p.dy, pc.rot), x = pc.x + dx, y = pc.y + dy; if (x >= 0 && y >= 0 && x < N && y < M) { pads.push({ x, y, rede: p.rede || '#' + pc.ref + p.num }); dono[x][y] = 'pad'; } });
+        });
+        const cortes = [], segs = []; // seg: { y, x0, x1, rede }
+        for (let y = 0; y < M; y++) {
+            const linha = pads.filter((p) => p.y === y).sort((a, b) => a.x - b.x);
+            let ini = 0, atual = null;
+            linha.forEach((p, i) => {
+                if (atual === null) { atual = p.rede; return; }
+                if (p.rede === atual) return;
+                const xa = linha[i - 1].x, xb = p.x;
+                const cx = xb - xa >= 2 ? xa + 1 : null;
+                if (cx !== null) { cortes.push({ x: cx, y }); dono[cx][y] = 'corte'; segs.push({ y, x0: ini, x1: cx - 1, rede: atual }); ini = cx + 1; }
+                else { cortes.push({ x: xa, y, entre: true }); segs.push({ y, x0: ini, x1: xa, rede: atual }); ini = xb; }
+                atual = p.rede;
+            });
+            if (atual !== null) segs.push({ y, x0: ini, x1: N - 1, rede: atual });
+        }
+        const jumpers = [], trilhas = [];
+        // furos livres da tira; se não sobrar nenhum, o fio é soldado junto do pino (mesma ilha da tira)
+        const livres = (sg) => { const r = []; for (let x = sg.x0; x <= sg.x1; x++) if (!dono[x][sg.y]) r.push(x); if (!r.length) for (let x = sg.x0; x <= sg.x1; x++) if (dono[x][sg.y] === 'pad' || dono[x][sg.y] === 'fio') r.push(x); return r; };
+        const porRede = {};
+        segs.forEach((sg) => { if (!String(sg.rede).startsWith('#')) (porRede[sg.rede] = porRede[sg.rede] || []).push(sg); });
+        Object.entries(porRede).forEach(([rede, ss]) => {
+            // árvore mínima entre as tiras da rede (Prim), fio de um furo livre de uma tira a um furo livre da outra
+            const dentro = [ss[0]], fora = ss.slice(1);
+            while (fora.length) {
+                let melhor = null;
+                dentro.forEach((a) => fora.forEach((b) => {
+                    const la = livres(a), lb = livres(b);
+                    la.forEach((xa) => lb.forEach((xb) => { const c = Math.abs(xa - xb) * 3 + Math.abs(a.y - b.y); if (!melhor || c < melhor.c) melhor = { c, a, b, xa, xb }; }));
+                }));
+                if (!melhor) { const b = fora.shift(); jumpers.push({ rede, de: [dentro[0].x0, dentro[0].y], para: [b.x0, b.y], sem: true }); dentro.push(b); continue; }
+                if (!dono[melhor.xa][melhor.a.y]) dono[melhor.xa][melhor.a.y] = 'fio';
+                if (!dono[melhor.xb][melhor.b.y]) dono[melhor.xb][melhor.b.y] = 'fio';
+                jumpers.push({ rede, de: [melhor.xa, melhor.a.y], para: [melhor.xb, melhor.b.y], fio: true });
+                dentro.push(melhor.b); fora.splice(fora.indexOf(melhor.b), 1);
+            }
+        });
+        return { trilhas, jumpers, cortes, barras: [], redes: Object.keys(porRede), segs };
+    }
+
+    // ------------------------------------------------------------ Gerber (RS-274X) e furação (Excellon), face única
+    /**
+     * Arquivos para fabricar ou fresar a placa como circuito impresso de uma face (cobre embaixo): cobre (pads dos pinos e
+     * trilhas), serigrafia de cima (contornos e referências), contorno da placa e furação. Unidades em mm, vista de cima.
+     */
+    function gerber(placa) {
+        const W = placa.W || PLACA_MM, H = placa.H || PLACA_MM, { mx, my } = margens(placa);
+        const X = (i) => mx + i * PASSO, Y = (j) => H - (my + j * PASSO); // Gerber: y para cima
+        const c = (v) => Math.round(v * 1e6); // formato 4.6
+        const cab = (nome) => [`G04 ${nome} - Simulador de Circuitos (Falstad + SPICE)*`, '%FSLAX46Y46*%', '%MOMM*%', '%LPD*%'];
+        const furosPeca = [];
+        placa.pecas.forEach((pc) => { if (pc.x === null || pc.fora) return; pc.peg.pads.forEach((p) => { const [dx, dy] = girarPad(p.dx, p.dy, pc.rot); furosPeca.push([pc.x + dx, pc.y + dy]); }); });
+        (placa.faixas ? Object.values(barramentos(placa.N, placa.M)).flatMap((b) => b.furos) : []).forEach((f) => { if (!furosPeca.some((q) => q[0] === f[0] && q[1] === f[1])) furosPeca.push(f); });
+        // cobre de baixo
+        const cu = cab('cobre de baixo (B.Cu)').concat(['%ADD10C,1.800*%', '%ADD11C,0.800*%', '%ADD12C,1.000*%']);
+        cu.push('D10*'); furosPeca.forEach(([i, j]) => cu.push(`X${c(X(i))}Y${c(Y(j))}D03*`));
+        cu.push('D11*');
+        placa.trilhas.forEach((t) => t.pontos.forEach(([i, j], k) => cu.push(`X${c(X(i))}Y${c(Y(j))}D0${k ? 1 : 2}*`)));
+        (placa.barras || []).forEach((b) => { const [i, j] = b.furo; const [i2, j2] = b.lado === 'cima' ? [i, -2] : b.lado === 'baixo' ? [i, placa.M + 1] : b.lado === 'esq' ? [-2, j] : [placa.N + 1, j]; cu.push(`X${c(X(i))}Y${c(Y(j))}D02*`, `X${c(X(i2))}Y${c(Y(j2))}D01*`); });
+        if (placa.faixas) {
+            cu.push('D12*');
+            Object.entries(barramentos(placa.N, placa.M)).forEach(([l, b]) => { const [a, d] = b.furos; cu.push(`X${c(X(a[0]))}Y${c(Y(a[1]))}D02*`, `X${c(X(d[0]))}Y${c(Y(d[1]))}D01*`); });
+        }
+        cu.push('M02*');
+        // serigrafia de cima
+        const sk = cab('serigrafia de cima (F.SilkS)').concat(['%ADD13C,0.150*%', 'D13*']);
+        placa.pecas.forEach((pc) => {
+            if (pc.x === null || pc.fora) return;
+            const lim = (v, max) => Math.max(0.3, Math.min(max - 0.3, v));
+            const e = extensao(pc.peg, pc.rot), x0 = lim(X(pc.x + e.x0) - 0.6, W), x1 = lim(X(pc.x + e.x1) + 0.6, W), y0 = lim(Y(pc.y + e.y0) + 0.6, H), y1 = lim(Y(pc.y + e.y1) - 0.6, H);
+            sk.push(`X${c(x0)}Y${c(y0)}D02*`, `X${c(x1)}Y${c(y0)}D01*`, `X${c(x1)}Y${c(y1)}D01*`, `X${c(x0)}Y${c(y1)}D01*`, `X${c(x0)}Y${c(y0)}D01*`);
+        });
+        (placa.jumpers || []).forEach((j) => sk.push(`X${c(X(j.de[0]))}Y${c(Y(j.de[1]))}D02*`, `X${c(X(j.para[0]))}Y${c(Y(j.para[1]))}D01*`));
+        sk.push('M02*');
+        // contorno
+        const ct = cab('contorno (Edge.Cuts)').concat(['%ADD14C,0.100*%', 'D14*', `X0Y0D02*`, `X${c(W)}Y0D01*`, `X${c(W)}Y${c(H)}D01*`, `X0Y${c(H)}D01*`, `X0Y0D01*`, 'M02*']);
+        // furação
+        const fx = (v) => v.toFixed(3);
+        const drl = ['M48', '; Simulador de Circuitos (Falstad + SPICE) - furos', 'METRIC,TZ', 'T1C1.000', 'T2C3.000', '%', 'T1'];
+        furosPeca.forEach(([i, j]) => drl.push(`X${fx(X(i))}Y${fx(Y(j))}`));
+        if (placa.faixas) { drl.push('T2'); [[9.6, 5.9], [W - 9.6, 5.9], [9.6, H - 5.9], [W - 9.6, H - 5.9]].forEach(([x, y]) => drl.push(`X${fx(x)}Y${fx(H - y)}`)); }
+        drl.push('M30');
+        return { 'placa-B_Cu.gbl': cu.join('\n') + '\n', 'placa-F_SilkS.gto': sk.join('\n') + '\n', 'placa-Edge_Cuts.gm1': ct.join('\n') + '\n', 'placa.drl': drl.join('\n') + '\n' };
+    }
+
+    /** .zip sem compressão (método "store") com os arquivos de texto: { nome: texto } → Uint8Array. */
+    function zip(arquivos) {
+        const enc = (t) => (typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(t) : Uint8Array.from(Buffer.from(t, 'utf8')));
+        const T = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; T[n] = c >>> 0; }
+        const crc = (b) => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+        const partes = [], central = [];
+        let off = 0;
+        const u16 = (v) => [v & 255, (v >>> 8) & 255], u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+        Object.entries(arquivos).forEach(([nome, txt]) => {
+            const dados = enc(txt), n = enc(nome), k = crc(dados);
+            const loc = [].concat(u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(k), u32(dados.length), u32(dados.length), u16(n.length), u16(0));
+            partes.push(Uint8Array.from(loc), n, dados);
+            central.push(Uint8Array.from([].concat(u32(0x02014b50), u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(k), u32(dados.length), u32(dados.length), u16(n.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(off))), n);
+            off += loc.length + n.length + dados.length;
+        });
+        const tamC = central.reduce((a, b) => a + b.length, 0);
+        const fim = Uint8Array.from([].concat(u32(0x06054b50), u16(0), u16(0), u16(Object.keys(arquivos).length), u16(Object.keys(arquivos).length), u32(tamC), u32(off), u16(0)));
+        const tudo = partes.concat(central, [fim]), out = new Uint8Array(tudo.reduce((a, b) => a + b.length, 0));
+        let p = 0; tudo.forEach((b) => { out.set(b, p); p += b.length; });
+        return out;
+    }
+
+    /**
+     * Gabarito para imprimir em 1:1: as barras dos módulos cuja distância entre fileiras muda (ESP32, NodeMCU, Blue Pill)
+     * em cada largura possível, e o Uno. Encaixe a placa (ou os pinos dela) no papel e veja qual largura bate.
+     */
+    function gabarito() {
+        const ids = Object.keys(P.PLACAS).filter((k) => { const p = P.PLACAS[k]; return p.modulo && (p.larguras || p.conferir); });
+        const blocos = [];
+        ids.forEach((k) => { const p = P.PLACAS[k]; (p.larguras || [P.largura(p)]).forEach((l) => blocos.push({ p: P.comLargura(p, l), nome: p.nome, l })); });
+        const svgs = blocos.map(({ p, nome, l }) => {
+            const peg = moduloPeg(p), xs = peg.pads.map((q) => q.dx), ys = peg.pads.map((q) => q.dy);
+            const x0 = Math.min(...xs), y0 = Math.min(...ys), w = (Math.max(...xs) - x0) * PASSO + 8, h = (Math.max(...ys) - y0) * PASSO + 14;
+            const furos = peg.pads.map((q) => `<circle cx="${((q.dx - x0) * PASSO + 4).toFixed(2)}" cy="${((q.dy - y0) * PASSO + 10).toFixed(2)}" r="0.55" fill="#000"/><circle cx="${((q.dx - x0) * PASSO + 4).toFixed(2)}" cy="${((q.dy - y0) * PASSO + 10).toFixed(2)}" r="1.1" fill="none" stroke="#000" stroke-width="0.15"/>`).join('');
+            const tit = `${nome}${l ? ` — fileiras a ${(l / 10).toFixed(1).replace('.', ',')}" (${(l * PASSO).toFixed(2).replace('.', ',')} mm)` : ''}`;
+            return `<figure><svg xmlns="http://www.w3.org/2000/svg" width="${w.toFixed(1)}mm" height="${h.toFixed(1)}mm" viewBox="0 0 ${w.toFixed(1)} ${h.toFixed(1)}" font-family="Arial">
+                <rect x="0.1" y="0.1" width="${(w - 0.2).toFixed(1)}" height="${(h - 0.2).toFixed(1)}" fill="none" stroke="#999" stroke-width="0.15" stroke-dasharray="1 1"/>
+                <text x="2" y="4" font-size="2.2" font-weight="bold">${esc(nome.split(' (')[0])}</text><text x="2" y="7" font-size="2">${l ? esc(`${(l / 10).toFixed(1).replace('.', ',')}" = ${(l * PASSO).toFixed(2).replace('.', ',')} mm`) : 'conferir'}</text>${furos}</svg><figcaption>${esc(tit)}</figcaption></figure>`;
+        });
+        return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Gabarito dos módulos</title>
+            <style>@page{size:A4;margin:10mm}body{font-family:Arial,sans-serif;font-size:9pt;margin:0}h1{font-size:12pt}figure{display:inline-block;margin:0 3mm 4mm 0;vertical-align:top;page-break-inside:avoid}figcaption{font-size:8pt;max-width:60mm}</style></head>
+            <body><h1>Gabarito 1:1 — imprima em 100 % (sem "ajustar à página") e confira: a régua abaixo deve medir 100 mm</h1>
+            <svg xmlns="http://www.w3.org/2000/svg" width="104mm" height="8mm" viewBox="0 0 104 8"><line x1="2" y1="4" x2="102" y2="4" stroke="#000" stroke-width="0.3"/>${Array.from({ length: 11 }, (_, i) => `<line x1="${2 + i * 10}" y1="1.5" x2="${2 + i * 10}" y2="6.5" stroke="#000" stroke-width="0.3"/>`).join('')}<text x="52" y="7.8" font-size="2" text-anchor="middle">100 mm</text></svg>
+            <p>Encaixe os pinos da sua placa nos furos (ou ponha a placa por cima): a largura em que as duas fileiras batem é a da sua placa. Depois escolha essa largura na janela da placa perfurada ou nas propriedades do microcontrolador.</p>
+            ${svgs.join('')}<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>`;
+    }
+
+    /** Lista de materiais agrupada (mesmo valor e encapsulamento = uma linha), em CSV com ";" (Excel em português). */
+    function materiaisCSV(placa) {
+        const grupos = new Map();
+        listaMateriais(placa).forEach((b) => { const k = b.valor + '|' + b.enc; const g = grupos.get(k) || { valor: b.valor, enc: b.enc, refs: [] }; g.refs.push(b.ref); grupos.set(k, g); });
+        const q = (t) => '"' + String(t).replace(/"/g, '""') + '"';
+        const linhas = [['Quantidade', 'Valor', 'Encapsulamento', 'Referências'].map(q).join(';')];
+        [...grupos.values()].sort((a, b) => a.refs[0].localeCompare(b.refs[0], 'pt', { numeric: true }))
+            .forEach((g) => linhas.push([g.refs.length, q(g.valor), q(g.enc), q(g.refs.join(', '))].join(';')));
+        const furos = placa.N * (placa.M || placa.N);
+        linhas.push([1, q(`placa perfurada ${placa.nome || '10 × 10 cm'}`), q(`${placa.N} × ${placa.M || placa.N} furos (${furos})`), q('')].join(';'));
+        if (placa.jumpers.length || (placa.pontes || []).length) linhas.push([placa.jumpers.length + (placa.pontes || []).length, q('fio jumper'), q('fio rígido 0,5 mm'), q('')].join(';'));
+        return linhas.join('\r\n') + '\r\n';
+    }
+
+    const API = { gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
     if (nodeJS) module.exports = API;
     else raiz.Perfurada = API;
 })(typeof window !== 'undefined' ? window : globalThis);

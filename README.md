@@ -63,19 +63,16 @@ Para modelos só seus, sem publicar: botão **📁 Abrir pasta de modelos** no p
 
 ### Bibliotecas do Bordodynov (LTspice)
 
-Com a licença MIT deste projeto, as bibliotecas podem ficar no repositório (citando Bordodynov e o LTwiki). Para pôr:
+Em `modelos/bordodynov/` estão as bibliotecas de **Alexander Bordodynov** para o LTspice, publicadas no LTwiki
+(<http://ltwiki.org/index.php?title=Components_Library_and_Circuits>): `lib/cmp` (~11 mil modelos de diodos, MOSFET,
+BJT, JFET e passivos) e `lib/sub` (~960 arquivos de subcircuitos), mais os pacotes completos (símbolos e exemplos do
+LTspice) em `pacotes/`. No app, a Biblioteca tem um botão para carregar cada uma (sob demanda, para não pesar a página).
+Créditos e direitos em `modelos/bordodynov/LEIAME.md`.
 
-1. Baixe o pacote na página "LTspice Components Library and Circuits" do LTwiki e descompacte.
-2. Copie as pastas `lib/cmp` e `lib/sub` para `modelos/bordodynov/` (mantendo as subpastas).
-3. Rode `node tests/gerar-embutidos.js`: a pasta entra no `modelos/indice.json` como biblioteca grande.
-4. No app (GitHub Pages) aparece o botão **⤓ Carregar bordodynov (N arquivos)** na Biblioteca: carrega sob demanda,
-   para não pesar a abertura da página.
-
-Sem publicar, também dá para abrir a pasta baixada pelo **📁 Abrir pasta de modelos**. O leitor aceita os arquivos do
-LTspice (`standard.bjt`, `.dio`, `.mos`, `.jft`, `.res`, `.cap`, `.ind`, `.bead`, `.lib`, `.sub`), `ako:` (modelo que herda de
-outro) e `VDMOS` (vira MOSFET nível 1 com a CGD). Com mais de 300 modelos de um tipo, o campo de modelo vira busca com sugestões.
-Os arquivos do pacote trazem avisos de direitos dos fabricantes (por exemplo, da Analog Devices no `standard.bjt`): a licença
-MIT vale para o código deste app, não muda os direitos sobre esses modelos.
+O leitor aceita os arquivos do LTspice (`standard.bjt`, `.dio`, `.mos`, `.jft`, `.res`, `.cap`, `.ind`, `.bead`, `.lib`,
+`.sub`, em UTF-8, Latin-1 ou UTF-16), `ako:` (modelo que herda de outro) e `VDMOS` (vira MOSFET nível 1 com a CGD).
+Com mais de 300 modelos de um tipo, o campo de modelo vira busca com sugestões. Outras bibliotecas grandes: crie uma
+subpasta em `modelos/` e rode `node tests/gerar-embutidos.js`.
 
 ## Testes
 

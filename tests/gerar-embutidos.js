@@ -18,7 +18,7 @@ const cab = `/**
 'use strict';
 `;
 fs.writeFileSync(path.join(__dirname, '../js/modelos-embutidos.js'), cab + 'var MODELOS_EMBUTIDOS = ' + JSON.stringify(o, null, 1) + ';\nif (typeof module !== \'undefined\' && module.exports) module.exports = MODELOS_EMBUTIDOS;\n');
-const EXT = /\.(lib|mod|sub|cir|txt|bjt|dio|mos|jft|res|cap|ind|bead|sp|spi|spice)$/i;
+const EXT = /\.(lib|mod|sub|cir|txt|bjt|dio|mos|jft|res|cap|ind|bead|sp|spi|spice|inc|mdl|sp3|lib1)$/i;
 const pastas = {};
 fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).forEach((d) => {
     const lista = [];
@@ -27,7 +27,8 @@ fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).forE
         if (e.isDirectory()) andar(r); else if (EXT.test(e.name)) lista.push(r);
     });
     andar(d.name);
-    if (lista.length) pastas[d.name] = lista.sort();
+    // grupos: até 3 níveis (ex.: bordodynov/lib/cmp e bordodynov/lib/sub viram dois botões); pasta "pacotes" fica de fora
+    lista.filter((f) => !/\/pacotes\//.test(f)).sort().forEach((f) => { const k = f.split('/').slice(0, -1).slice(0, 3).join('/'); (pastas[k] = pastas[k] || []).push(f); });
 });
 fs.writeFileSync(path.join(dir, 'indice.json'), JSON.stringify({ arquivos: Object.keys(o), pastas }, null, 1) + '\n');
 Object.entries(pastas).forEach(([k, l]) => console.log(`pasta ${k}: ${l.length} arquivos (carregados sob demanda)`));

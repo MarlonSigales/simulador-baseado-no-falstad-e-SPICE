@@ -565,7 +565,7 @@ teste('Placas: pinos com número para o firmware, sem repetir, e cada uma cabe n
         ok(new Set(ids).size === ids.length, `${id}: pino repetido ${ids}`);
         ok(ps.some((p) => Pl.tipoPino(p.rotulo, pl) === 'gnd'), `${id}: sem GND`);
         const c = Pl.contorno(pl);
-        if (id !== 'mega') ok(c.w <= PF.N_FUROS && c.h <= PF.N_FUROS, `${id}: ${c.w}×${c.h} furos não cabe`);
+        if (id !== 'mega') ok(c.w <= PF.TAMANHOS["10x10"].N && c.h <= PF.TAMANHOS["10x10"].N, `${id}: ${c.w}×${c.h} furos não cabe`);
     }
 });
 teste('Placas: números de pino por família (Nano A0=14, ESP32 GPIO, NodeMCU D4=GPIO2, Blue Pill PC13, PIC RB0)', () => {
@@ -679,6 +679,21 @@ teste('Placa perfurada: fonte contínua no borne do canto e redes nas faixas; ES
     ok(/ref="V1"/.test(PF.svg(pl)) || /data-ref="V1"/.test(PF.svg(pl)), 'borne no desenho');
     const larg = (f) => { const el = comIds([{ tipo: 'mcu', pos: [400, 300], rot: 0, props: { placa: 'esp32_30', fileiras: f } }])[0]; const pg = PF.pegada(el, lib()); return Math.max(...pg.pads.map((p) => p.dx)) - Math.min(...pg.pads.map((p) => p.dx)); };
     ok(larg('9') === 9 && larg('10') === 10, `${larg('9')} ${larg('10')}`);
+});
+teste('Stripboard: nenhuma tira (entre cortes) junta pinos de redes diferentes; Gerber e .zip bem formados', () => {
+    for (const ex of EXEMPLOS) {
+        const pl = PF.montar(comIds(ex.els, ex.ligar), lib(), { auto: true, tipo: 'tiras', tamanho: '7x9' });
+        const pads = [];
+        pl.pecas.forEach((pc) => { if (pc.x === null || pc.fora) return; pc.peg.pads.forEach((p) => { const [dx, dy] = PF.girarPad(p.dx, p.dy, pc.rot); pads.push({ x: pc.x + dx, y: pc.y + dy, r: p.rede || pc.ref + p.num }); }); });
+        for (let y = 0; y < pl.M; y++) {
+            const l = pads.filter((p) => p.y === y).sort((a, b) => a.x - b.x);
+            for (let i = 1; i < l.length; i++) if (l[i].r !== l[i - 1].r) ok(pl.cortes.some((c) => c.y === y && (c.entre ? c.x >= l[i - 1].x && c.x < l[i].x : c.x > l[i - 1].x && c.x < l[i].x)), `${ex.id}: tira ${y} sem corte entre ${l[i - 1].r} e ${l[i].r}`);
+        }
+    }
+    const ex = EXEMPLOS.find((e) => e.id === 'led'), g = PF.gerber(PF.montar(comIds(ex.els, ex.ligar), lib(), { auto: true }));
+    ok(Object.values(g).every((t) => /M02\*|M30/.test(t)), 'fim dos arquivos');
+    const z = PF.zip(g);
+    ok(z[0] === 0x50 && z[1] === 0x4b && z.length > 500, 'zip');
 });
 teste('Placa perfurada: cada placa de MCU (exceto Mega) entra como módulo/DIP com os pinos certos', () => {
     for (const [id, pl] of Object.entries(Pl.PLACAS)) {

@@ -155,7 +155,7 @@
     /** Tamanho do contorno (0,1") */
     /** Mesma placa com outra distância entre as fileiras (em furos de 0,1"), para módulos que mudam de um fabricante para outro. */
     function comLargura(p, larg) {
-        if (!p || !p.modulo || !p.larguras || !larg || p.headers.length !== 2) return p;
+        if (!p || !p.modulo || !p.larguras || !larg || !p.larguras.includes(+larg) || p.headers.length !== 2) return p;
         const larg0 = p.headers[1].x - p.headers[0].x, d = +larg - larg0;
         if (!d) return p;
         return Object.assign({}, p, { w: p.w + d, headers: [p.headers[0], Object.assign({}, p.headers[1], { x: p.headers[1].x + d })] });
