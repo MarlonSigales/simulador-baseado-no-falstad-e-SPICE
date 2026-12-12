@@ -39,8 +39,10 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
   O firmware (setup/loop, digitalWrite, analogRead, PWM, delay, `Serial.print/println`, printf) usa os nomes da placa
   (`D13`, `A0`, `GPIO2`, `PC13`, `RB0`, `LED_BUILTIN`...), com ADC de 10 ou 12 bits e a tensão da placa (5 V ou 3,3 V).
   E o **Arduino Uno emulado** (ATmega328P) roda o .hex do Arduino IDE.
-- **🟫 Placa perfurada 10 × 10 cm:** monta o esquema numa placa de 34 × 34 furos (1.156) de ~1 mm a 2,54 mm, com as pegadas dos
-  componentes, dos CIs (DIP, TO-92, TO-220, optoacopladores) e das placas de microcontrolador; arraste e gire as peças (R),
+- **🟫 Placa perfurada 10 × 10 cm:** monta o esquema numa placa de 34 × 34 furos (1.156) de ~1 mm a 2,54 mm, com os 4 barramentos das bordas
+  (fontes contínuas num borne de canto de 5,08 mm, faixas rotuladas +5V/GND), as pegadas dos
+  componentes, dos CIs (DIP, TO-92, TO-220, optoacopladores) e das placas de microcontrolador (ESP32, NodeMCU e Blue Pill
+  com a distância entre as fileiras escolhida por clique); arraste e gire as peças (R),
   as ligações são refeitas sozinhas (o que não tiver caminho vira jumper). Imprime em 1:1 o lado dos componentes (top),
   o lado da solda espelhado e a lista de materiais; baixa os dois lados em SVG. As posições ficam salvas no circuito.
 - **Duplo clique** num componente abre a janela de propriedades com a tabela de parâmetros do modelo SPICE (valor do `.model`
@@ -61,11 +63,19 @@ Para modelos só seus, sem publicar: botão **📁 Abrir pasta de modelos** no p
 
 ### Bibliotecas do Bordodynov (LTspice)
 
-Não vêm junto no repositório: são milhares de modelos de fabricantes reunidos pelo autor, sem licença de redistribuição
-clara, e este app tem licença proprietária. Baixe o pacote na página "LTspice Components Library and Circuits" do LTwiki,
-descompacte e abra a pasta (`lib/cmp`, `lib/sub`) pelo **📁 Abrir pasta de modelos**. O leitor aceita os arquivos do
+Com a licença MIT deste projeto, as bibliotecas podem ficar no repositório (citando Bordodynov e o LTwiki). Para pôr:
+
+1. Baixe o pacote na página "LTspice Components Library and Circuits" do LTwiki e descompacte.
+2. Copie as pastas `lib/cmp` e `lib/sub` para `modelos/bordodynov/` (mantendo as subpastas).
+3. Rode `node tests/gerar-embutidos.js`: a pasta entra no `modelos/indice.json` como biblioteca grande.
+4. No app (GitHub Pages) aparece o botão **⤓ Carregar bordodynov (N arquivos)** na Biblioteca: carrega sob demanda,
+   para não pesar a abertura da página.
+
+Sem publicar, também dá para abrir a pasta baixada pelo **📁 Abrir pasta de modelos**. O leitor aceita os arquivos do
 LTspice (`standard.bjt`, `.dio`, `.mos`, `.jft`, `.res`, `.cap`, `.ind`, `.bead`, `.lib`, `.sub`), `ako:` (modelo que herda de
 outro) e `VDMOS` (vira MOSFET nível 1 com a CGD). Com mais de 300 modelos de um tipo, o campo de modelo vira busca com sugestões.
+Os arquivos do pacote trazem avisos de direitos dos fabricantes (por exemplo, da Analog Devices no `standard.bjt`): a licença
+MIT vale para o código deste app, não muda os direitos sobre esses modelos.
 
 ## Testes
 
@@ -101,4 +111,4 @@ todoQA.txt               diretrizes, o que foi feito e QA
 ARQUITETURA.md           arquitetura e próximas etapas (ngspice e microcontrolador)
 ```
 
-© 2026 Marlon Sigales. Todos os direitos reservados (ver LICENSE).
+© 2026 Marlon Soares Sigales. Licença MIT: livre, citando o autor (ver LICENSE).

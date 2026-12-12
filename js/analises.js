@@ -1,5 +1,5 @@
 /**
- * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE).
+ * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Soares Sigales. Licença MIT: uso, cópia e alteração livres, citando o autor (ver LICENSE).
  *
  * Análises SPICE completas com o ngspice compilado para WebAssembly (vendor/eecircuit, eecircuit-engine MIT + ngspice BSD).
  * O motor (20 MB) só é carregado na primeira análise. Usa o mesmo netlist do botão "Netlist SPICE".

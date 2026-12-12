@@ -1,5 +1,5 @@
 /**
- * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE).
+ * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Soares Sigales. Licença MIT: uso, cópia e alteração livres, citando o autor (ver LICENSE).
  *
  * Leitura de modelos SPICE (.model e .subckt), valores com sufixo SPICE e expansão de subcircuitos em primitivos do motor.
  * Funciona no navegador (global Spice) e no Node (require).

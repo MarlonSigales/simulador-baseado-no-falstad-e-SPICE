@@ -1,5 +1,5 @@
 /**
- * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE).
+ * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Soares Sigales. Licença MIT: uso, cópia e alteração livres, citando o autor (ver LICENSE).
  *
  * Bloco Microcontrolador. Dois modos, ambos sincronizados com o tempo simulado do motor:
  *  - "mcu": firmware em C (estilo Arduino: setup/loop, pinMode, digitalWrite, analogRead, delay, millis, printf...)

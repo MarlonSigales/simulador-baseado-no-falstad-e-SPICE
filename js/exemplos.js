@@ -1,5 +1,5 @@
 /**
- * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE).
+ * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Soares Sigales. Licença MIT: uso, cópia e alteração livres, citando o autor (ver LICENSE).
  *
  * Circuitos de exemplo. b() = bipolo (de p0 para p1), u() = componente com posição e giro (0–3).
  */

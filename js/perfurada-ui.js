@@ -1,5 +1,5 @@
 /**
- * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE).
+ * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Soares Sigales. Licença MIT: uso, cópia e alteração livres, citando o autor (ver LICENSE).
  *
  * Janela "Placa perfurada": mostra a placa de 10 × 10 cm montada a partir do esquema, deixa arrastar e girar as peças
  * (as ligações são refeitas a cada mudança), e imprime/baixa a face dos componentes (top) e a face da solda em escala 1:1.
@@ -34,7 +34,10 @@
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="svg-top">⤓ SVG componentes</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="svg-solda">⤓ SVG solda</button>
                         </div>
-                        <p class="muted">Arraste as peças na placa; as ligações (fios pelos furos) são refeitas sozinhas. Furo vermelho = pino sem ligação no esquema. Tracejado vermelho = jumper por cima.</p>
+                        <div id="pf-fileiras"></div>
+                        <p class="muted">Arraste as peças na placa; as ligações (fios pelos furos) são refeitas sozinhas. Furo vermelho = pino sem ligação no esquema. Tracejado vermelho = jumper por cima.
+                            As fontes contínuas vão no borne do canto e alimentam as faixas de cobre (barramentos); a linha cheia do furo até a faixa é um fio curto.
+                            ESP32, NodeMCU e Blue Pill: escolha a distância entre as fileiras abaixo ou dê duplo clique no módulo.</p>
                         <ul class="pf-avisos" id="pf-avisos"></ul>
                         <h3>Lista de materiais</h3>
                         <div id="pf-bom"></div>
@@ -47,6 +50,8 @@
             tela.addEventListener('pointerdown', (ev) => this.baixo(ev));
             tela.addEventListener('pointermove', (ev) => this.mover(ev));
             tela.addEventListener('pointerup', (ev) => this.cima(ev));
+            // duplo clique num módulo de largura variável: passa para a próxima distância entre fileiras
+            tela.addEventListener('dblclick', (ev) => { const g = ev.target.closest('[data-ref]'); const pc = g && this.placa.pecas.find((p) => p.ref === g.dataset.ref); if (pc && pc.peg.larguras) this.proximaFileira(pc); });
         },
         abrir() {
             this.sel = null;
@@ -58,7 +63,7 @@
             if (auto) els.forEach((e) => { delete e.perf; });
             this.placa = PF.montar(els, this.app.lib, { auto });
             // guarda as posições no circuito (vão junto no .json)
-            this.placa.pecas.forEach((pc) => { if (pc.x !== null && !pc.fora) pc.el.perf = { x: pc.x, y: pc.y, rot: pc.rot }; });
+            this.placa.pecas.forEach((pc) => { if (pc.x !== null && !pc.fora && !pc.canto) pc.el.perf = { x: pc.x, y: pc.y, rot: pc.rot }; });
             this.app.guardar();
             this.desenhar();
         },
@@ -66,9 +71,28 @@
             const pl = this.placa;
             $('#pf-tela').innerHTML = PF.svg(pl, { lado: this.lado, ligacoes: this.ligacoes, selecionada: this.sel, titulo: 'Simulador de Circuitos' })
                 .replace('width="100mm" height="100mm"', 'width="100%" height="100%"');
+            this.mostrarFileiras();
             $('#pf-avisos').innerHTML = pl.avisos.map((a) => `<li>⚠ ${esc(a)}</li>`).join('') || '<li class="ok-txt">✔ Todas as ligações cabem na grade.</li>';
             $('#pf-bom').innerHTML = `<table class="osc-tabela"><thead><tr><th>Ref.</th><th>Valor</th><th>Encapsulamento</th><th>Posição</th></tr></thead><tbody>
                 ${PF.listaMateriais(pl).map((b) => `<tr><td><b>${esc(b.ref)}</b></td><td>${esc(b.valor)}</td><td>${esc(b.enc)}</td><td>${esc(b.pos)}</td></tr>`).join('')}</tbody></table>`;
+        },
+        /** Módulos cuja distância entre fileiras muda conforme o fabricante (ESP32, NodeMCU, Blue Pill): escolha por clique. */
+        mostrarFileiras() {
+            const mods = this.placa.pecas.filter((pc) => pc.peg.larguras);
+            $('#pf-fileiras').innerHTML = mods.map((pc) => `<div class="pf-fileiras"><b>${esc(pc.ref)}</b> ${esc(pc.peg.valor)} — distância entre as fileiras:
+                <div class="prop-botoes">${pc.peg.larguras.map((l) => `<button type="button" class="btn btn-sm ${l === pc.peg.largura ? 'btn-primary' : 'btn-secondary'}" data-pf="fileiras" data-ref="${esc(pc.ref)}" data-larg="${l}">${(l / 10).toFixed(1).replace('.', ',')}" (${(l * 2.54).toFixed(2).replace('.', ',')} mm)</button>`).join('')}</div></div>`).join('');
+        },
+        trocarFileiras(ref, larg) {
+            const pc = this.placa.pecas.find((p) => p.ref === ref);
+            if (!pc) return;
+            this.app.antes();
+            pc.el.props.fileiras = String(larg);
+            this.sel = ref;
+            this.refazer();
+        },
+        proximaFileira(pc) {
+            const ls = pc.peg.larguras, i = ls.indexOf(pc.peg.largura);
+            this.trocarFileiras(pc.ref, ls[(i + 1) % ls.length]);
         },
         furoDe(ev) {
             const svg = $('#pf-tela svg'), r = svg.getBoundingClientRect();
@@ -84,6 +108,7 @@
             if (!g) { this.sel = null; this.desenhar(); return; }
             this.sel = g.dataset.ref;
             const pc = this.placa.pecas.find((p) => p.ref === this.sel);
+            if (pc.canto) { this.desenhar(); this.app.aviso('A fonte de alimentação fica no borne do canto, ligada aos barramentos.'); return; }
             this.arr = { pc, ini: this.furoDe(ev), x0: pc.x, y0: pc.y };
             $('#pf-tela').setPointerCapture(ev.pointerId);
             this.desenhar();
@@ -107,7 +132,7 @@
         },
         girar() {
             const pc = this.placa.pecas.find((p) => p.ref === this.sel);
-            if (!pc) return;
+            if (!pc || pc.canto) return;
             const occ = PF.ocupacao(this.placa.pecas, this.placa.N, pc), rot = (pc.rot + 1) % 4;
             if (!PF.cabe(pc, pc.x, pc.y, rot, this.placa.N, occ)) { this.app.aviso('Não cabe girada aí: arraste para um lugar livre e tente de novo.'); return; }
             pc.el.perf = { x: pc.x, y: pc.y, rot };
@@ -123,6 +148,7 @@
                 case 'svg-top': this.app.baixar('placa-componentes.svg', PF.svg(this.placa, { lado: 'componentes', ligacoes: this.ligacoes, titulo: 'Simulador de Circuitos' }), 'image/svg+xml'); break;
                 case 'svg-solda': this.app.baixar('placa-solda.svg', PF.svg(this.placa, { lado: 'solda', titulo: 'Simulador de Circuitos' }), 'image/svg+xml'); break;
                 case 'imprimir': this.imprimir(); break;
+                case 'fileiras': this.trocarFileiras(b.dataset.ref, +b.dataset.larg); break;
             }
         },
         imprimir() {

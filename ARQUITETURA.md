@@ -1,4 +1,4 @@
-<!-- © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE). -->
+<!-- © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Soares Sigales. Licença MIT: uso, cópia e alteração livres, citando o autor (ver LICENSE). -->
 # Arquitetura
 
 Tudo roda no navegador: HTML, CSS e JavaScript puros, sem servidor e sem CDN. Quando entrarem bibliotecas de terceiros
@@ -58,4 +58,9 @@ Matriz de 34 × 34 furos de ~1 mm (2,54 mm; 1.156 furos, como as placas de 10 ×
 dos pinos pelo modelo, DIP com o mapa do `* encapsulamento:` do subcircuito, módulo pelas barras da placa). As redes saem do
 mesmo `nos()` do simulador. Posições: maior peça primeiro, cada uma no lugar livre mais perto dos pinos já postos da mesma rede
 (as posições arrastadas ficam em `el.perf`). Ligações: busca em largura na grade, rede a rede (GND por último); o que não achar
-caminho vira jumper, e há até 4 novas tentativas priorizando as redes que falharam. SVG em mm (impressão 1:1), lado da solda espelhado.
+caminho vira jumper, e há até 4 novas tentativas priorizando as redes que falharam.
+Barramentos (como a placa "10-10" comum): 4 faixas de cobre fora da matriz, com um furo em cada ponta; em cada canto, 2 furos
+(um de cada faixa) a 5,08 mm recebem um borne. Até 2 fontes contínuas vão para os cantos superior esquerdo e inferior direito,
+com o terra nas faixas da esquerda/de baixo (um fio no canto inferior esquerdo junta as duas). Rede numa faixa: a busca começa
+nos furos livres da borda da matriz junto da faixa, e o furo de onde sai a ligação recebe um fio curto até a faixa.
+Módulos com `larguras` (ESP32, NodeMCU, Blue Pill): `el.props.fileiras` escolhe a distância entre as barras. SVG em mm (impressão 1:1), lado da solda espelhado.

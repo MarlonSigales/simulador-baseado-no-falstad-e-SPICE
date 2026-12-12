@@ -1,5 +1,5 @@
 /**
- * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE).
+ * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Soares Sigales. Licença MIT: uso, cópia e alteração livres, citando o autor (ver LICENSE).
  *
  * Testes automáticos do motor, do leitor SPICE, da biblioteca e dos exemplos.   Uso: node tests/testes.js
  * Os valores esperados vêm da teoria de circuitos (com tolerância), não do próprio simulador.
@@ -642,7 +642,7 @@ teste('Placa perfurada: todos os exemplos montam dentro da matriz de 34 × 34 fu
             ok(pc.x !== null && !pc.fora, `${ex.id}: ${pc.ref} ficou fora`);
             pc.peg.pads.forEach((p) => {
                 const [dx, dy] = PF.girarPad(p.dx, p.dy, pc.rot), k = (pc.x + dx) + ',' + (pc.y + dy);
-                ok(pc.x + dx >= 0 && pc.y + dy >= 0 && pc.x + dx < pl.N && pc.y + dy < pl.N, `${ex.id}: ${pc.ref} fora da grade`);
+                if (!pc.canto) ok(pc.x + dx >= 0 && pc.y + dy >= 0 && pc.x + dx < pl.N && pc.y + dy < pl.N, `${ex.id}: ${pc.ref} fora da grade`);
                 ok(!usados.has(k), `${ex.id}: furo ${k} de ${pc.ref} e ${usados.get(k)}`); usados.set(k, pc.ref);
             });
         });
@@ -659,12 +659,26 @@ teste('Placa perfurada: todos os exemplos montam dentro da matriz de 34 × 34 fu
                     for (let j = 0; j < n; j++) u(`${x0 + Math.sign(x1 - x0) * j},${y0 + Math.sign(y1 - y0) * j}`, `${x0 + Math.sign(x1 - x0) * (j + 1)},${y0 + Math.sign(y1 - y0) * (j + 1)}`);
                 }
             });
-            pl.jumpers.filter((j) => j.rede === rede).forEach((j) => u(j.de.join(','), j.para.join(',')));
+            pl.jumpers.concat(pl.pontes).filter((j) => j.rede === rede).forEach((j) => u(j.de.join(','), j.para.join(',')));
+            // barramentos: o furo da borda ligado por fio à faixa, e os furos das pontas da faixa são a própria faixa
+            pl.barras.filter((b) => b.rede === rede).forEach((b) => u(b.furo.join(','), 'faixa-' + b.lado));
+            const N = pl.N, pontas = { cima: [[-2, -2], [N + 1, -2]], baixo: [[-2, N + 1], [N + 1, N + 1]], esq: [[-2, 0], [-2, N - 1]], dir: [[N + 1, 0], [N + 1, N - 1]] };
+            Object.entries(pontas).forEach(([l, fs]) => fs.forEach((f) => u(f.join(','), 'faixa-' + l)));
             ok(new Set(ps.map(f)).size === 1, `${ex.id}: rede ${rede} não ficou toda ligada`);
         }
         const svg = PF.svg(pl, { lado: 'componentes' });
         ok(/width="100mm" height="100mm"/.test(svg) && /viewBox="0 0 100 100"/.test(svg), ex.id + ': SVG não está em 1:1');
     }
+});
+teste('Placa perfurada: fonte contínua no borne do canto e redes nas faixas; ESP32 com fileiras a 0,9" ou 1,0"', () => {
+    const ex = EXEMPLOS.find((e) => e.id === 'led'), pl = PF.montar(comIds(ex.els, ex.ligar), lib(), { auto: true });
+    const v = pl.pecas.find((pc) => pc.canto);
+    ok(v && v.canto === 'se', 'fonte no canto');
+    ok(pl.faixas.esq === 'GND' && pl.faixas.cima && pl.faixas.cima !== 'GND', JSON.stringify(pl.faixas));
+    ok(pl.barras.length >= 2, 'fios até as faixas');
+    ok(/ref="V1"/.test(PF.svg(pl)) || /data-ref="V1"/.test(PF.svg(pl)), 'borne no desenho');
+    const larg = (f) => { const el = comIds([{ tipo: 'mcu', pos: [400, 300], rot: 0, props: { placa: 'esp32_30', fileiras: f } }])[0]; const pg = PF.pegada(el, lib()); return Math.max(...pg.pads.map((p) => p.dx)) - Math.min(...pg.pads.map((p) => p.dx)); };
+    ok(larg('9') === 9 && larg('10') === 10, `${larg('9')} ${larg('10')}`);
 });
 teste('Placa perfurada: cada placa de MCU (exceto Mega) entra como módulo/DIP com os pinos certos', () => {
     for (const [id, pl] of Object.entries(Pl.PLACAS)) {

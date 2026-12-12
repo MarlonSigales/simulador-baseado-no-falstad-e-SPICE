@@ -1,5 +1,5 @@
 /**
- * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE).
+ * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Soares Sigales. Licença MIT: uso, cópia e alteração livres, citando o autor (ver LICENSE).
  *
  * Editor no canvas, com a usabilidade do simulador do Prof. Falstad: arrastar para pôr componentes na grade,
  * cores pela tensão, pontos andando pela corrente, clique na chave para abrir/fechar, passar o mouse para ver valores.

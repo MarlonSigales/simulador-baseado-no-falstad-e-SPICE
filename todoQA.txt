@@ -71,8 +71,21 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
 31 [resolvido 12/12/2026] Optoacopladores (PC817, TLP521, 4N25, 4N35, CNY17-3, 4N33, 6N137, IL300, HCNR200/201, linear genérico, H11F1, VTL5C3).
 32 [resolvido 12/12/2026] Bibliotecas do Bordodynov: leitor aceita standard.bjt/.dio/.mos/.jft/.res/.cap/.ind/.bead, ako: e VDMOS;
    não vão no repositório (redistribuição dos modelos de fabricantes sem licença clara): o usuário abre a pasta baixada do LTwiki.
+35 [resolvido 12/12/2026] Placa como a "10-10" do mercado: matriz 34 × 34 (1.156 furos de 1 mm), 4 barramentos com furo nas pontas,
+   borne de 5,08 mm nos cantos (medido na foto enviada: furos dos cantos a ~2 passos), furos de fixação; faixas rotuladas (+5V, GND, −15V).
+36 [resolvido 12/12/2026] ESP32 30/38 (0,9"/1,0"), NodeMCU v2/v3 (0,9"/1,0"/1,1") e Blue Pill (0,6"/0,7"): distância entre as fileiras por clique
+   (botões na janela da placa ou duplo clique no módulo); fica em el.props.fileiras.
+37 [resolvido 12/12/2026] Licença trocada para MIT (livre, citando o autor), a pedido do autor, para permitir as bibliotecas do Bordodynov
+   no repositório; subpastas de modelos/ viram bibliotecas carregadas sob demanda (botão na Biblioteca).
+38 [pendente] Pôr o pacote do Bordodynov em modelos/bordodynov/: o ambiente de desenvolvimento não acessa o ltwiki.org (bloqueado);
+   precisa liberar o domínio ou enviar o .zip.
 33 [futuro] Medir e confirmar as distâncias entre fileiras dos módulos marcados "conferir" (ESP32 30/38, NodeMCU v3, Blue Pill) e a barra D8–D13 do Uno.
 34 [futuro] Placa perfurada com ilhas em tiras (stripboard) e exportar Gerber para fresar.
+
+=== QA (12/12/2026, 2ª rodada)
+- 65 de 65 testes (novo: fonte no borne do canto, faixas com +V/GND, fios até as faixas, ESP32 com 0,9" e 1,0").
+- Playwright: botão de biblioteca do repositório carrega uma pasta de teste (ako: resolvido); troca de fileiras do ESP32 por clique;
+  lado da solda espelha faixas e fios; sem erros no console.
 
 === QA (12/12/2026) — sessão de verificação
 - node tests/testes.js: 64 de 64 (novos: pinos únicos e encaixe de cada placa, números de pino por família, ESP32 lendo 1,65 V = 2047

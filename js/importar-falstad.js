@@ -1,5 +1,5 @@
 /**
- * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE).
+ * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Soares Sigales. Licença MIT: uso, cópia e alteração livres, citando o autor (ver LICENSE).
  *
  * Importa circuitos do simulador do Prof. Falstad no formato de texto ("File → Export As Text", começa com "$ ")
  * ou por link (falstad.com/circuit/circuitjs.html?ctz=... ou ?cct=...).

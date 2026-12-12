@@ -1,5 +1,5 @@
 /**
- * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE).
+ * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Soares Sigales. Licença MIT: uso, cópia e alteração livres, citando o autor (ver LICENSE).
  *
  * Liga tudo: menu de componentes, laço da simulação em tempo real, osciloscópio, propriedades, biblioteca SPICE e arquivos.
  */
@@ -72,10 +72,35 @@
             if (/^https?:/.test(location.protocol)) {
                 fetch('modelos/indice.json', { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).then((ind) => {
                     if (!ind || !Array.isArray(ind.arquivos)) return;
+                    this.pastasRepo = ind.pastas || {};
+                    this.mostrarPastasRepo();
                     return Promise.all(ind.arquivos.map((f) => fetch('modelos/' + encodeURIComponent(f)).then((r) => r.ok ? r.text() : null)
                         .then((t) => { if (t) this.lib.adicionar(f, t, 'repositório'); })));
                 }).then(() => { this.listarBiblioteca(); this.reconstruir(); }).catch(() => {});
             }
+        },
+        /** Bibliotecas grandes guardadas em subpastas de modelos/ (ex.: Bordodynov): um botão para carregar cada uma. */
+        mostrarPastasRepo() {
+            const box = $('#bib-repo');
+            if (!box) return;
+            box.innerHTML = Object.entries(this.pastasRepo || {}).map(([k, l]) => `<button type="button" class="btn btn-secondary btn-sm" data-acao="bib-repo" data-pasta="${esc(k)}">⤓ Carregar ${esc(k)} (${l.length} arquivos)</button>`).join('');
+        },
+        async carregarPastaRepo(nome, botao) {
+            const lista = (this.pastasRepo || {})[nome] || [];
+            let feitos = 0, i = 0;
+            if (botao) botao.disabled = true;
+            const um = async () => {
+                while (i < lista.length) {
+                    const f = lista[i++];
+                    try { const r = await fetch('modelos/' + f.split('/').map(encodeURIComponent).join('/')); if (r.ok) this.lib.adicionar(f, await r.text(), 'repositório'); } catch (e) { /* segue */ }
+                    feitos++;
+                    if (botao && feitos % 25 === 0) botao.textContent = `Carregando ${nome}: ${feitos}/${lista.length}`;
+                }
+            };
+            await Promise.all([um(), um(), um(), um(), um(), um()]); // 6 downloads ao mesmo tempo
+            if (botao) { botao.textContent = `✔ ${nome} carregada (${lista.length} arquivos)`; }
+            this.listarBiblioteca(); this.reconstruir();
+            this.aviso(`Biblioteca ${nome} carregada: use a busca da Biblioteca.`);
         },
         guardarBiblioteca() {
             const o = this.lib.exportar();
@@ -479,6 +504,7 @@
                 case 'osc-p': if (sel) this.adicionarOsc(sel, 'P'); break;
                 case 'bib-pasta': if (window.showDirectoryPicker) this.escolherPasta(); else $('#bib-pasta').click(); break;
                 case 'bib-reabrir': this.reabrirPasta(true); break;
+                case 'bib-repo': this.carregarPastaRepo(alvo.dataset.pasta, alvo); break;
                 case 'bib-arquivos': $('#bib-arquivos').click(); break;
                 case 'bib-colar': this.colarModelo(); break;
                 case 'bib-usar': this.usarDaBiblioteca(alvo.dataset.classe, alvo.dataset.nome); break;

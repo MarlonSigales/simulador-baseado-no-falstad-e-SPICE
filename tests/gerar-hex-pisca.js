@@ -1,5 +1,5 @@
 /**
- * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE).
+ * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Soares Sigales. Licença MIT: uso, cópia e alteração livres, citando o autor (ver LICENSE).
  * Monta à mão (sem avr-gcc) um .hex de ATmega328P que pisca o D13 (PB5) a cada ~0,26 s em 16 MHz, para o exemplo do Arduino Uno.
  * Uso: node tests/gerar-hex-pisca.js  (imprime o .hex)
  */

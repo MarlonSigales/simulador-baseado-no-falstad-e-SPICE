@@ -1,5 +1,5 @@
 /**
- * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE).
+ * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Soares Sigales. Licença MIT: uso, cópia e alteração livres, citando o autor (ver LICENSE).
  *
  * Placas e chips (pinagem física): usados pelo bloco Microcontrolador (caixa de programação em C com os pinos do original)
  * e pela placa perfurada (encapsulamento/módulo na grade de 2,54 mm).
@@ -95,23 +95,23 @@
                 { x: 38, y: 19, dx: 0, dy: -1, lado: 'dir', pinos: ['5V'].concat(D(23, 53).filter((_, i) => i % 2 === 0), ['GND']) }
             ]
         },
-        esp32_30: Object.assign({ nome: 'ESP32 DevKit V1 (DOIT, 30 pinos)', familia: 'esp32', vdd: 3.3, adcBits: 12, led: 2, conferir: 'a distância entre as fileiras varia entre fabricantes (0,9" ou 1,0")',
+        esp32_30: Object.assign({ nome: 'ESP32 DevKit V1 (DOIT, 30 pinos)', familia: 'esp32', vdd: 3.3, adcBits: 12, led: 2, larguras: [9, 10], conferir: 'a distância entre as fileiras varia entre fabricantes (0,9" ou 1,0"): escolha a da sua placa',
             adc: (r, id) => [32, 33, 34, 35, 36, 39, 0, 2, 4, 12, 13, 14, 15, 25, 26, 27].includes(id) },
         fileiras(9, 15, ['EN', 'VP', 'VN', 'D34', 'D35', 'D32', 'D33', 'D25', 'D26', 'D27', 'D14', 'D12', 'D13', 'GND', 'VIN'],
             ['D23', 'D22', 'TX0', 'RX0', 'D21', 'D19', 'D18', 'D5', 'TX2', 'RX2', 'D4', 'D2', 'D15', 'GND', '3V3'])),
-        esp32_38: Object.assign({ nome: 'ESP32 DevKitC (38 pinos)', familia: 'esp32', vdd: 3.3, adcBits: 12, led: 2, conferir: 'a distância entre as fileiras varia entre fabricantes',
+        esp32_38: Object.assign({ nome: 'ESP32 DevKitC (38 pinos)', familia: 'esp32', vdd: 3.3, adcBits: 12, led: 2, larguras: [9, 10], conferir: 'a distância entre as fileiras varia entre fabricantes: escolha a da sua placa',
             adc: (r, id) => [32, 33, 34, 35, 36, 39, 0, 2, 4, 12, 13, 14, 15, 25, 26, 27].includes(id) },
         fileiras(10, 19, ['3V3', 'EN', 'VP', 'VN', 'IO34', 'IO35', 'IO32', 'IO33', 'IO25', 'IO26', 'IO27', 'IO14', 'IO12', 'GND', 'IO13', 'SD2', 'SD3', 'CMD', '5V'],
             ['GND', 'IO23', 'IO22', 'TX', 'RX', 'IO21', 'GND', 'IO19', 'IO18', 'IO5', 'IO17', 'IO16', 'IO4', 'IO0', 'IO2', 'IO15', 'SD1', 'SD0', 'CLK'])),
-        nodemcu_v2: Object.assign({ nome: 'NodeMCU ESP8266 v2 (Amica)', familia: 'esp8266', vdd: 3.3, adcBits: 10, led: 2, adc: (r) => /^A0$/i.test(r) },
+        nodemcu_v2: Object.assign({ nome: 'NodeMCU ESP8266 v2 (Amica)', familia: 'esp8266', vdd: 3.3, adcBits: 10, led: 2, larguras: [9, 10, 11], adc: (r) => /^A0$/i.test(r) },
             fileiras(9, 15, ['A0', 'RSV', 'RSV', 'SD3', 'SD2', 'SD1', 'CMD', 'SD0', 'CLK', 'GND', '3V3', 'EN', 'RST', 'GND', 'VIN'],
                 ['D0', 'D1', 'D2', 'D3', 'D4', '3V3', 'GND', 'D5', 'D6', 'D7', 'D8', 'RX', 'TX', 'GND', '3V3'])),
-        nodemcu_v3: Object.assign({ nome: 'NodeMCU ESP8266 v3 (LoLin)', familia: 'esp8266', vdd: 3.3, adcBits: 10, led: 2, adc: (r) => /^A0$/i.test(r), conferir: 'a LoLin é mais larga (fileiras a 1,1")' },
+        nodemcu_v3: Object.assign({ nome: 'NodeMCU ESP8266 v3 (LoLin)', familia: 'esp8266', vdd: 3.3, adcBits: 10, led: 2, adc: (r) => /^A0$/i.test(r), larguras: [9, 10, 11], conferir: 'a LoLin costuma ter as fileiras a 1,1", mas há versões mais estreitas: escolha a da sua placa' },
             fileiras(11, 15, ['A0', 'GND', 'VU', 'SD3', 'SD2', 'SD1', 'CMD', 'SD0', 'CLK', 'GND', '3V3', 'EN', 'RST', 'GND', 'VIN'],
                 ['D0', 'D1', 'D2', 'D3', 'D4', '3V3', 'GND', 'D5', 'D6', 'D7', 'D8', 'RX', 'TX', 'GND', '3V3'])),
         wemos_d1mini: Object.assign({ nome: 'Wemos D1 mini (ESP8266)', familia: 'esp8266', vdd: 3.3, adcBits: 10, led: 2, adc: (r) => /^A0$/i.test(r) },
             fileiras(9, 8, ['RST', 'A0', 'D0', 'D5', 'D6', 'D7', 'D8', '3V3'], ['TX', 'RX', 'D1', 'D2', 'D3', 'D4', 'GND', '5V'])),
-        bluepill: Object.assign({ nome: 'STM32F103C8 "Blue Pill"', familia: 'stm32', vdd: 3.3, adcBits: 12, led: 45, conferir: 'distância entre as fileiras: confira na sua placa (0,6" a 0,7")',
+        bluepill: Object.assign({ nome: 'STM32F103C8 "Blue Pill"', familia: 'stm32', vdd: 3.3, adcBits: 12, led: 45, larguras: [6, 7], conferir: 'distância entre as fileiras: 0,6" ou 0,7" conforme o fabricante: escolha a da sua placa',
             adc: (r, id) => (id >= 0 && id <= 7) || id === 16 || id === 17 },
         fileiras(6, 20, ['B12', 'B13', 'B14', 'B15', 'A8', 'A9', 'A10', 'A11', 'A12', 'A15', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9', '5V', 'GND', '3V3'],
             ['VB', 'C13', 'C14', 'C15', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'B0', 'B1', 'B10', 'B11', 'R', '3V3', 'GND', 'GND'])),
@@ -153,6 +153,14 @@
         return [];
     }
     /** Tamanho do contorno (0,1") */
+    /** Mesma placa com outra distância entre as fileiras (em furos de 0,1"), para módulos que mudam de um fabricante para outro. */
+    function comLargura(p, larg) {
+        if (!p || !p.modulo || !p.larguras || !larg || p.headers.length !== 2) return p;
+        const larg0 = p.headers[1].x - p.headers[0].x, d = +larg - larg0;
+        if (!d) return p;
+        return Object.assign({}, p, { w: p.w + d, headers: [p.headers[0], Object.assign({}, p.headers[1], { x: p.headers[1].x + d })] });
+    }
+    const largura = (p) => (p && p.modulo && p.headers.length === 2 ? p.headers[1].x - p.headers[0].x : null);
     function contorno(p) { return p.dip ? { w: p.largura, h: p.n / 2 - 1, dip: true } : { w: p.w, h: p.h }; }
 
     /** Macros para o firmware (#define NOME número) a partir dos rótulos. */
@@ -179,7 +187,7 @@
         return m;
     }
 
-    const API = { PLACAS, FAMILIAS, pinosFisicos, contorno, idPino, tipoPino, temADC, macros };
+    const API = { PLACAS, FAMILIAS, pinosFisicos, contorno, comLargura, largura, idPino, tipoPino, temADC, macros };
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
     else raiz.Placas = API;
 })(typeof window !== 'undefined' ? window : globalThis);

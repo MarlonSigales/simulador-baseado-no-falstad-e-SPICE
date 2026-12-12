@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE). -->
+<!-- © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Soares Sigales. Licença MIT: uso, cópia e alteração livres, citando o autor (ver LICENSE). -->
 <html lang="pt-BR" spellcheck="true">
 <head>
     <meta charset="UTF-8">
@@ -8,8 +8,8 @@
     <meta name="description" content="Simulador de circuitos em tempo real no navegador, com a usabilidade do simulador do Prof. Falstad e modelos SPICE (.model e .subckt) para os componentes.">
     <link rel="icon" type="image/png" href="img/icone-instagri.png">
     <link rel="apple-touch-icon" href="img/icone-instagri-180.png">
-    <link rel="stylesheet" href="css/style.css?v=20261212a">
-    <link rel="stylesheet" href="css/simulador.css?v=20261212a">
+    <link rel="stylesheet" href="css/style.css?v=20261212b">
+    <link rel="stylesheet" href="css/simulador.css?v=20261212b">
 </head>
 <body>
     <header class="topbar">
@@ -109,6 +109,7 @@
                                     <button type="button" class="btn btn-primary btn-sm" data-acao="bib-pasta" title="Lê todos os .lib/.mod/.sub/.cir/.txt da pasta e subpastas">📁 Abrir pasta de modelos</button>
                                     <button type="button" class="btn btn-secondary btn-sm" data-acao="bib-arquivos">📄 Arquivos</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-acao="bib-reabrir" id="bib-reabrir" hidden>↻ Reabrir a pasta</button>
+                    <span id="bib-repo"></span>
                                 </div>
                                 <input type="file" id="bib-pasta" webkitdirectory directory multiple hidden>
                                 <input type="file" id="bib-arquivos" multiple accept=".lib,.mod,.sub,.cir,.txt,.sp,.spi,.spice,.inc,.ckt,.model" hidden>
@@ -184,7 +185,7 @@
                         <strong>Equipe Inova Agro - UFPel - EMBRAPII</strong>
                     </p>
                     <p class="footer-credits">
-                        © 2026 Marlon Sigales. Todos os direitos reservados: copiar, reproduzir ou alterar o código exige autorização do autor.
+                        © 2026 Marlon Soares Sigales. Código livre (licença MIT), citando o autor.
                     </p>
                 </div>
             </footer>
@@ -231,25 +232,25 @@
         <div class="fw-botoes"><button type="button" class="btn btn-primary btn-sm" data-acao="firmware-carregar">▶ Carregar no microcontrolador</button><button type="button" class="btn btn-secondary btn-sm" data-acao="firmware-fechar">Fechar</button></div>
     </dialog>
 
-    <script src="js/spice.js?v=20261212a"></script>
-    <script src="js/motor.js?v=20261212a"></script>
-    <script src="js/componentes-extra.js?v=20261212a"></script>
-    <script src="js/componentes.js?v=20261212a"></script>
-    <script src="vendor/jscpp/jscpp.min.js?v=20261212a"></script>
-    <script src="vendor/avr8js/avr8js.min.js?v=20261212a"></script>
-    <script src="js/placas.js?v=20261212a"></script>
-    <script src="js/mcu.js?v=20261212a"></script>
-    <script src="js/biblioteca.js?v=20261212a"></script>
-    <script src="js/circuito.js?v=20261212a"></script>
-    <script src="js/modelos-embutidos.js?v=20261212a"></script>
-    <script src="vendor/lz-string/lz-string.min.js?v=20261212a"></script>
-    <script src="js/importar-falstad.js?v=20261212a"></script>
-    <script src="js/exemplos.js?v=20261212a"></script>
-    <script src="js/editor.js?v=20261212a"></script>
-    <script src="js/analises.js?v=20261212a"></script>
-    <script src="js/analises-ui.js?v=20261212a"></script>
-    <script src="js/perfurada.js?v=20261212a"></script>
-    <script src="js/perfurada-ui.js?v=20261212a"></script>
-    <script src="js/app.js?v=20261212a"></script>
+    <script src="js/spice.js?v=20261212b"></script>
+    <script src="js/motor.js?v=20261212b"></script>
+    <script src="js/componentes-extra.js?v=20261212b"></script>
+    <script src="js/componentes.js?v=20261212b"></script>
+    <script src="vendor/jscpp/jscpp.min.js?v=20261212b"></script>
+    <script src="vendor/avr8js/avr8js.min.js?v=20261212b"></script>
+    <script src="js/placas.js?v=20261212b"></script>
+    <script src="js/mcu.js?v=20261212b"></script>
+    <script src="js/biblioteca.js?v=20261212b"></script>
+    <script src="js/circuito.js?v=20261212b"></script>
+    <script src="js/modelos-embutidos.js?v=20261212b"></script>
+    <script src="vendor/lz-string/lz-string.min.js?v=20261212b"></script>
+    <script src="js/importar-falstad.js?v=20261212b"></script>
+    <script src="js/exemplos.js?v=20261212b"></script>
+    <script src="js/editor.js?v=20261212b"></script>
+    <script src="js/analises.js?v=20261212b"></script>
+    <script src="js/analises-ui.js?v=20261212b"></script>
+    <script src="js/perfurada.js?v=20261212b"></script>
+    <script src="js/perfurada-ui.js?v=20261212b"></script>
+    <script src="js/app.js?v=20261212b"></script>
 </body>
 </html>

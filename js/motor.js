@@ -1,5 +1,5 @@
 /**
- * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE).
+ * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Soares Sigales. Licença MIT: uso, cópia e alteração livres, citando o autor (ver LICENSE).
  *
  * Motor em tempo real: análise nodal modificada (MNA), passo fixo, integração trapezoidal e Newton-Raphson
  * para os não lineares. Os primitivos seguem as equações dos modelos SPICE (diodo, BJT Ebers-Moll/Gummel-Poon

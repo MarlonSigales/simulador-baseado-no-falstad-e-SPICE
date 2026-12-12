@@ -1,5 +1,5 @@
 /**
- * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Sigales. Todos os direitos reservados; copiar, reproduzir ou alterar exige autorização do autor (ver LICENSE).
+ * © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Soares Sigales. Licença MIT: uso, cópia e alteração livres, citando o autor (ver LICENSE).
  *
  * Mais componentes: potenciômetro, eletrolítico, chave de 2 posições, transformador, lâmpada, relé, amperímetro,
  * portas lógicas, entrada e saída lógica, rótulo de nó e texto. Teclas iguais às do Falstad onde ele tem.
