@@ -804,6 +804,40 @@ teste('Alta frequência: filtro LC em 100 MHz com passo de 0,2 ns (LU reaproveit
     perto(mx, 0.447, 0.02, 'pico');
     ok(m.fatoracoes === 1, 'fatorou ' + m.fatoracoes + ' vezes');
 });
+teste('Bornes: passo de 2,54/5,08/7,62 mm vira 1/2/3 furos, vias a mais ficam livres; KRE de 2 vias vai para o canto', () => {
+    const ex = EXEMPLOS.find((e) => e.id === 'led');
+    for (const [passo, k] of [['2.54', 1], ['5.08', 2], ['5.0', 2], ['7.62', 3], ['10.16', 4]]) {
+        const els = comIds(ex.els, ex.ligar); els.find((e) => e.tipo === 'trilho').perfBorne = { passo, vias: '3' };
+        const pl = PF.montar(els, lib(), { auto: true }), pc = pl.pecas.find((p) => p.el.tipo === 'trilho');
+        ok(pc.peg.k === k && pc.peg.pads.length === 3 && pc.peg.pads[1].dx === k, `${passo}: k=${pc.peg.k}`);
+        ok(!pc.canto, '3 vias não vai para o canto');
+        ok(pc.peg.pads[2].rede === null && pc.peg.pads[2].livre === 'livre', 'via livre');
+    }
+    const pl = PF.montar(comIds(ex.els, ex.ligar), lib(), { auto: true });
+    ok(pl.pecas.find((p) => p.el.tipo === 'trilho').canto, 'KRE 2 vias no canto');
+    const els = comIds([{ tipo: 'borne', pos: [0, 0], rot: 0, props: { vias: '4', passo: '3.5' } }]);
+    const pb = PF.montar(els, lib(), { auto: true }).pecas[0];
+    ok(pb.peg.pads.length === 4 && pb.peg.k === 1 && /não alinha/.test(pb.peg.nota), 'borne 3,5 mm com aviso');
+});
+teste('Borne no barramento lateral: um pino na faixa (que fica com a rede dele), o outro na matriz', () => {
+    const ex = EXEMPLOS.find((e) => e.id === 'led'), els = comIds(ex.els, ex.ligar), tr = els.find((e) => e.tipo === 'trilho');
+    tr.perf = { x: -2, y: 10, rot: 0 }; // pino + na faixa da esquerda, G no furo (0, 10)
+    const pl = PF.montar(els, lib(), {}), pc = pl.pecas.find((p) => p.el === tr);
+    ok(!pc.canto && pc.x === -2, 'ficou no barramento');
+    ok(pl.faixas.esq === pc.peg.pads[0].rede, 'faixa da esquerda com a rede do +: ' + JSON.stringify(pl.faixas));
+    const occ = PF.ocupacao(pl.pecas, pl.N, pc, pl.M);
+    ok(PF.cabe(pc, -2, 12, 0, pl.N, occ, pl.M, true) && !PF.cabe(pc, -3, 12, 0, pl.N, occ, pl.M, true), 'só encaixa com o pino na linha da faixa');
+});
+teste('Placa perfurada: nomes das peças ficam dentro da placa mesmo com a peça encostada na borda', () => {
+    const ex = EXEMPLOS.find((e) => e.id === 'led'), els = comIds(ex.els, ex.ligar);
+    els.find((e) => e.tipo === 'resistor').perf = { x: 0, y: 0, rot: 0 };
+    els.find((e) => e.tipo === 'led').perf = { x: 30, y: 31, rot: 0 };
+    const svg = PF.svg(PF.montar(els, lib(), {}));
+    for (const m of svg.matchAll(/<text x="([-\d.]+)" y="([-\d.]+)" font-size="1\.5"[^>]*>([^<]+)</g)) {
+        const x = +m[1], y = +m[2];
+        ok(x >= 0.5 && x <= 99.5 && y >= 1.5 && y <= 99.5, `${m[3]} fora da placa: ${x}, ${y}`);
+    }
+});
 teste('Placa perfurada: cada placa de MCU (exceto Mega) entra como módulo/DIP com os pinos certos', () => {
     for (const [id, pl] of Object.entries(Pl.PLACAS)) {
         if (pl.generico || id === 'mega') continue;

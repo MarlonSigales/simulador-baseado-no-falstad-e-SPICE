@@ -17,6 +17,37 @@
 
         GRUPOS.splice(GRUPOS.findIndex((x) => x.id === 'integrados'), 0, { id: 'logica', nome: 'Lógica digital' });
 
+        // ------------------------------------------------------------ borne / conector (só ponto de ligação; na placa perfurada vira o borne escolhido)
+        const PASSOS_BORNE = [['2.54', '2,54 mm (barra de pinos, borne pequeno)'], ['3.5', '3,5 mm (KF350: não alinha com a grade)'], ['3.81', '3,81 mm (não alinha com a grade)'],
+            ['5.08', '5,08 mm (KRE / KF301 / KF128: pula um furo)'], ['5.0', '5,0 mm (≈ 5,08: pula um furo)'], ['7.62', '7,62 mm (KF7.62: pula dois furos)'], ['7.5', '7,5 mm (≈ 7,62)'], ['10.16', '10,16 mm (pula três furos)']];
+        const nVias = (el) => Math.max(1, Math.min(24, parseInt(el.props.vias, 10) || 2));
+        DEFS.borne = {
+            icone: '▥', nome: 'Borne / conector (entrada e saída da placa)', curto: 'Borne / conector', grupo: 'fontes', bipolo: false,
+            props: { vias: '2', passo: '5.08', titulo: '' },
+            campos: [{ k: 'vias', r: 'Número de vias (pinos)', tipo: 'sel', op: Array.from({ length: 12 }, (_, i) => [String(i + 1), `${i + 1} via${i ? 's' : ''}`]) },
+                { k: 'passo', r: 'Distância entre os pinos (placa perfurada)', tipo: 'sel', op: PASSOS_BORNE },
+                { k: 'titulo', r: 'Nome (ex.: ALIMENTAÇÃO, SENSOR)', texto: true }],
+            pinos: (el) => pinosPorOffsets(el, Array.from({ length: nVias(el) }, (_, i) => [-32, i * 16])),
+            nomesPinosDe: (el) => Array.from({ length: nVias(el) }, (_, i) => String(i + 1)),
+            caixa: (el) => caixaGirada(el, -36, -12, 56, nVias(el) * 16 + 8),
+            desenhar(g, el, info) {
+                const n = nVias(el);
+                comGiro(g, el, () => {
+                    g.fillStyle = '#d7f0ff'; g.strokeStyle = '#2a6f97'; g.lineWidth = 2;
+                    g.fillRect(-20, -10, 36, n * 16 + 4); g.strokeRect(-20, -10, 36, n * 16 + 4);
+                    for (let i = 0; i < n; i++) {
+                        terminal(g, -32, i * 16, -20, i * 16, info.cor(info.v[i]));
+                        g.strokeStyle = '#2a6f97'; g.beginPath(); g.arc(-8, i * 16, 4, 0, 2 * Math.PI); g.stroke(); linha(g, -11, i * 16 + 3, -5, i * 16 - 3);
+                        deEm(g, el, () => { fonteTxt(g, '', 10); g.fillStyle = COR_TXT; g.textBaseline = 'middle'; g.fillText(String(i + 1), 3, i * 16); });
+                    }
+                    if (el.props.titulo) deEm(g, el, () => { fonteTxt(g, 'bold', 10); g.fillStyle = '#2a6f97'; g.fillText(el.props.titulo, -20, -16); });
+                });
+            },
+            prims() { /* só ligação: os nós saem dos pinos */ },
+            spice(el) { return `* ${nm('J', el).replace(/^J/, 'CON')}: borne de ${nVias(el)} vias`; }
+        };
+        DEFS.borne.PASSOS = PASSOS_BORNE;
+
         // ------------------------------------------------------------ potenciômetro
         DEFS.potenciometro = {
             icone: '⇋', nome: 'Potenciômetro (roda do mouse ajusta)', curto: 'Potenciômetro', grupo: 'passivos', bipolo: false,

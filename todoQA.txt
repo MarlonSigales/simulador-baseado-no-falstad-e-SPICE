@@ -116,6 +116,20 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    botões mostram quantos passos há; vale também na placa perfurada (mover, girar, reposicionar, fileiras). Num circuito de
    902 elementos cada desfazer leva ~3,5 ms; eliminação de Gauss só nas colunas não nulas (matrizes esparsas).
 
+58 [resolvido 12/12/2026] Placa perfurada: referência, valor e nomes dos pinos mudam de lado (acima, abaixo, direita, esquerda,
+   dentro) quando a peça encosta na borda ou em outra peça; nenhum nome sai da placa.
+59 [resolvido 12/12/2026] Bornes configuráveis: passo 2,54 / 3,5 / 3,81 / 5,0 / 5,08 (KRE, KF301: pula um furo) / 7,5 / 7,62 / 10,16 mm
+   e de 1 a 12 vias (vias a mais ficam livres); vale para fontes, entradas, transformador e o novo componente "Borne / conector".
+   3,5 e 3,81 mm não alinham com a grade: aviso para alargar os furos ou entortar os terminais.
+60 [resolvido 12/12/2026] Bornes nos barramentos laterais: arraste o borne para que um pino caia na linha da faixa (furo feito na
+   faixa) e o outro na matriz; a faixa fica com a rede desse pino (aviso se ela já for de outra rede). O borne do canto também
+   pode ser arrastado para fora do canto.
+
+=== QA (12/12/2026, 6ª rodada)
+- 77 de 77 testes (novos: passos dos bornes viram 1/2/3/4 furos, vias livres, 3,5 mm com aviso; nomes dentro da placa com peças
+  nas bordas; borne no barramento lateral). Playwright: borne do canto arrastado para a faixa da esquerda, V3 trocado para
+  7,62 mm com 3 vias e desfeito com Ctrl+Z, R4 no canto com o nome do lado de dentro; sem erros.
+
 === QA (12/12/2026, 5ª rodada)
 - 74 de 74 testes. Playwright: sketch .ino compilado no navegador (1,5 s), Uno emulado imprime "Ola do Uno!"; erro de compilação
   mostrado com a linha; gravação na pasta do projeto (json + .c) e regravação 2 s depois de uma mudança; sem erros no console.

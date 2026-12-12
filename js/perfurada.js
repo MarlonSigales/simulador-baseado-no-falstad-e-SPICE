@@ -86,6 +86,22 @@
      * Pegada de um elemento. Devolve { pads, corpo, valor, pecas: nome do encapsulamento, extras: { nº: 'GND'|'VCC'... }, nota } ou null.
      * pad.pino = índice do pino do elemento (C.pinos), ou null (pino sem ligação no esquema).
      */
+    /**
+     * Borne de N vias com o passo dado em mm: na grade de 2,54 mm ele ocupa 1 furo (2,54), pula 1 (5,0/5,08: KRE, KF301),
+     * pula 2 (7,5/7,62) ou 3 (10,16). 3,5 e 3,81 mm não alinham com a grade: ficam no furo mais perto, com aviso.
+     * pinos[i] = índice do pino do componente (ou 'GND'); vias além dos pinos ficam livres.
+     */
+    function bornePeg(vias, passoMm, pinos, rotulos) {
+        const k = Math.max(1, Math.round(passoMm / PASSO));
+        const pads = Array.from({ length: vias }, (_, i) => pad(i * k, 0, i < pinos.length ? pinos[i] : 'livre', rotulos && rotulos[i], i + 1));
+        const nota = Math.abs(k * PASSO - passoMm) > 0.2 ? `passo de ${String(passoMm).replace('.', ',')} mm não alinha com os furos de 2,54 mm: alargue os furos ou entorte os terminais` : null;
+        return { pads, corpo: { t: 'rect', x0: -0.75, y0: -1.3, x1: (vias - 1) * k + 0.75, y1: 1.6 }, borne: true, vias, passoMm, k, nota, enc: `borne ${vias} via${vias > 1 ? 's' : ''} ${String(passoMm).replace('.', ',')} mm` };
+    }
+    /** Borne das fontes/entradas: passo e vias escolhidos na placa (el.perfBorne), padrão KRE 5,08 mm com 2 vias. */
+    function borneDe(el, pinos, rotulos, valor) {
+        const b = el.perfBorne || {}, vias = Math.max(pinos.length, parseInt(b.vias, 10) || pinos.length), passo = parseFloat(b.passo) || 5.08;
+        return Object.assign(bornePeg(vias, passo, pinos, rotulos), { valor });
+    }
     function pegada(el, lib) {
         const d = C.DEFS[el.tipo], p = el.props || {};
         const v = (x, u) => S.formatar(S.valor(x), u).replace(' ', '');
@@ -101,10 +117,11 @@
             case 'chave': return Object.assign(emLinha([0, 1], null, 1.2), { valor: 'chave', enc: 'chave 2 pinos' });
             case 'chave2': return Object.assign(emLinha([1, 0, 2], ['A', 'C', 'B'], 1.2), { valor: 'chave 1P2T', enc: 'SPDT 3 pinos' });
             case 'potenciometro': return Object.assign(emLinha([0, 2, 1], ['1', '2', '3'], 1.6), { valor: v(p.R, 'Ω'), enc: 'trimpot 3296' });
-            case 'fonteV': return Object.assign(emLinha([1, 0], ['+', '−'], 1.3), { valor: 'entrada ' + (p.forma === 'dc' ? v(p.V, 'V') : 'sinal'), enc: 'borne 2 vias' });
-            case 'fonteI': return Object.assign(emLinha([0, 1], null, 1.3), { valor: 'fonte de corrente', enc: 'borne 2 vias' });
-            case 'trilho': return Object.assign(emLinha([0, 'GND'], ['+', 'G'], 1.3), { valor: (p.forma === 'dc' ? v(p.V, 'V') : 'sinal'), enc: 'borne 2 vias' });
-            case 'transformador': return Object.assign(emLinha([0, 1, 2, 3], ['P1', 'P2', 'S1', 'S2'], 1.3), { valor: `1:${p.n}`, enc: 'borne 4 vias (trafo fora da placa)' });
+            case 'fonteV': return borneDe(el, [1, 0], ['+', '−'], (p.forma === 'dc' ? v(p.V, 'V') : 'sinal'));
+            case 'fonteI': return borneDe(el, [0, 1], ['1', '2'], 'fonte de corrente');
+            case 'trilho': return borneDe(el, [0, 'GND'], ['+', 'G'], (p.forma === 'dc' ? v(p.V, 'V') : 'sinal'));
+            case 'transformador': return Object.assign(borneDe(el, [0, 1, 2, 3], ['P1', 'P2', 'S1', 'S2'], `1:${p.n}`), { nota: 'trafo fora da placa, ligado pelo borne' });
+            case 'borne': { const n = Math.max(1, parseInt(p.vias, 10) || 2); return Object.assign(bornePeg(n, parseFloat(p.passo) || 5.08, Array.from({ length: n }, (_, i) => i), Array.from({ length: n }, (_, i) => String(i + 1))), { valor: p.titulo || 'conector' }); }
             case 'entradaLogica': return Object.assign(emLinha([0, 'GND'], ['S', 'G'], 1), { valor: 'entrada lógica', enc: 'barra 2 pinos' });
             case 'saidaLogica': return Object.assign(emLinha([0], ['S'], 1), { valor: 'ponto de teste', enc: 'barra 1 pino' });
             case 'rele': return Object.assign(emLinha([0, 1, 2, 3, 4], ['B1', 'B2', 'C', 'NA', 'NF'], 3), { valor: 'relé', enc: 'relé (confira o gabarito do seu relé)' });
@@ -207,7 +224,9 @@
         const faixas = {}, rotFaixa = {}; // lado → rede; lado → texto (ex.: +5V, GND)
         const usaBarr = opcoes.barramentos !== false && !!tam.barramentos && !tiras;
         if (usaBarr) {
-            const dc = pecas.filter((pc) => (pc.el.tipo === 'fonteV' || pc.el.tipo === 'trilho') && pc.el.props.forma === 'dc' && pc.peg.pads.every((p) => p.rede) && pc.peg.pads[0].rede !== pc.peg.pads[1].rede);
+            // só bornes de 2 vias com passo de 5,08 mm (é o que cabe nos 2 furos do canto)
+            const dc = pecas.filter((pc) => (pc.el.tipo === 'fonteV' || pc.el.tipo === 'trilho') && pc.el.props.forma === 'dc' && pc.peg.vias === 2 && pc.peg.k === 2 && (opcoes.auto || !pc.el.perf)
+                && pc.peg.pads.every((p) => p.rede) && pc.peg.pads[0].rede !== pc.peg.pads[1].rede);
             dc.sort((a, b) => (b.peg.pads.some((p) => p.rede === 'GND') - a.peg.pads.some((p) => p.rede === 'GND')) || Math.abs(S.valor(b.el.props.V)) - Math.abs(S.valor(a.el.props.V)));
             ['se', 'id'].forEach((canto, k) => {
                 const pc = dc[k];
@@ -221,6 +240,7 @@
                 pc.peg.pads = [pm, pn];
                 pc.peg.corpo = { t: 'rect', x0: -0.9, y0: -0.7, x1: 0.9, y1: 2.7 };
                 pc.peg.enc = 'borne 2 vias 5,08 mm (' + CANTOS[canto].nome + ')';
+                pc.peg.noCanto = true;
                 pc.x = x; pc.y = y; pc.rot = 0; pc.canto = canto;
                 faixas[fMais] = pm.rede; faixas[fMenos] = pn.rede;
                 // texto da faixa: tensão do terminal em relação ao outro terminal do borne (com sinal)
@@ -229,9 +249,20 @@
                 rotFaixa[fMais] = txt(pm); rotFaixa[fMenos] = txt(pn);
             });
         }
-        // posições guardadas
+        // posições guardadas (um borne arrastado para o barramento lateral fica lá)
         pecas.forEach((pc) => { const s = pc.el.perf; if (s && !opcoes.auto && !pc.canto) { pc.x = s.x; pc.y = s.y; pc.rot = s.rot || 0; } });
         posicionar(pecas, N, M, avisos, tiras);
+        if (usaBarr) {
+            pecas.forEach((pc) => {
+                if (pc.canto || pc.x === null || pc.fora || !pc.peg.borne) return;
+                pc.peg.pads.forEach((p) => {
+                    const [dx, dy] = girarPad(p.dx, p.dy, pc.rot), l = ladoFaixa(pc.x + dx, pc.y + dy, N, M);
+                    if (!l || !p.rede) return;
+                    if (!faixas[l]) { faixas[l] = p.rede; rotFaixa[l] = p.rede === 'GND' ? 'GND' : (p.rotulo || '') + ' ' + (pc.peg.valor || ''); }
+                    else if (faixas[l] !== p.rede) avisos.push(`${pc.ref}: o pino ${p.rotulo || p.num} está no barramento ${l === 'esq' ? 'da esquerda' : l === 'dir' ? 'da direita' : l === 'cima' ? 'de cima' : 'de baixo'}, que já é de outra rede`);
+                });
+            });
+        }
         // se sobrou jumper, tenta de novo roteando primeiro as redes que falharam (até 4 vezes) e fica com o melhor resultado
         let lig;
         if (tiras) lig = rotearTiras(pecas, N, M);
@@ -277,8 +308,27 @@
         });
         return occ;
     }
-    function cabe(pc, x, y, rot, N, occ, M = N) {
+    /** Lado do barramento em que cai um furo fora da matriz (−2 ou N+1/M+1 na linha da faixa), ou null. */
+    function ladoFaixa(x, y, N, M) {
+        if (y === -2 && x >= -2 && x <= N + 1) return 'cima';
+        if (y === M + 1 && x >= -2 && x <= N + 1) return 'baixo';
+        if (x === -2 && y >= 0 && y <= M - 1) return 'esq';
+        if (x === N + 1 && y >= 0 && y <= M - 1) return 'dir';
+        return null;
+    }
+    function cabe(pc, x, y, rot, N, occ, M = N, barr = false) {
         const e = extensao(pc.peg, rot);
+        if (barr && pc.peg.borne && (x + e.x0 < 0 || y + e.y0 < 0 || x + e.x1 >= N || y + e.y1 >= M)) {
+            // borne sobre o barramento lateral: cada pino fica num furo livre da matriz ou na linha de uma faixa (furo feito na faixa)
+            let naFaixa = 0;
+            for (const p of pc.peg.pads) {
+                const [dx, dy] = girarPad(p.dx, p.dy, rot), px = x + dx, py = y + dy;
+                if (px >= 0 && py >= 0 && px < N && py < M) { if (occ[px][py]) return false; continue; }
+                if (!ladoFaixa(px, py, N, M)) return false;
+                naFaixa++;
+            }
+            return naFaixa > 0 && x + e.x0 >= -3 && y + e.y0 >= -3 && x + e.x1 <= N + 2 && y + e.y1 <= M + 2;
+        }
         if (x + e.x0 < 0 || y + e.y0 < 0 || x + e.x1 >= N || y + e.y1 >= M) return false;
         for (let i = x + e.x0; i <= x + e.x1; i++) for (let j = y + e.y0; j <= y + e.y1; j++) if (occ[i][j]) return false;
         return true;
@@ -455,6 +505,34 @@
             placa.jumpers.filter((j) => j.fio).forEach((j) => L.push(`<line x1="${X(j.de[0])}" y1="${Y(j.de[1])}" x2="${X(j.para[0])}" y2="${Y(j.para[1])}" stroke="#1565c0" stroke-width="0.45" stroke-linecap="round"><title>fio entre tiras (${esc(j.rede)})</title></line><circle cx="${X(j.de[0])}" cy="${Y(j.de[1])}" r="0.4" fill="#1565c0"/><circle cx="${X(j.para[0])}" cy="${Y(j.para[1])}" r="0.4" fill="#1565c0"/>`));
             placa.jumpers.filter((j) => !j.fio).forEach((j) => L.push(`<line x1="${X(j.de[0])}" y1="${Y(j.de[1])}" x2="${X(j.para[0])}" y2="${Y(j.para[1])}" stroke="#c62828" stroke-width="0.35" stroke-dasharray="0.8 0.5"><title>jumper ${esc(j.rede)}</title></line>`));
         }
+        // caixas (mm) das peças, para os nomes não caírem fora da placa nem em cima de outra peça
+        const caixaMm = (pc) => { const e = extensao(pc.peg, pc.rot), xa = X(pc.x + e.x0), xb = X(pc.x + e.x1); return { x0: Math.min(xa, xb) - 1, x1: Math.max(xa, xb) + 1, y0: Y(pc.y + e.y0) - 1, y1: Y(pc.y + e.y1) + 1 }; };
+        const caixas = new Map();
+        placa.pecas.forEach((pc) => { if (pc.x !== null && !pc.fora) caixas.set(pc, caixaMm(pc)); });
+        const ocupados = []; // rótulos já postos
+        const cruza = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+        /**
+         * Lugar para um texto de largura w e altura h junto da peça: tenta na ordem pedida (acima, abaixo, direita, esquerda,
+         * dentro), fica com o 1º que cabe na placa sem cobrir outra peça nem outro nome; sem nenhum, o menos ruim, preso à placa.
+         */
+        const lugar = (pc, cx, w, h, ordem) => {
+            let melhor = null;
+            for (const o of ordem) {
+                let x = o === 'direita' ? cx.x1 + 0.4 : o === 'esquerda' ? cx.x0 - 0.4 - w : (solda ? cx.x1 - w : cx.x0);
+                let y = o === 'acima' ? cx.y0 - 0.3 : o === 'abaixo' ? cx.y1 + h : o === 'dentro' ? (cx.y0 + cx.y1) / 2 + h / 2 : (cx.y0 + cx.y1) / 2 + h / 2;
+                x = Math.max(0.6, Math.min(W - 0.6 - w, x));
+                const r = { x0: x, x1: x + w, y0: y - h, y1: y + 0.2 };
+                let custo = 0;
+                if (r.y0 < 0.4 || r.y1 > H - 0.4) custo += 100;
+                caixas.forEach((b, q) => { if (q !== pc && cruza(r, b)) custo += 10; });
+                ocupados.forEach((b) => { if (cruza(r, b)) custo += 5; });
+                if (o === 'dentro') custo += 3;
+                if (!melhor || custo < melhor.custo) melhor = { x, y: Math.max(h + 0.4, Math.min(H - 0.6, y)), r, custo };
+                if (custo === 0) break;
+            }
+            ocupados.push(melhor.r);
+            return melhor;
+        };
         placa.pecas.forEach((pc) => {
             if (pc.x === null || pc.fora) return;
             const sel = opcoes.selecionada === pc.ref;
@@ -476,13 +554,20 @@
                 const quad = (p.num === 1 && pc.peg.pads.length > 3) || (i === 0 && pc.peg.pads.length > 3 && !p.num);
                 g.push(quad ? `<rect x="${(x - 0.8).toFixed(2)}" y="${(y - 0.8).toFixed(2)}" width="1.6" height="1.6" fill="none" stroke="${cor}" stroke-width="0.3"/>`
                     : `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="0.8" fill="none" stroke="${cor}" stroke-width="0.3"/>`);
-                g.push(`<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="0.35" fill="${p.rede ? '#000' : '#c62828'}"><title>${esc(pc.ref)} ${esc(p.rotulo || p.num || '')}: ${esc(p.rede || p.livre || 'sem ligação')}</title></circle>`);
-                if (p.rotulo && pc.peg.pads.length <= 40) g.push(`<text x="${(x + 0.95).toFixed(2)}" y="${(y - 0.75).toFixed(2)}" font-size="0.85" fill="#555">${esc(p.rotulo)}</text>`);
+                g.push(`<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="0.35" fill="${p.rede ? '#000' : p.livre === 'livre' ? '#9aa' : '#c62828'}"><title>${esc(pc.ref)} ${esc(p.rotulo || p.num || '')}: ${esc(p.rede || p.livre || 'sem ligação')}</title></circle>`);
+                if (p.rotulo && pc.peg.pads.length <= 40) { // nome do pino: vai para o outro lado se for sair da placa
+                    const wl = String(p.rotulo).length * 0.5, esq = x + 0.95 + wl > W - 0.4, cima = y - 0.75 - 0.85 < 0.4;
+                    g.push(`<text x="${(esq ? x - 0.95 : x + 0.95).toFixed(2)}" y="${(cima ? y + 1.55 : y - 0.75).toFixed(2)}" font-size="0.85" fill="#555"${esq ? ' text-anchor="end"' : ''}>${esc(p.rotulo)}</text>`);
+                }
             });
-            const e = extensao(pc.peg, pc.rot);
-            const tx = X(pc.x + (solda ? e.x1 : e.x0)), ty = Y(pc.y + e.y0) - 0.6;
-            g.push(`<text x="${tx.toFixed(2)}" y="${ty.toFixed(2)}" font-size="1.5" font-weight="bold" fill="${cor}">${esc(pc.ref)}</text>`);
-            g.push(`<text x="${tx.toFixed(2)}" y="${(Y(pc.y + e.y1) + 1.9).toFixed(2)}" font-size="1.15" fill="#333">${esc(pc.peg.valor || '')}</text>`);
+            // referência (R1, U1…) e valor: perto da borda ou de outra peça, mudam de lado sozinhos
+            const cx = caixas.get(pc), valor = String(pc.peg.valor || '');
+            const lr = lugar(pc, cx, pc.ref.length * 0.95 + 0.3, 1.3, ['acima', 'abaixo', 'direita', 'esquerda', 'dentro']);
+            g.push(`<text x="${lr.x.toFixed(2)}" y="${lr.y.toFixed(2)}" font-size="1.5" font-weight="bold" fill="${cor}">${esc(pc.ref)}</text>`);
+            if (valor) {
+                const lv = lugar(pc, cx, valor.length * 0.66 + 0.3, 1.0, ['abaixo', 'acima', 'direita', 'esquerda', 'dentro']);
+                g.push(`<text x="${lv.x.toFixed(2)}" y="${lv.y.toFixed(2)}" font-size="1.15" fill="#333">${esc(valor)}</text>`);
+            }
             g.push('</g>');
             L.push(g.join(''));
         });
@@ -658,7 +743,7 @@
         return linhas.join('\r\n') + '\r\n';
     }
 
-    const API = { gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
+    const API = { ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
     if (nodeJS) module.exports = API;
     else raiz.Perfurada = API;
 })(typeof window !== 'undefined' ? window : globalThis);

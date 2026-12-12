@@ -43,7 +43,8 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
   (fontes contínuas num borne de canto de 5,08 mm, faixas rotuladas +5V/GND), as pegadas dos
   componentes, dos CIs (DIP, TO-92, TO-220, optoacopladores) e das placas de microcontrolador (ESP32, NodeMCU e Blue Pill
   com a distância entre as fileiras escolhida por clique); arraste e gire as peças (R),
-  as ligações são refeitas sozinhas (o que não tiver caminho vira jumper). Imprime em 1:1 o lado dos componentes (top),
+  as ligações são refeitas sozinhas (o que não tiver caminho vira jumper). Bornes com passo e número de vias à escolha
+  (KRE/KF301 de 5,08 mm, 2,54, 7,62...) e que podem ficar sobre os barramentos laterais; os nomes se reorganizam perto das bordas. Imprime em 1:1 o lado dos componentes (top),
   o lado da solda espelhado e a lista de materiais; baixa os dois lados em SVG. As posições ficam salvas no circuito.
 - **Alta frequência (até 100 MHz):** passo de tempo `auto` (1/50 do período do sinal mais rápido), velocidades de 10 µs a 1 ns
   simulados por segundo, osciloscópio a partir de 1 ns/div e matriz fatorada uma vez só nos circuitos lineares. Exemplo:
@@ -91,7 +92,7 @@ subpasta em `modelos/` e rode `node tests/gerar-embutidos.js`.
 
 ## Testes
 
-`node tests/testes.js` (74 testes, inclusive placas, optoacopladores, placa perfurada, stripboard, Gerber, 100 MHz, fontes B e bibliotecas do Arduino;: motor contra a teoria, leitor SPICE, biblioteca, Caixa SPICE, exemplos e netlist).
+`node tests/testes.js` (77 testes, inclusive placas, optoacopladores, placa perfurada, stripboard, Gerber, 100 MHz, fontes B e bibliotecas do Arduino;: motor contra a teoria, leitor SPICE, biblioteca, Caixa SPICE, exemplos e netlist).
 
 ## Arquivos
 

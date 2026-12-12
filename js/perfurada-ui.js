@@ -75,6 +75,7 @@
                 else if (k === 'Escape' && this.janela) { ev.preventDefault(); this.janela = false; this.marcarJanela(); }
             });
             const tela = $('#pf-tela');
+            d.addEventListener('change', (ev) => { const c = ev.target.dataset && ev.target.dataset.pfBorne; if (c) this.trocarBorne(c, ev.target.value); });
             tela.addEventListener('pointerdown', (ev) => this.baixo(ev));
             tela.addEventListener('wheel', (ev) => { if (!ev.ctrlKey && !ev.metaKey) return; ev.preventDefault(); this.mudarZoom(this.zoom * (ev.deltaY < 0 ? 1.2 : 1 / 1.2), ev); }, { passive: false });
             try { Object.assign(this.op, JSON.parse(localStorage.getItem('sim-perfurada') || '{}')); } catch (e) { /* sem armazenamento */ }
@@ -119,8 +120,24 @@
         /** Módulos cuja distância entre fileiras muda conforme o fabricante (ESP32, NodeMCU, Blue Pill): escolha por clique. */
         mostrarFileiras() {
             const mods = this.placa.pecas.filter((pc) => pc.peg.larguras);
-            $('#pf-fileiras').innerHTML = mods.map((pc) => `<div class="pf-fileiras"><b>${esc(pc.ref)}</b> ${esc(pc.peg.valor)} — distância entre as fileiras:
+            const pcB = this.placa.pecas.find((pc) => pc.ref === this.sel && pc.peg.borne);
+            const PASSOS = (window.Componentes && window.Componentes.DEFS.borne && window.Componentes.DEFS.borne.PASSOS) || [['5.08', '5,08 mm']];
+            const minV = pcB ? pcB.peg.pads.filter((q) => q.pino !== 'livre').length : 1;
+            const htmlBorne = pcB ? `<div class="pf-fileiras"><b>${esc(pcB.ref)}</b> borne — ${pcB.peg.noCanto ? 'no canto da placa (2 vias, 5,08 mm); mude o passo ou as vias para tirá-lo do canto' : 'escolha o modelo do seu borne'}:
+                <div class="pf-escolhas"><label class="campo"><span>Passo</span><select data-pf-borne="passo">${PASSOS.map(([v, t]) => `<option value="${v}" ${Math.abs(parseFloat(v) - pcB.peg.passoMm) < 1e-9 ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+                <label class="campo"><span>Vias</span><select data-pf-borne="vias">${Array.from({ length: 12 - minV + 1 }, (_, i) => i + minV).map((n) => `<option value="${n}" ${n === pcB.peg.vias ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div></div>` : '';
+            $('#pf-fileiras').innerHTML = htmlBorne + mods.map((pc) => `<div class="pf-fileiras"><b>${esc(pc.ref)}</b> ${esc(pc.peg.valor)} — distância entre as fileiras:
                 <div class="prop-botoes">${pc.peg.larguras.map((l) => `<button type="button" class="btn btn-sm ${l === pc.peg.largura ? 'btn-primary' : 'btn-secondary'}" data-pf="fileiras" data-ref="${esc(pc.ref)}" data-larg="${l}">${(l / 10).toFixed(1).replace('.', ',')}" (${(l * 2.54).toFixed(2).replace('.', ',')} mm)</button>`).join('')}</div></div>`).join('');
+        },
+        /** Muda o passo ou o número de vias do borne selecionado (componente Borne ou o borne de uma fonte). */
+        trocarBorne(campo, valor) {
+            const pc = this.placa.pecas.find((p) => p.ref === this.sel);
+            if (!pc) return;
+            this.app.antes();
+            if (pc.el.tipo === 'borne') pc.el.props[campo] = String(valor);
+            else pc.el.perfBorne = Object.assign({ passo: String(pc.peg.passoMm), vias: String(pc.peg.vias) }, pc.el.perfBorne || {}, { [campo]: String(valor) });
+            delete pc.el.perf; // tamanho mudou: posição nova
+            this.refazer();
         },
         trocarFileiras(ref, larg) {
             const pc = this.placa.pecas.find((p) => p.ref === ref);
@@ -167,7 +184,10 @@
             }
             this.sel = g.dataset.ref;
             const pc = this.placa.pecas.find((p) => p.ref === this.sel);
-            if (pc.canto) { this.desenhar(); this.app.aviso('A fonte de alimentação fica no borne do canto, ligada aos barramentos.'); return; }
+            if (pc.canto) { // borne do canto: ao arrastar, sai do canto e pode ir para qualquer furo ou barramento lateral
+                pc.canto = null;
+                this.app.aviso('Arraste o borne para a matriz ou para um barramento lateral (um pino na faixa, o outro na matriz).');
+            }
             this.arr = { pc, ini: this.furoDe(ev), x0: pc.x, y0: pc.y, snap: JSON.stringify(this.app.ed.els) };
             $('#pf-tela').setPointerCapture(ev.pointerId);
             this.desenhar();
@@ -188,7 +208,7 @@
             const [i, j] = this.furoDe(ev), nx = a.x0 + i - a.ini[0], ny = a.y0 + j - a.ini[1];
             if (nx === a.pc.x && ny === a.pc.y) return;
             const occ = PF.ocupacao(this.placa.pecas, this.placa.N, a.pc, this.placa.M);
-            if (!PF.cabe(a.pc, nx, ny, a.pc.rot, this.placa.N, occ, this.placa.M)) return;
+            if (!PF.cabe(a.pc, nx, ny, a.pc.rot, this.placa.N, occ, this.placa.M, this.placa.barramentos)) return;
             a.pc.x = nx; a.pc.y = ny;
             this.desenhar();
         },
@@ -214,9 +234,10 @@
         },
         girar() {
             const pc = this.placa.pecas.find((p) => p.ref === this.sel);
-            if (!pc || pc.canto) return;
+            if (!pc) return;
+            if (pc.canto) pc.canto = null;
             const occ = PF.ocupacao(this.placa.pecas, this.placa.N, pc, this.placa.M), rot = (pc.rot + 1) % 4;
-            if (!PF.cabe(pc, pc.x, pc.y, rot, this.placa.N, occ, this.placa.M)) { this.app.aviso('Não cabe girada aí: arraste para um lugar livre e tente de novo.'); return; }
+            if (!PF.cabe(pc, pc.x, pc.y, rot, this.placa.N, occ, this.placa.M, this.placa.barramentos)) { this.app.aviso('Não cabe girada aí: arraste para um lugar livre e tente de novo.'); return; }
             this.app.antes();
             pc.el.perf = { x: pc.x, y: pc.y, rot };
             this.refazer();
