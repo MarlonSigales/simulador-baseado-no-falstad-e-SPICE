@@ -61,21 +61,47 @@
 
     function lerParametros(lista) {
         const p = {};
-        lista.forEach((t) => { const i = t.indexOf('='); if (i > 0) p[t.slice(0, i).toUpperCase()] = valor(t.slice(i + 1)); });
+        // só parâmetros numéricos (as bibliotecas do LTspice têm mfg=, type= ... em texto)
+        lista.forEach((t) => { const i = t.indexOf('='); if (i > 0) { const v = valor(t.slice(i + 1)); if (isFinite(v)) p[t.slice(0, i).toUpperCase()] = v; } });
         return p;
     }
 
     const TIPOS_MODELO = ['D', 'NPN', 'PNP', 'NMOS', 'PMOS', 'NJF', 'PJF', 'SW', 'CSW', 'R', 'C', 'L'];
 
+    /**
+     * .model NOME TIPO(params). Aceita também o que as bibliotecas do LTspice (ex.: as de Alexander Bordodynov) usam:
+     * "ako:BASE" (herda outro modelo) e VDMOS (MOSFET de potência; vira NMOS/PMOS nível 1 aproximado no tempo real).
+     */
     function lerModelo(l) {
         const t = tokens(l).filter((x) => x !== '(' && x !== ')');
         if (t.length < 3) return null;
         const nome = t[1].toUpperCase();
-        let tipo = t[2].toUpperCase();
-        const resto = t.slice(3);
+        let i = 2, ako = null;
+        if (/^ako:/i.test(t[2])) { ako = t[2].slice(4).toUpperCase(); i = 3; }
+        let tipo = (t[i] || '').toUpperCase();
+        const resto = t.slice(i + 1);
         const params = lerParametros(resto);
         if (params.LEVEL === undefined) delete params.LEVEL;
-        return { nome, tipo, params, suportado: ['D', 'NPN', 'PNP', 'NMOS', 'PMOS'].includes(tipo) };
+        let original = null;
+        if (tipo === 'VDMOS') {
+            original = 'VDMOS';
+            tipo = resto.some((x) => /^pchan$/i.test(x)) ? 'PMOS' : 'NMOS';
+            // VDMOS do LTspice: Vto, Kp, Lambda, Rd, Rs, Cgs, Cgdmax → nível 1 com RD/RS e capacitâncias fixas
+            if (params.CGDMAX !== undefined && params.CGD === undefined) params.CGD = params.CGDMAX;
+            if (params.KP === undefined) params.KP = 1;
+            if (params.VTO === undefined) params.VTO = 0;
+            if (tipo === 'PMOS' && params.VTO > 0) params.VTO = -params.VTO;
+        }
+        return { nome, tipo, params, ako, original, suportado: ['D', 'NPN', 'PNP', 'NMOS', 'PMOS'].includes(tipo) };
+    }
+
+    /** "* encapsulamento: DIP-8 1 2 3 4 5 6" → { tipo: 'DIP-8', pinos: [1..6], nota } (pino físico de cada nó do .subckt). */
+    function encapsulamentoDosComentarios(coments, n) {
+        for (const c of coments) {
+            const m = c.match(/^encapsulamento\s*:\s*(\S+)\s+([\d\s]+)(.*)$/i);
+            if (m) { const p = m[2].trim().split(/\s+/).map(Number); if (p.length === n) return { tipo: m[1].toUpperCase(), pinos: p, nota: m[3].trim().replace(/^\(|\)$/g, '') }; }
+        }
+        return null;
     }
 
     /** Nomes dos pinos a partir de comentários como "* pinos: IN+ IN- VCC VEE OUT". */
@@ -107,7 +133,7 @@
                     nos.push(x.toUpperCase());
                 }
                 const nomesPinos = pinosDosComentarios(comentarios, nos.length) || nos;
-                atual = { nome, nos, pinos: nomesPinos, corpo: [], modelos: [], arquivo, temParams, texto: linha };
+                atual = { nome, nos, pinos: nomesPinos, corpo: [], modelos: [], arquivo, temParams, texto: linha, encapsulamento: encapsulamentoDosComentarios(comentarios, nos.length) };
                 return;
             }
             if (low.startsWith('.ends')) {
@@ -167,8 +193,9 @@
         sub.nos.forEach((n, i) => { mapa[n] = nosExternos[i]; });
         const no = (nome) => {
             const u = nome.toUpperCase();
+            if (mapa[u] !== undefined) return mapa[u]; // pino do subcircuito (mesmo se chamar GND) vem antes do terra global
             if (u === '0' || u === 'GND') return 0;
-            if (mapa[u] === undefined) mapa[u] = ctx.no(prefixo + '.' + u);
+            mapa[u] = ctx.no(prefixo + '.' + u);
             return mapa[u];
         };
         sub.corpo.forEach((l) => {

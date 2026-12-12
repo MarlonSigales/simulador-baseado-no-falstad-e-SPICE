@@ -64,6 +64,30 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    Para isso o motor ganhou Newton amortecido com MOSFET (portas CMOS) e LAMBDA = 0,01 nos MOSFETs padrão; trilhos/portas/amp-op usam o terra implícito.
 17 [futuro] Gamificação igual à da Central (missões e medalhas), se o usuário quiser.
 
+28 [resolvido 12/12/2026] Placa perfurada 10 × 10 cm com top para impressão 1:1, lado da solda, SVG e lista de materiais; pegadas de
+   Arduino Uno/Nano/Pro Mini, ESP32 30/38, NodeMCU v2/v3, Wemos D1 mini, STM32 Blue Pill, ATmega328P, ATtiny85, ATmega32, PIC 16F877A/18F4550/16F628A/12F675.
+29 [resolvido 12/12/2026] Microcontrolador como caixa de programação em C com os pinos da placa/chip original (macros D13, A0, GPIO2, PC13, RB0, LED_BUILTIN).
+30 [resolvido 12/12/2026] Duplo clique: janela de propriedades com a tabela de parâmetros do .model (editar, voltar, salvar como modelo novo).
+31 [resolvido 12/12/2026] Optoacopladores (PC817, TLP521, 4N25, 4N35, CNY17-3, 4N33, 6N137, IL300, HCNR200/201, linear genérico, H11F1, VTL5C3).
+32 [resolvido 12/12/2026] Bibliotecas do Bordodynov: leitor aceita standard.bjt/.dio/.mos/.jft/.res/.cap/.ind/.bead, ako: e VDMOS;
+   não vão no repositório (redistribuição dos modelos de fabricantes sem licença clara): o usuário abre a pasta baixada do LTwiki.
+33 [futuro] Medir e confirmar as distâncias entre fileiras dos módulos marcados "conferir" (ESP32 30/38, NodeMCU v3, Blue Pill) e a barra D8–D13 do Uno.
+34 [futuro] Placa perfurada com ilhas em tiras (stripboard) e exportar Gerber para fresar.
+
+=== QA (12/12/2026) — sessão de verificação
+- node tests/testes.js: 64 de 64 (novos: pinos únicos e encaixe de cada placa, números de pino por família, ESP32 lendo 1,65 V = 2047
+  com ADC de 12 bits, optoacopladores com encapsulamento, CTR do PC817, K1 e K3 do IL300, placa perfurada de todos os exemplos sem
+  sobreposição e com todas as redes ligadas, cada placa de MCU entrando na placa).
+- Playwright 1440/820/390 px: os 8 exemplos rodam, a janela da placa abre em todos, sem erro no console; troca de placa do MCU por
+  todas as 18 sem erro; duplo clique no LED aplica RS=50; biblioteca com 1500 modelos vira campo com sugestões; impressão sai em 100 mm (378 px a 96 dpi).
+- Problemas achados e corrigidos nesta sessão:
+  a) o firmware de exemplo usava "13" e "A0" e dava erro em ESP32/STM32/PIC → agora usa LED_BUILTIN e A0, definidos em todas as placas;
+  b) Serial.print/println não existia → trocado por funções do HAL (int, double e texto);
+  c) ATtiny85 marcava PB1 como analógico e esquecia PB4 → corrigido (A0=PB5, A1=PB2, A2=PB4, A3=PB3);
+  d) peças grudadas na borda de cima com a referência cortada → posição automática deixa margem;
+  e) amp-op inversor com 2 jumpers → nova tentativa de roteamento priorizando as redes que falharam (ficou 1);
+  f) porta "GND" de subcircuito (6N137) virava o terra global → a lista de portas é olhada antes.
+
 === QA (18/11/2026)
 - node tests/testes.js: 56 de 56 passaram (importar do Falstad por texto e por link; ngspice: .op e .ac do emissor comum contra o tempo real, Fourier; microcontrolador: pisca no tempo simulado com A0, PWM no RC, erro com a linha, pull-up, Arduino Uno com .hex; potenciômetro, transformador, lâmpada, relé, portas, rótulos, PWL, amperímetro e chave 2 posições; não idealidades: fonte com Rint, ESR, fuga, DCR, Ron/Roff, voltímetro, RS do diodo, offset, slew rate e GBW do amp-op, netlist; símbolo do amp-op, divisor, RC, RL, LC, diodo, zener, BJT NPN/PNP, MOSFET N/P, E/G/F/H, fontes, erro de circuito, biblioteca, Caixa SPICE, 5 exemplos, netlist).
 - Playwright em 360, 768, 1024 e 1920 px: sem estouro horizontal e sem erro de JavaScript; os 5 exemplos rodam sem erro.

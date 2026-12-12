@@ -42,6 +42,7 @@ RQ VCC VEE 20k
 
 * Optoacoplador simples: LED + fototransistor (CTR ~ 100 %)
 * pinos: ANODO CATODO COLETOR EMISSOR
+* encapsulamento: DIP-4 1 2 4 3
 .subckt OPTO_GENERICO A K C E
 D1 A NK LED_VERMELHO
 VS NK K 0
@@ -52,6 +53,7 @@ Q1 C B E NPN_OPTO
 
 * Regulador linear 5 V simplificado (tipo 7805): queda mínima ~2 V
 * pinos: IN GND OUT
+* encapsulamento: TO-220 1 2 3
 .subckt REG_5V IN GND OUT
 VREF R GND 5
 EOP B GND R OUTF 1000

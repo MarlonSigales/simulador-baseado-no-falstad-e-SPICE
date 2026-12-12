@@ -16,6 +16,7 @@
     const nodeJS = typeof module !== 'undefined' && module.exports;
     const C = nodeJS ? require('./componentes.js') : raiz.Componentes;
     const S = nodeJS ? require('./spice.js') : raiz.Spice;
+    const P = nodeJS ? require('./placas.js') : raiz.Placas;
     const vendor = (nome, arq) => {
         if (raiz[nome]) return raiz[nome];
         if (nodeJS) { require('vm').runInThisContext(require('fs').readFileSync(require('path').join(__dirname, '..', 'vendor', arq), 'utf8')); return globalThis[nome]; }
@@ -57,18 +58,19 @@
 
     // ------------------------------------------------------------ firmware em C (JSCPP)
     const FIRMWARE_PADRAO = `// Firmware de exemplo (C, no estilo Arduino).
-// Pisca o pino 13 e a velocidade depende da tensão em A0 (ligue um potenciômetro).
+// Pisca o LED da placa (LED_BUILTIN: D13 no Arduino, GPIO2 no ESP32/NodeMCU, PC13 na Blue Pill)
+// e a velocidade depende da tensão em A0 (ligue um potenciômetro).
 
 void setup() {
-  pinMode(13, OUTPUT);
+  pinMode(LED_BUILTIN, OUTPUT);
   printf("Firmware iniciado\\n");
 }
 
 void loop() {
-  int leitura = analogRead(A0);          // 0 a 1023 (0 V a VDD)
-  digitalWrite(13, HIGH);
+  int leitura = analogRead(A0);          // 0 a 1023 no AVR, 0 a 4095 no ESP32/STM32 (0 V a VDD)
+  digitalWrite(LED_BUILTIN, HIGH);
   delay(100 + leitura / 4);
-  digitalWrite(13, LOW);
+  digitalWrite(LED_BUILTIN, LOW);
   delay(100 + leitura / 4);
 }
 `;
@@ -81,15 +83,12 @@ void loop() {
 #define INPUT 0
 #define OUTPUT 1
 #define INPUT_PULLUP 2
-#define A0 14
-#define A1 15
-#define A2 16
-#define A3 17
-#define A4 18
-#define A5 19
-#define LED_BUILTIN 13
 `;
-    const LINHAS_CAB = CABECALHO.split('\n').length - 1;
+    /** Cabeçalho com as macros dos pinos da placa escolhida (A0, D13, PB5, RB0, GPIO2, PC13, LED_BUILTIN...). */
+    function cabecalho(macros) {
+        return CABECALHO + Object.entries(macros).map(([k, v]) => `#define ${k} ${v}\n`).join('');
+    }
+    const MACROS_GENERICO = { A0: 14, A1: 15, A2: 16, A3: 17, A4: 18, A5: 19, LED_BUILTIN: 13 };
 
     class FirmwareC {
         constructor(codigo, opcoes) {
@@ -100,6 +99,7 @@ void loop() {
             this.t = 0; this.ate = 0; this.orcamento = 0;
             this.erro = ''; this.fim = false;
             this.lerTensao = () => 0;
+            this.linhasCab = 0;
             try { this.compilar(); } catch (e) { this.erro = this.ajustarLinha(e.message); }
         }
         /** Mensagem curta em português, com a linha do código do usuário (sem o cabeçalho que o app põe antes). */
@@ -107,16 +107,16 @@ void loop() {
             msg = String(msg);
             const lc = msg.match(/line (\d+) \(column (\d+)\)/i), achou = msg.match(/but (.+?) found/);
             if (lc) {
-                const l = Math.max(1, lc[1] - LINHAS_CAB);
+                const l = Math.max(1, lc[1] - this.linhasCab);
                 return `Erro de sintaxe na linha ${l}, coluna ${lc[2]}${achou ? `: não esperava ${achou[1]} ali` : ''}.`;
             }
             const rt = msg.match(/^(\d+):(\d+) (.*)/s);
             if (rt) {
                 const txt = rt[3].replace(/variable (\S+) does not exist/, '"$1" não existe (variável ou função não declarada)')
                     .replace(/No matching function/i, 'nenhuma função com esses parâmetros').split('\n')[0];
-                return `Erro na linha ${Math.max(1, rt[1] - LINHAS_CAB)}, coluna ${rt[2]}: ${txt}`;
+                return `Erro na linha ${Math.max(1, rt[1] - this.linhasCab)}, coluna ${rt[2]}: ${txt}`;
             }
-            return msg.replace(/line (\d+)/gi, (m, l) => `linha ${Math.max(1, l - LINHAS_CAB)}`).replace(/^ERROR: /, '').split('\n')[0];
+            return msg.replace(/line (\d+)/gi, (m, l) => `linha ${Math.max(1, l - this.linhasCab)}`).replace(/^ERROR: /, '').split('\n')[0];
         }
         pino(p) { if (!this.pinos[p]) this.pinos[p] = { modo: 'entrada', alto: false, pwm: null }; return this.pinos[p]; }
         compilar() {
@@ -126,11 +126,12 @@ void loop() {
             const hal = {
                 load(rt) {
                     const I = rt.intTypeLiteral, V = rt.voidTypeLiteral, D = rt.doubleTypeLiteral, g = 'global';
-                    const an = (p) => (p < 14 ? p + 14 : p); // analogRead(0) = A0, como no Arduino
+                    const an = eu.op.an || ((p) => (p < 14 ? p + 14 : p)); // analogRead(0) = A0, como no Arduino
+                    const adcMax = eu.op.adcMax || 1023;
                     rt.regFunc((rt, _t, p, m) => { const q = eu.pino(p.v); q.modo = m.v === 1 ? 'saida' : m.v === 2 ? 'pullup' : 'entrada'; q.pwm = null; }, g, 'pinMode', [I, I], V);
                     rt.regFunc((rt, _t, p, v) => { const q = eu.pino(p.v); q.pwm = null; if (q.modo === 'saida') q.alto = !!v.v; else q.modo = v.v ? 'pullup' : 'entrada'; }, g, 'digitalWrite', [I, I], V);
                     rt.regFunc((rt, _t, p) => rt.val(I, eu.lerTensao(p.v) > eu.op.vdd / 2 ? 1 : 0), g, 'digitalRead', [I], I);
-                    rt.regFunc((rt, _t, p) => rt.val(I, Math.max(0, Math.min(1023, Math.round(eu.lerTensao(an(p.v)) / eu.op.vdd * 1023)))), g, 'analogRead', [I], I);
+                    rt.regFunc((rt, _t, p) => rt.val(I, Math.max(0, Math.min(adcMax, Math.round(eu.lerTensao(an(p.v)) / eu.op.vdd * adcMax)))), g, 'analogRead', [I], I);
                     rt.regFunc((rt, _t, p, v) => { const q = eu.pino(p.v); q.modo = 'saida'; q.pwm = Math.max(0, Math.min(255, v.v)) / 255; }, g, 'analogWrite', [I, I], V);
                     rt.regFunc((rt, _t, ms) => { eu.ate = eu.t + Math.max(0, ms.v) * 1e-3; }, g, 'delay', [I], V);
                     rt.regFunc((rt, _t, us) => { eu.ate = eu.t + Math.max(0, us.v) * 1e-6; }, g, 'delayMicroseconds', [I], V);
@@ -140,6 +141,18 @@ void loop() {
                     rt.regFunc((rt, _t, x, a, b) => rt.val(I, Math.max(a.v, Math.min(b.v, x.v))), g, 'constrain', [I, I, I], I);
                     rt.regFunc((rt, _t, a, b) => rt.val(I, a.v + Math.floor(Math.random() * (b.v - a.v))), g, 'random', [I, I], I);
                     rt.regFunc((rt) => rt.val(D, eu.t), g, 'tempo', [], D); // tempo simulado em segundos (extra)
+                    // Serial do Arduino (Serial.begin/print/println viram estas funções antes de compilar; a saída vai para o monitor serial)
+                    const P = rt.normalPointerType(rt.charTypeLiteral), escr = (t) => { eu.serial = (eu.serial + t).slice(-8000); };
+                    const num = (x) => (Number.isInteger(x) ? String(x) : x.toFixed(2));
+                    rt.regFunc(() => {}, g, '_serial_begin', [I], V);
+                    [['_serial_print', ''], ['_serial_println', '\r\n']].forEach(([nome, fim]) => {
+                        rt.regFunc((rt, _t, x) => escr(num(x.v) + fim), g, nome, [I], V);
+                        rt.regFunc((rt, _t, x) => escr(num(x.v) + fim), g, nome, [D], V);
+                        rt.regFunc((rt, _t, x) => escr(rt.getStringFromCharArray(x) + fim), g, nome, [P], V);
+                    });
+                    rt.regFunc(() => escr('\r\n'), g, '_serial_println', [], V);
+                    rt.regFunc((rt) => rt.val(I, 0), g, '_serial_available', [], I);
+                    rt.regFunc((rt) => rt.val(I, -1), g, '_serial_read', [], I);
                 }
             };
             const config = {
@@ -148,8 +161,12 @@ void loop() {
                 unsigned_overflow: 'warn'
             };
             const rt = new L.CRuntime(config);
-            let fonte = CABECALHO + this.codigo;
-            if (!/\bint\s+main\s*\(/.test(this.codigo)) fonte += '\nint main() { setup(); while (1) { loop(); } return 0; }\n';
+            const cab = cabecalho(this.op.macros || MACROS_GENERICO);
+            this.linhasCab = cab.split('\n').length - 1;
+            // Serial.xxx( → _serial_xxx(  (mesma quantidade de linhas: os números de linha dos erros continuam certos)
+            const cod = this.codigo.replace(/\bSerial\s*\.\s*(begin|println|print|available|read)\s*\(/g, '_serial_$1(');
+            let fonte = cab + cod;
+            if (!/\bint\s+main\s*\(/.test(cod)) fonte += '\nint main() { setup(); while (1) { loop(); } return 0; }\n';
             fonte = L.preprocessor.parse(rt, fonte);
             const res = L.PEGUtil.parse(L.ast, fonte);
             if (res.error) throw new Error(L.PEGUtil.errorMessage(res.error, true));
@@ -251,19 +268,95 @@ void loop() {
 
     C.GRUPOS.splice(C.GRUPOS.findIndex((x) => x.id === 'instrumentos'), 0, { id: 'microcontrolador', nome: 'Microcontrolador' });
 
+    // ------------------------------------------------------------ caixa com os pinos da placa/chip original
+    function placaDe(el) { const p = P.PLACAS[el.props.placa]; return p && !p.generico ? p : null; }
+    /** Geometria da caixa: pinos na ordem física; esquerda de cima para baixo; direita de cima para baixo (DIP: do último para o meio). */
+    function geometriaPlaca(pl) {
+        const fis = P.pinosFisicos(pl);
+        let esq = fis.filter((q) => q.lado === 'esq'), dir = fis.filter((q) => q.lado === 'dir');
+        if (pl.dip) dir = dir.slice().reverse();
+        const linhas = Math.max(esq.length, dir.length);
+        const maxRot = Math.max(...fis.map((q) => q.rotulo.length));
+        const w = Math.max(96, Math.ceil((maxRot * 6.2 * 2 + 30) / 16) * 16), h = (linhas + 1) * 16;
+        const pos = new Map();
+        esq.forEach((q, i) => pos.set(q, [-w / 2 - 16, -h / 2 + 16 * (i + 1)]));
+        dir.forEach((q, i) => pos.set(q, [w / 2 + 16, -h / 2 + 16 * (i + 1)]));
+        return { fis, offs: fis.map((q) => pos.get(q)), w, h, nomes: fis.map((q) => q.rotulo) };
+    }
+    function desenharPlaca(g, el, info, pl, estado) {
+        const gm = geometriaPlaca(pl);
+        g.save(); g.translate(el.pos[0], el.pos[1]); g.rotate((el.rot || 0) * Math.PI / 2);
+        gm.offs.forEach((o, i) => { g.strokeStyle = info.cor(info.v[i]); g.lineWidth = 3; g.beginPath(); g.moveTo(o[0], o[1]); g.lineTo(o[0] < 0 ? -gm.w / 2 : gm.w / 2, o[1]); g.stroke(); });
+        g.fillStyle = pl.dip ? '#1f2a2b' : '#123c3e'; g.strokeStyle = '#085357'; g.lineWidth = 2;
+        g.fillRect(-gm.w / 2, -gm.h / 2, gm.w, gm.h); g.strokeRect(-gm.w / 2, -gm.h / 2, gm.w, gm.h);
+        if (pl.dip) { g.beginPath(); g.arc(0, -gm.h / 2, 7, 0, Math.PI); g.strokeStyle = '#a8e156'; g.stroke(); } // chanfro do pino 1
+        g.font = '10px Consolas, monospace'; g.textBaseline = 'middle';
+        gm.offs.forEach((o, i) => {
+            const q = gm.fis[i], t = P.tipoPino(q.rotulo, pl);
+            g.fillStyle = t === 'io' ? '#e8f3ef' : t === 'gnd' ? '#9fb3ae' : t === 'nc' ? '#6f8581' : '#ffd166';
+            g.textAlign = o[0] < 0 ? 'left' : 'right';
+            g.fillText(q.rotulo, o[0] < 0 ? -gm.w / 2 + 4 : gm.w / 2 - 4, o[1]);
+            g.fillStyle = '#8fa8a3'; g.font = '8px Consolas, monospace'; g.textAlign = 'center';
+            g.fillText(String(q.num), o[0] < 0 ? o[0] + 8 : o[0] - 8, o[1] - 6); g.font = '10px Consolas, monospace';
+        });
+        g.textAlign = 'center'; g.font = 'bold 11px Segoe UI, Roboto, Arial'; g.fillStyle = '#085357';
+        g.fillText(pl.nome, 0, -gm.h / 2 - 9);
+        g.font = '9px Segoe UI, Roboto, Arial'; g.fillStyle = estado && estado.erro ? '#b3261e' : '#409580';
+        g.fillText(estado ? (estado.erro ? 'erro no firmware' : estado.fim ? 'parado' : 'rodando · firmware C') : '', 0, gm.h / 2 + 9);
+        g.restore();
+    }
+    function primsPlaca(el, n, ctx, pl) {
+        const rout = C.num(el.props.Rout), vdd = pl.vdd;
+        const vistos = new Set();
+        P.pinosFisicos(pl).forEach((q, i) => {
+            const t = P.tipoPino(q.rotulo, pl), k = n[i];
+            if (t === 'gnd') ctx.add({ tipo: 'R', nos: [k, 0], valor: C.RMIN });
+            else if (t === 'v33' || t === 'v5') {
+                // saída do regulador da placa (com 0,1 Ω para aceitar fonte externa em paralelo)
+                const kk = ctx.novoNo('REG' + i);
+                ctx.add({ tipo: 'V', nos: [kk, 0], fonte: { forma: 'dc', dc: t === 'v33' ? 3.3 : 5 } });
+                ctx.add({ tipo: 'R', nos: [kk, k], valor: 0.1 });
+            } else if (t === 'io') {
+                const id = P.idPino(q.rotulo, pl);
+                if (vistos.has(id)) return;
+                vistos.add(id);
+                ctx.add({ tipo: 'PINO', nos: [k, 0], modo: 'entrada', valor: 0, vdd, rout: rout > 0 && isFinite(rout) ? rout : 0, rpu: S.valor(el.props.Rpu) || 35e3 }, { papel: 'pino' + id });
+            }
+        });
+    }
+    function opcoesFirmware(el) {
+        const pl = placaDe(el);
+        if (!pl) return { vdd: S.valor(el.props.VDD) || 5, ips: S.valor(el.props.ips) || 1e6 };
+        const base = pl.familia === 'mega' ? 54 : pl.familia === 'arduino' ? 14 : null;
+        return {
+            vdd: pl.vdd, ips: S.valor(el.props.ips) || 1e6, macros: P.macros(pl), adcMax: pl.adcBits ? Math.pow(2, pl.adcBits) - 1 : 0,
+            an: base !== null ? (p) => (p < base ? p + base : p) : (p) => p
+        };
+    }
+    const OPCOES_PLACAS = Object.entries(P.PLACAS).map(([k, p]) => [k, p.nome]);
+
     C.DEFS.mcu = {
         icone: 'μ', nome: 'Microcontrolador (firmware em C)', curto: 'Microcontrolador (C)', grupo: 'microcontrolador', bipolo: false, tecla: 'u',
-        props: { firmware: FIRMWARE_PADRAO, pinos: 'D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D13, A0, A1, A2, A3, A4, A5', VDD: '5', ips: '1meg', Rout: '0', Rpu: '35k' },
-        campos: [{ k: 'firmware', r: 'Firmware (C)', tipo: 'firmware' }, { k: 'pinos', r: 'Pinos (D0–D13, A0–A5, separados por vírgula)', texto: true },
-            { k: 'ips', r: 'Velocidade: passos do interpretador por segundo simulado' }].concat(CAMPOS_ELETRICOS),
-        nomesPinosDe: (el) => nomesMCU(el),
-        pinos: (el) => { const gm = geometria(nomesMCU(el)); return gm.offs.map((o) => { const [dx, dy] = C.girar(o, el.rot || 0); return [el.pos[0] + dx, el.pos[1] + dy]; }); },
-        caixa: (el) => { const gm = geometria(nomesMCU(el)); return C.caixaGirada(el, -gm.w / 2 - 16, -gm.h / 2 - 16, gm.w + 32, gm.h + 32); },
-        desenhar(g, el, info) { desenhar(g, el, info, nomesMCU(el), 'μC · firmware C', info.mcu); },
-        prims(el, n, ctx) { primsPinos(el, n, ctx, nomesMCU(el)); },
+        props: { placa: 'nano', firmware: FIRMWARE_PADRAO, pinos: 'D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D13, A0, A1, A2, A3, A4, A5', VDD: '5', ips: '1meg', Rout: '0', Rpu: '35k' },
+        campos: [{ k: 'placa', r: 'Placa / chip (pinos do original)', tipo: 'sel', op: OPCOES_PLACAS },
+            { k: 'firmware', r: 'Firmware (C)', tipo: 'firmware' },
+            { k: 'pinos', r: 'Pinos (D0–D13, A0–A5, separados por vírgula)', texto: true, se: (p) => p.placa === 'generico' },
+            { k: 'VDD', r: 'Alimentação (VDD)', u: 'V', se: (p) => p.placa === 'generico' },
+            { k: 'ips', r: 'Velocidade: passos do interpretador por segundo simulado' }].concat(CAMPOS_ELETRICOS.filter((c) => c.k !== 'VDD')),
+        nomesPinosDe: (el) => { const pl = placaDe(el); return pl ? P.pinosFisicos(pl).map((q) => q.rotulo) : nomesMCU(el); },
+        pinos: (el) => {
+            const pl = placaDe(el), offs = pl ? geometriaPlaca(pl).offs : geometria(nomesMCU(el)).offs;
+            return offs.map((o) => { const [dx, dy] = C.girar(o, el.rot || 0); return [el.pos[0] + dx, el.pos[1] + dy]; });
+        },
+        caixa: (el) => {
+            const pl = placaDe(el), gm = pl ? geometriaPlaca(pl) : geometria(nomesMCU(el));
+            return C.caixaGirada(el, -gm.w / 2 - 16, -gm.h / 2 - 16, gm.w + 32, gm.h + 32);
+        },
+        desenhar(g, el, info) { const pl = placaDe(el); if (pl) desenharPlaca(g, el, info, pl, info.mcu); else desenhar(g, el, info, nomesMCU(el), 'μC · firmware C', info.mcu); },
+        prims(el, n, ctx) { const pl = placaDe(el); if (pl) primsPlaca(el, n, ctx, pl); else primsPinos(el, n, ctx, nomesMCU(el)); },
         spice(el) { return `* ${el.id}: microcontrolador (firmware não vai para o netlist)`; },
-        criarExecucao: (el) => new FirmwareC(el.props.firmware, { vdd: S.valor(el.props.VDD) || 5, ips: S.valor(el.props.ips) || 1e6 }),
-        chaveExecucao: (el) => `${el.props.firmware}|${el.props.ips}|${el.props.VDD}`
+        criarExecucao: (el) => new FirmwareC(el.props.firmware, opcoesFirmware(el)),
+        chaveExecucao: (el) => `${el.props.placa}|${el.props.firmware}|${el.props.ips}|${el.props.VDD}`
     };
 
     C.DEFS.arduino = {
@@ -319,7 +412,7 @@ void loop() {
     // .hex de exemplo (pisca D13 a cada ~0,26 s), montado por tests/gerar-hex-pisca.js
     const HEX_PISCA = ':1000000000E204B910E225B1212725B935E140E02D\n:1000100050E05A95F1F74A95D9F73A95C1F7F3CFE1\n:00000001FF';
 
-    const API = { FirmwareC, Atmega328, Gerente, lerHex, numeroPino, FIRMWARE_PADRAO, NOMES_UNO, HEX_PISCA };
+    const API = { FirmwareC, Atmega328, Gerente, lerHex, numeroPino, FIRMWARE_PADRAO, NOMES_UNO, HEX_PISCA, placaDe, geometriaPlaca };
     if (nodeJS) module.exports = API;
     else raiz.MCU = API;
 })(typeof window !== 'undefined' ? window : globalThis);

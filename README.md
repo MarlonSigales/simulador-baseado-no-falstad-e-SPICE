@@ -33,8 +33,20 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
 - **Importar do Falstad:** cole o texto (File → Export As Text) ou o link do circuito; abrir este app com `?ctz=...` também importa.
 - Salvar e abrir circuitos (.json); o circuito e a biblioteca ficam guardados no navegador; a pasta de modelos é lembrada (Chrome/Edge).
 
-- **Microcontrolador** (tecla `u`): firmware em C no estilo Arduino (setup/loop, digitalWrite, analogRead, PWM, delay, printf)
-  rodando junto com o tempo simulado, com editor e monitor serial; e **Arduino Uno emulado** (ATmega328P) rodando o .hex do Arduino IDE.
+- **Microcontrolador** (tecla `u`): caixa de programação em C com **os pinos da placa ou do chip original** — Arduino Uno, Nano,
+  Pro Mini e Mega; ESP32 DevKit 30 e 38 pinos; NodeMCU v2 e v3; Wemos D1 mini; STM32 Blue Pill; ATmega328P, ATtiny85,
+  ATmega32 e PICs 16F877A, 18F4550, 16F628A e 12F675 em DIP — ou um bloco genérico com os pinos que você escrever.
+  O firmware (setup/loop, digitalWrite, analogRead, PWM, delay, `Serial.print/println`, printf) usa os nomes da placa
+  (`D13`, `A0`, `GPIO2`, `PC13`, `RB0`, `LED_BUILTIN`...), com ADC de 10 ou 12 bits e a tensão da placa (5 V ou 3,3 V).
+  E o **Arduino Uno emulado** (ATmega328P) roda o .hex do Arduino IDE.
+- **🟫 Placa perfurada 10 × 10 cm:** monta o esquema numa placa de furos a 2,54 mm (39 × 39), com as pegadas dos
+  componentes, dos CIs (DIP, TO-92, TO-220, optoacopladores) e das placas de microcontrolador; arraste e gire as peças (R),
+  as ligações são refeitas sozinhas (o que não tiver caminho vira jumper). Imprime em 1:1 o lado dos componentes (top),
+  o lado da solda espelhado e a lista de materiais; baixa os dois lados em SVG. As posições ficam salvas no circuito.
+- **Duplo clique** num componente abre a janela de propriedades com a tabela de parâmetros do modelo SPICE (valor do `.model`
+  e o ajuste só deste componente), "Voltar ao modelo" e "Salvar como modelo novo"; na Caixa SPICE mostra o subcircuito.
+- **Optoacopladores** (`modelos/optoacopladores.lib`): PC817, TLP521, 4N25, 4N35, CNY17-3, 4N33 (Darlington), 6N137
+  (digital rápido) e os lineares para sinal analógico IL300, HCNR200, HCNR201 e um genérico; H11F1 e VTL5C3 só no ngspice.
 
 - **📊 Análises SPICE (ngspice no navegador):** ponto de operação (com as tensões no desenho), AC/Bode, varredura DC, transitório,
   ruído, Fourier/THD e as variações paramétrica, temperatura e Monte Carlo. O ngspice (20 MB) é baixado só na primeira análise.
@@ -47,9 +59,17 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
 
 Para modelos só seus, sem publicar: botão **📁 Abrir pasta de modelos** no próprio app (fica guardado no seu navegador).
 
+### Bibliotecas do Bordodynov (LTspice)
+
+Não vêm junto no repositório: são milhares de modelos de fabricantes reunidos pelo autor, sem licença de redistribuição
+clara, e este app tem licença proprietária. Baixe o pacote na página "LTspice Components Library and Circuits" do LTwiki,
+descompacte e abra a pasta (`lib/cmp`, `lib/sub`) pelo **📁 Abrir pasta de modelos**. O leitor aceita os arquivos do
+LTspice (`standard.bjt`, `.dio`, `.mos`, `.jft`, `.res`, `.cap`, `.ind`, `.bead`, `.lib`, `.sub`), `ako:` (modelo que herda de
+outro) e `VDMOS` (vira MOSFET nível 1 com a CGD). Com mais de 300 modelos de um tipo, o campo de modelo vira busca com sugestões.
+
 ## Testes
 
-`node tests/testes.js` (56 testes: motor contra a teoria, leitor SPICE, biblioteca, Caixa SPICE, exemplos e netlist).
+`node tests/testes.js` (64 testes, inclusive placas, optoacopladores e placa perfurada;: motor contra a teoria, leitor SPICE, biblioteca, Caixa SPICE, exemplos e netlist).
 
 ## Arquivos
 
@@ -65,6 +85,9 @@ js/circuito.js           desenho → nós → primitivos; exportação do netlis
 js/biblioteca.js         biblioteca de modelos e busca
 js/editor.js             editor no canvas
 js/app.js                controles, osciloscópio, propriedades, biblioteca, arquivos
+js/placas.js             pinagem física das placas e chips (Arduino, ESP32, NodeMCU, STM32, AVR, PIC)
+js/perfurada.js          placa perfurada: pegadas, posições, ligações na grade e SVG 1:1
+js/perfurada-ui.js       janela da placa perfurada (arrastar, girar, imprimir)
 js/mcu.js                microcontrolador (firmware C e Arduino Uno emulado)
 js/analises.js           análises no ngspice (netlist, resultados, Fourier, Monte Carlo, gráficos)
 js/analises-ui.js        janela das análises

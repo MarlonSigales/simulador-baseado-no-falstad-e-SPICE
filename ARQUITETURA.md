@@ -46,4 +46,16 @@ Escolhi o interpretador em vez do clang em WebAssembly (~30 MB): abre na hora e 
 **Modo B — Arduino Uno.** ATmega328P emulado pelo avr8js (`vendor/avr8js`, MIT): GPIO (PORTB/C/D), timers 0/1/2, USART
 (monitor serial) e ADC, com o .hex do Arduino IDE. Roda ~8 milhões de ciclos por segundo real no Node (metade do tempo real a 16 MHz).
 
+**Placas (`js/placas.js`).** Cada placa/chip tem a pinagem física (barras do módulo ou pinos do DIP), a tensão, os bits do ADC,
+o LED da placa e a família, que dá o número de cada pino para o firmware (Arduino D/A, ESP32 GPIO, ESP8266 D→GPIO, STM32 PA/PB/PC,
+AVR/PIC por porta de 8 bits). O bloco desenha os pinos na ordem física; GND vai ao terra, 3V3/5V de módulo são saídas do regulador,
+os demais são `PINO`. `Serial.xxx(` é trocado por funções do HAL antes de compilar (sem mudar o número das linhas).
+
 Próximo: RP2040 (rp2040js) e compilar .ino no navegador.
+
+## 5. Placa perfurada (`js/perfurada.js`, `js/perfurada-ui.js`) — feito
+Grade de 39 × 39 furos (2,54 mm, placa de 100 mm). Cada componente vira uma pegada (axial, radial, TO-92/TO-220 com a ordem
+dos pinos pelo modelo, DIP com o mapa do `* encapsulamento:` do subcircuito, módulo pelas barras da placa). As redes saem do
+mesmo `nos()` do simulador. Posições: maior peça primeiro, cada uma no lugar livre mais perto dos pinos já postos da mesma rede
+(as posições arrastadas ficam em `el.perf`). Ligações: busca em largura na grade, rede a rede (GND por último); o que não achar
+caminho vira jumper, e há até 4 novas tentativas priorizando as redes que falharam. SVG em mm (impressão 1:1), lado da solda espelhado.

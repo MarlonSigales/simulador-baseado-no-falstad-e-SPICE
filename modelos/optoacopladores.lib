@@ -1,0 +1,181 @@
+* © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Sigales.
+* Optoacopladores: modelos comportamentais escritos para este simulador a partir dos valores típicos das folhas de dados
+* (CTR, ganhos K1/K2/K3 dos lineares, tensão do LED). Servem para estudo e projeto preliminar; para o projeto final,
+* confira na folha de dados e, se houver, use o modelo oficial do fabricante.
+* Os pinos seguem a numeração do encapsulamento, sem os pinos NC.
+* Fototransistor: a corrente do LED passa por VS; F injeta CTR/BF dessa corrente na base do transistor de saída.
+
+* ------------------------------------------------------------ fototransistor (saída digital/chaveamento)
+* PC817 (Sharp/Everlight; equivalentes PS2501, LTV817, EL817) — DIP-4, CTR típico ~100 % (faixa 50–600 %)
+* pinos: ANODO CATODO EMISSOR COLETOR
+* encapsulamento: DIP-4 1 2 3 4
+.subckt PC817 A K E C
+D1 A NK LED_IR_PC817
+VS NK K 0
+F1 C B VS 0.002
+Q1 C B E NPN_OPTO
+RBE B E 10meg
+.model LED_IR_PC817 D(IS=1e-16 N=1.5 RS=2 CJO=30p BV=6 IBV=10u)
+.model NPN_OPTO NPN(IS=1e-14 BF=500 BR=5 VAF=100 CJE=10p CJC=8p)
+.ends PC817
+
+* TLP521-1 (Toshiba) — DIP-4, CTR típico ~100 % (faixa 50–600 %)
+* pinos: ANODO CATODO EMISSOR COLETOR
+* encapsulamento: DIP-4 1 2 3 4
+.subckt TLP521 A K E C
+D1 A NK LED_IR_TLP
+VS NK K 0
+F1 C B VS 0.002
+Q1 C B E NPN_TLP
+RBE B E 10meg
+.model LED_IR_TLP D(IS=1e-16 N=1.5 RS=2 CJO=30p BV=5 IBV=10u)
+.model NPN_TLP NPN(IS=1e-14 BF=500 BR=5 VAF=100 CJE=10p CJC=8p)
+.ends TLP521
+
+* 4N25 (Vishay/onsemi) — DIP-6 com base acessível, CTR mínimo 20 % (típico ~50 %)
+* pinos: ANODO CATODO EMISSOR COLETOR BASE
+* encapsulamento: DIP-6 1 2 4 5 6
+.subckt 4N25 A K E C B
+D1 A NK LED_IR_4N
+VS NK K 0
+F1 C B VS 0.001
+Q1 C B E NPN_4N
+.model LED_IR_4N D(IS=1e-16 N=1.6 RS=1.5 CJO=40p BV=6 IBV=10u)
+.model NPN_4N NPN(IS=1e-14 BF=500 BR=5 VAF=100 CJE=15p CJC=10p)
+.ends 4N25
+
+* 4N35 (Vishay/onsemi) — DIP-6 com base acessível, CTR mínimo 100 %
+* pinos: ANODO CATODO EMISSOR COLETOR BASE
+* encapsulamento: DIP-6 1 2 4 5 6
+.subckt 4N35 A K E C B
+D1 A NK LED_IR_4N35
+VS NK K 0
+F1 C B VS 0.0024
+Q1 C B E NPN_4N35
+.model LED_IR_4N35 D(IS=1e-16 N=1.6 RS=1.5 CJO=40p BV=6 IBV=10u)
+.model NPN_4N35 NPN(IS=1e-14 BF=500 BR=5 VAF=100 CJE=15p CJC=10p)
+.ends 4N35
+
+* CNY17-3 (Vishay) — DIP-6 com base acessível, CTR 100–200 %
+* pinos: ANODO CATODO EMISSOR COLETOR BASE
+* encapsulamento: DIP-6 1 2 4 5 6
+.subckt CNY17-3 A K E C B
+D1 A NK LED_IR_CNY
+VS NK K 0
+F1 C B VS 0.003
+Q1 C B E NPN_CNY
+.model LED_IR_CNY D(IS=1e-16 N=1.6 RS=1.5 CJO=40p BV=6 IBV=10u)
+.model NPN_CNY NPN(IS=1e-14 BF=500 BR=5 VAF=100 CJE=12p CJC=8p)
+.ends CNY17-3
+
+* 4N33 (Vishay) — DIP-6, saída Darlington, CTR mínimo 500 %
+* pinos: ANODO CATODO EMISSOR COLETOR BASE
+* encapsulamento: DIP-6 1 2 4 5 6
+.subckt 4N33 A K E C B
+D1 A NK LED_IR_4N33
+VS NK K 0
+F1 C B VS 0.0002
+Q1 C B M NPN_DAR
+Q2 C M E NPN_DAR
+.model LED_IR_4N33 D(IS=1e-16 N=1.6 RS=1.5 CJO=40p BV=6 IBV=10u)
+.model NPN_DAR NPN(IS=1e-14 BF=200 BR=5 VAF=100 CJE=15p CJC=10p)
+.ends 4N33
+
+* 6N137 (rápido, 10 MBd, saída coletor aberto, ativa em nível baixo) — DIP-8
+* Aproximação: fototransistor de CTR alto e capacitâncias pequenas; LED aceso → saída VO baixa (precisa de pull-up em VO).
+* pinos: ANODO CATODO VO GND
+* encapsulamento: DIP-8 2 3 6 5 (ligue também VCC no pino 8 e VE no pino 7)
+.subckt 6N137 A K VO GND
+D1 A NK LED_6N137
+VS NK K 0
+F1 VO B VS 0.05
+Q1 VO B GND NPN_6N137
+RBE B GND 20k
+.model LED_6N137 D(IS=1e-17 N=1.6 RS=2 CJO=60p BV=5 IBV=10u)
+.model NPN_6N137 NPN(IS=1e-14 BF=300 BR=5 VAF=100 CJE=1p CJC=0.5p TF=1n)
+.ends 6N137
+
+* ------------------------------------------------------------ lineares (sinais analógicos)
+* IL300 (Vishay) — DIP-8 (pinagem: 1 catodo e 2 anodo do LED, 3–4 PD1, 5–6 PD2, 7–8 NC). LED + dois fotodiodos casados: PD1 (servo, realimentação) e PD2 (saída).
+* K1 = IP1/IF ≈ 0,007 típico; K3 = K2/K1 = 1 (ganho de transferência). Os fotodiodos geram corrente do catodo para o anodo.
+* pinos: LED_CATODO LED_ANODO PD1_CATODO PD1_ANODO PD2_ANODO PD2_CATODO   (pino 1 = catodo do LED, como na folha de dados)
+* encapsulamento: DIP-8 1 2 3 4 5 6
+.subckt IL300 K A K1 A1 A2 K2
+D1 A NK LED_IL300
+VS NK K 0
+F1 K1 A1 VS 0.007
+F2 K2 A2 VS 0.007
+DP1 A1 K1 PD_IL300
+DP2 A2 K2 PD_IL300
+.model LED_IL300 D(IS=1e-16 N=1.5 RS=2 CJO=15p BV=5 IBV=10u)
+.model PD_IL300 D(IS=1e-12 N=1 CJO=12p BV=50 IBV=1u)
+.ends IL300
+
+* HCNR201 (Broadcom/Avago) — DIP-8 largo (0,4"). K1 típico 0,48 % (0,36–0,72 %), K3 = 1 ±5 %.
+* pinos: LED_CATODO LED_ANODO PD1_CATODO PD1_ANODO PD2_ANODO PD2_CATODO
+* encapsulamento: DIP-8-LARGO 1 2 3 4 5 6
+.subckt HCNR201 K A K1 A1 A2 K2
+D1 A NK LED_HCNR
+VS NK K 0
+F1 K1 A1 VS 0.0048
+F2 K2 A2 VS 0.0048
+DP1 A1 K1 PD_HCNR
+DP2 A2 K2 PD_HCNR
+.model LED_HCNR D(IS=2e-17 N=1.6 RS=3 CJO=80p BV=5 IBV=10u)
+.model PD_HCNR D(IS=1e-12 N=1 CJO=22p BV=30 IBV=1u)
+.ends HCNR201
+
+* HCNR200 — K1 típico 0,50 % e K3 com tolerância de ±15 %.
+* pinos: LED_CATODO LED_ANODO PD1_CATODO PD1_ANODO PD2_ANODO PD2_CATODO
+* encapsulamento: DIP-8-LARGO 1 2 3 4 5 6
+.subckt HCNR200 K A K1 A1 A2 K2
+D1 A NK LED_HCNR0
+VS NK K 0
+F1 K1 A1 VS 0.005
+F2 K2 A2 VS 0.005
+DP1 A1 K1 PD_HCNR0
+DP2 A2 K2 PD_HCNR0
+.model LED_HCNR0 D(IS=2e-17 N=1.6 RS=3 CJO=80p BV=5 IBV=10u)
+.model PD_HCNR0 D(IS=1e-12 N=1 CJO=22p BV=30 IBV=1u)
+.ends HCNR200
+
+* Optoacoplador linear genérico (para estudar a topologia servo do IL300/HCNR com outros K1)
+* pinos: LED_CATODO LED_ANODO PD1_CATODO PD1_ANODO PD2_ANODO PD2_CATODO
+* encapsulamento: DIP-8 1 2 3 4 5 6
+.subckt OPTO_LINEAR K A K1 A1 A2 K2
+D1 A NK LED_LIN
+VS NK K 0
+F1 K1 A1 VS 0.006
+F2 K2 A2 VS 0.006
+DP1 A1 K1 PD_LIN
+DP2 A2 K2 PD_LIN
+.model LED_LIN D(IS=1e-16 N=1.5 RS=2 CJO=20p)
+.model PD_LIN D(IS=1e-12 N=1 CJO=15p)
+.ends OPTO_LINEAR
+
+* H11F1 (onsemi/Vishay) — DIP-6, saída foto-FET (resistor controlado pela luz, bilateral, para sinais analógicos).
+* R(saída) ≈ 200 Ω com IF = 16 mA e cresce com IF menor. Usa fonte comportamental B: roda nas Análises SPICE (ngspice);
+* no tempo real aparece como "parcial".
+* pinos: ANODO CATODO S1 S2
+* encapsulamento: DIP-6 1 2 4 6
+.subckt H11F1 A K S1 S2
+D1 A NK LED_H11F
+VS NK K 0
+B1 S1 S2 I=V(S1,S2)/(200*pow(16m/(abs(I(VS))+1u),0.9)+1)
+RO S1 S2 300meg
+.model LED_H11F D(IS=1e-16 N=1.6 RS=1.5 CJO=40p)
+.ends H11F1
+
+* VTL5C3 (Excelitas/Vactrol) — LED + LDR, resistência ≈ 1,5 kΩ com 10 mA e ~10 MΩ apagado, resposta lenta (dezenas de ms).
+* Comportamental (fonte B, roda no ngspice); a lentidão da LDR vem do filtro RC na corrente equivalente.
+* pinos: ANODO CATODO R1 R2
+.subckt VTL5C3 A K R1 R2
+D1 A NK LED_VTL
+VS NK K 0
+GL 0 NL VS 1
+RL NL 0 1
+CL NL 0 30m
+B1 R1 R2 I=V(R1,R2)/(1.5k*pow(10m/(abs(V(NL))+1n),0.8)+50)
+RO R1 R2 10meg
+.model LED_VTL D(IS=1e-20 N=1.6 RS=10)
+.ends VTL5C3

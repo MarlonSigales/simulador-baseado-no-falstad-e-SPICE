@@ -41,6 +41,8 @@
             this.montarControles();
             this.montarBiblioteca();
             if (window.AnalisesUI) window.AnalisesUI.montar(this);
+            if (window.PerfuradaUI) window.PerfuradaUI.montar(this);
+            $('#dlg-prop').addEventListener('close', () => { const el = this.ed.el(this.dlgPropEl); this.dlgPropEl = null; this.mostrarPropriedades(el && this.ed.sel === el.id ? el : this.ed.selecionado()); });
             const salvo = lerLS(CHAVE_CIRCUITO);
             if (salvo && Array.isArray(salvo.els) && salvo.els.length) this.abrirDados(salvo, true);
             else this.abrirExemplo('rc');
@@ -435,6 +437,11 @@
                 case 'zoom-mais': this.ed.zoom(1.25); break;
                 case 'zoom-menos': this.ed.zoom(0.8); break;
                 case 'centralizar': this.enquadrar(); break;
+                case 'pm-aplicar': this.aplicarParametros(false); break;
+                case 'pm-limpar': this.aplicarParametros(true); break;
+                case 'pm-novo': this.aplicarParametros(false, true); break;
+                case 'prop-fechar': $('#dlg-prop').close(); break;
+                case 'perfurada': if (window.PerfuradaUI) window.PerfuradaUI.abrir(); break;
                 case 'importar-falstad': $('#fal-msg').textContent = ''; $('#dlg-falstad').showModal(); document.body.classList.remove('sidebar-aberta'); break;
                 case 'falstad-fechar': $('#dlg-falstad').close(); break;
                 case 'falstad-arquivo': $('#fal-arquivo').click(); break;
@@ -480,6 +487,57 @@
             }
         },
 
+        /** Tabela dos parâmetros do modelo SPICE do componente: valor do .model e o ajuste deste componente. */
+        secaoModelo(el, box) {
+            const d = C.DEFS[el.tipo];
+            const campoModelo = (d.campos || []).find((c) => c.tipo === 'modelo');
+            if (el.tipo === 'caixa' && el.props.modelo) {
+                const s = this.lib.subckt(el.props.modelo);
+                if (s) box.insertAdjacentHTML('beforeend', `<details class="nao-ideal" open><summary>Subcircuito ${esc(s.nome)} (${esc(s.arquivo)})</summary><pre class="an-netlist">${esc(s.texto)}</pre></details>`);
+                return;
+            }
+            if (!campoModelo) return;
+            const PAD = { diodo: C.MODELOS_PADRAO.D, zener: C.MODELOS_PADRAO.ZENER, npn: C.MODELOS_PADRAO.NPN, pnp: C.MODELOS_PADRAO.PNP, nmos: C.MODELOS_PADRAO.NMOS, pmos: C.MODELOS_PADRAO.PMOS, led: C.LED_COR[el.props.cor] || C.LED_COR.vermelho };
+            const base = (el.props.modelo && this.lib.modelo(el.props.modelo)) || PAD[el.tipo];
+            const aj = C.lerAjustes(el.props.ajustes);
+            const CONHECIDOS = {
+                D: [['IS', 'corrente de saturação', 'A'], ['N', 'coeficiente de emissão', ''], ['RS', 'resistência série', 'Ω'], ['BV', 'tensão de ruptura', 'V'], ['IBV', 'corrente na ruptura', 'A'], ['CJO', 'capacitância da junção', 'F']],
+                NPN: [['IS', 'corrente de saturação', 'A'], ['BF', 'β direto', ''], ['BR', 'β reverso', ''], ['NF', 'emissão direta', ''], ['NR', 'emissão reversa', ''], ['VAF', 'tensão Early', 'V'], ['RB', 'resistência de base', 'Ω'], ['RC', 'resistência de coletor', 'Ω'], ['RE', 'resistência de emissor', 'Ω'], ['CJE', 'capacitância B-E', 'F'], ['CJC', 'capacitância B-C', 'F']],
+                NMOS: [['VTO', 'tensão de limiar', 'V'], ['KP', 'transcondutância', 'A/V²'], ['LAMBDA', 'modulação do canal', '1/V'], ['RD', 'resistência de dreno', 'Ω'], ['RS', 'resistência de fonte', 'Ω'], ['CGS', 'capacitância G-S', 'F'], ['CGD', 'capacitância G-D', 'F'], ['W', 'largura do canal', 'm'], ['L', 'comprimento do canal', 'm']]
+            };
+            const lista = (CONHECIDOS[base.tipo === 'PNP' ? 'NPN' : base.tipo === 'PMOS' ? 'NMOS' : base.tipo] || []).slice();
+            Object.keys(base.params).concat(Object.keys(aj)).forEach((k) => { if (!lista.some((x) => x[0] === k)) lista.push([k, '', '']); });
+            box.insertAdjacentHTML('beforeend', `<details class="nao-ideal" open><summary>Parâmetros do modelo ${esc(base.nome)} <small>(${esc(base.tipo)}${base.arquivo ? ' · ' + esc(base.arquivo) : ' · padrão do simulador'})</small></summary>
+                <p class="muted">A coluna "Modelo" vem do .model; o que você escrever em "Neste componente" vale só para ele (fica nos ajustes). Vazio = usa o do modelo (ou o padrão do SPICE).</p>
+                <table class="osc-tabela pm-tabela"><thead><tr><th>Parâmetro</th><th>Modelo</th><th>Neste componente</th></tr></thead><tbody>
+                ${lista.map(([k, desc, u]) => `<tr><td title="${esc(desc)}"><b>${esc(k)}</b> <small>${esc(desc)}${u ? ` (${esc(u)})` : ''}</small></td><td>${base.params[k] !== undefined ? S.formatar(base.params[k], u.length <= 2 ? u : '') : '—'}</td>
+                    <td><input type="text" data-pm="${esc(k)}" value="${aj[k] !== undefined ? esc(String(aj[k])) : ''}" spellcheck="false" placeholder="${base.params[k] !== undefined ? esc(String(base.params[k])) : ''}"></td></tr>`).join('')}
+                </tbody></table>
+                <div class="prop-botoes"><button type="button" class="btn btn-primary btn-sm" data-acao="pm-aplicar">Aplicar parâmetros</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-acao="pm-limpar">Voltar ao modelo</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-acao="pm-novo" title="Salva estes parâmetros como um .model novo na biblioteca">Salvar como modelo novo</button></div></details>`);
+        },
+        aplicarParametros(limpar, novo) {
+            const el = this.ed.el(this.dlgPropEl);
+            if (!el) return;
+            const linhas = [...document.querySelectorAll('#dlg-prop-corpo [data-pm]')];
+            const aj = [];
+            if (!limpar) for (const i of linhas) { const v = i.value.trim(); if (!v) continue; if (isNaN(C.num(v))) { this.aviso(`Valor inválido em ${i.dataset.pm}.`); return; } aj.push(`${i.dataset.pm}=${v}`); }
+            this.antes();
+            if (novo) {
+                const PAD = { diodo: 'D', zener: 'D', led: 'D', npn: 'NPN', pnp: 'PNP', nmos: 'NMOS', pmos: 'PMOS' };
+                const base = el.props.modelo && this.lib.modelo(el.props.modelo);
+                const nome = (prompt('Nome do novo modelo:', ((el.props.modelo || el.tipo) + '_MEU').toUpperCase()) || '').trim().toUpperCase();
+                if (!nome) return;
+                const params = Object.assign({}, base ? base.params : {}, C.lerAjustes(aj.join(' ')));
+                const txt = `.model ${nome} ${base ? base.tipo : PAD[el.tipo]}(${Object.entries(params).map(([k, v]) => `${k}=${v}`).join(' ')})`;
+                this.lib.adicionar(`meus-modelos-${nome}.lib`, txt, 'colado'); this.guardarBiblioteca(); this.listarBiblioteca();
+                el.props.modelo = nome; el.props.ajustes = '';
+                this.aviso(`Modelo ${nome} salvo na biblioteca e usado em ${el.id}.`);
+            } else el.props.ajustes = aj.join(' ');
+            this.mudouValor(el);
+        },
+
         excluirSelecao() {
             const ids = [...this.ed.sels];
             if (!ids.length) return;
@@ -523,8 +581,18 @@
             this.mostrarPropriedades(el);
             if (focar && el) $('#painel-prop').scrollIntoView({ block: 'nearest' });
         },
+        /** Duplo clique: janela com todas as propriedades e os parâmetros do modelo SPICE (carregados da biblioteca, editáveis). */
+        abrirPropriedades(el) {
+            this.dlgPropEl = el.id;
+            const d = $('#dlg-prop');
+            $('#dlg-prop-titulo').textContent = `${el.id} — ${C.DEFS[el.tipo].nome}`;
+            d.showModal();
+            this.mostrarPropriedades(el);
+            $('#prop').innerHTML = '<p class="muted">Editando na janela de propriedades.</p>';
+        },
         mostrarPropriedades(el) {
-            const box = $('#prop');
+            const naJanela = el && $('#dlg-prop') && $('#dlg-prop').open && this.dlgPropEl === el.id;
+            const box = naJanela ? $('#dlg-prop-corpo') : $('#prop');
             const n = this.ed ? this.ed.sels.size : 0;
             if (n > 1) {
                 box.innerHTML = `<p><b>${n} componentes selecionados</b></p><p class="muted">Arraste um deles para mover todos; setas movem na grade. Ctrl+C copia, Ctrl+D duplica, Delete apaga.</p>
@@ -547,6 +615,12 @@
                 if (c.tipo === 'sel') return `<label class="campo"><span>${esc(c.r)}</span><select id="${id}" data-campo="${c.k}">${c.op.map(([o, t]) => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
                 if (c.tipo === 'modelo') {
                     const ms = this.lib.modelosDoTipo(c.tipos);
+                    if (ms.length > 300) { // bibliotecas grandes (ex.: Bordodynov, milhares de modelos): campo com sugestões em vez de lista
+                        return `<label class="campo"><span>${esc(c.r)} <small>(${ms.length} na biblioteca: digite para filtrar; vazio = padrão)</small></span>
+                            <input type="text" id="${id}" data-campo="${c.k}" list="${id}-lista" value="${esc(v)}" spellcheck="false" autocomplete="off">
+                            <datalist id="${id}-lista">${ms.map((m) => `<option value="${esc(m.nome)}">${esc(m.arquivo)}</option>`).join('')}</datalist>
+                            <button type="button" class="link-botao" data-acao="buscar-modelo" data-busca="${esc(c.tipos[0])}">🔎 buscar na biblioteca</button></label>`;
+                    }
                     return `<label class="campo"><span>${esc(c.r)}</span><select id="${id}" data-campo="${c.k}"><option value="">(padrão do simulador)</option>
                         ${ms.map((m) => `<option value="${esc(m.nome)}" ${m.nome === String(v).toUpperCase() ? 'selected' : ''}>${esc(m.nome)} — ${esc(m.arquivo)}</option>`).join('')}
                         ${v && !ms.some((m) => m.nome === String(v).toUpperCase()) ? `<option value="${esc(v)}" selected>${esc(v)} (não encontrado)</option>` : ''}</select>
@@ -583,6 +657,7 @@
                     <button type="button" class="btn btn-secondary btn-sm" data-acao="girar" title="Shift+R">⟳ ${d.bipolo ? 'Inverter' : 'Girar'}</button>
                     <button type="button" class="btn btn-secondary btn-sm btn-perigo" data-acao="excluir" title="Delete">🗑 Excluir</button>
                 </div>`;
+            if (naJanela) this.secaoModelo(el, box);
             box.querySelectorAll('[data-faixa]').forEach((inp) => {
                 let marcado = false;
                 inp.addEventListener('input', () => {
@@ -599,7 +674,8 @@
                     const k = inp.dataset.campo;
                     const c = campos.find((x) => x.k === k);
                     let val = inp.type === 'checkbox' ? inp.checked : inp.value.trim();
-                    if (inp.type === 'text' && !['pinos', 'titulo', 'pontos'].includes(k) && !(c && c.texto) && isNaN(c && c.ni ? C.num(val) : S.valor(val))) { this.aviso(`Valor inválido em ${c.r}: use número com sufixo SPICE (ex.: 4.7k, 10u, 1meg)${c.ni ? ' ou ∞' : ''}.`); inp.value = el.props[k]; return; }
+                    if (c && c.tipo === 'modelo') val = val.toUpperCase();
+                    else if (inp.type === 'text' && !['pinos', 'titulo', 'pontos'].includes(k) && !(c && c.texto) && isNaN(c && c.ni ? C.num(val) : S.valor(val))) { this.aviso(`Valor inválido em ${c.r}: use número com sufixo SPICE (ex.: 4.7k, 10u, 1meg)${c.ni ? ' ou ∞' : ''}.`); inp.value = el.props[k]; return; }
                     el.props[k] = val;
                     this.mudouValor(el);
                 });
@@ -798,7 +874,7 @@
             const ex = Ex.EXEMPLOS.find((e) => e.id === id);
             if (!ex) return;
             this.antes();
-            const els = Ex.comIds(ex.els);
+            const els = Ex.comIds(ex.els, ex.ligar);
             this.abrirDados({ els, dt: ex.passo, velocidade: ex.velocidade || '0.01', osc: (ex.osc || []).map((o) => ({ el: els[o.el].id, g: o.g })), oscN: 5 });
             this.rodando = true; this.atualizarBotaoRodar();
             this.aviso(ex.dica);

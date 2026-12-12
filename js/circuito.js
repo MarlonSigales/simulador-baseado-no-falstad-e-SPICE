@@ -184,7 +184,12 @@
         }
         linhas.push('');
         padroes.forEach((m) => linhas.push(`.model ${m.nome} ${m.tipo}(${Object.entries(m.params).filter(([, v]) => isFinite(v)).map(([k, v]) => `${k}=${v}`).join(' ')})`));
-        usados.forEach((n) => linhas.push(lib.modelo(n).texto));
+        usados.forEach((n) => {
+            const bruto = lib._m && lib._m[n], m = lib.modelo(n);
+            // "ako:" é do LTspice: no netlist vai o modelo já resolvido
+            if (bruto && bruto.ako) linhas.push(`.model ${m.nome} ${m.tipo}(${Object.entries(m.params).map(([k, v]) => `${k}=${v}`).join(' ')})`);
+            else linhas.push(m.texto);
+        });
         subUsados.forEach((n) => { const s = lib && lib.subckt(n); if (s) linhas.push(s.texto); });
         linhas.push('');
         // análises: resistência enorme de cada nó ao terra, para nó solto não travar o ngspice (matriz singular)

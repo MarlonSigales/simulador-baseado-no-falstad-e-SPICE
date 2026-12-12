@@ -13,7 +13,9 @@ Componentes de terceiros incluídos na pasta vendor/, cada um com a sua licença
 JSCPP com lodash, pegjs-util e printf (MIT), avr8js (MIT), eecircuit-engine (MIT) com o ngspice (BSD modificada) e lz-string (MIT).
 O importador lê o formato público de texto do simulador do Falstad; nenhum código dele foi copiado.
 
-Modelos SPICE de fabricantes que o usuário puser na pasta de modelos continuam sob os termos de cada fabricante.
+Modelos SPICE de fabricantes que o usuário puser na pasta de modelos (inclusive as bibliotecas do LTspice reunidas por
+Bordodynov, que não são distribuídas com este app) continuam sob os termos de cada fabricante. Os modelos de optoacopladores
+em modelos/optoacopladores.lib foram escritos para este app a partir dos parâmetros típicos das folhas de dados.
 
 O SOFTWARE É FORNECIDO "NO ESTADO EM QUE SE ENCONTRA", SEM GARANTIAS DE QUALQUER TIPO.
 

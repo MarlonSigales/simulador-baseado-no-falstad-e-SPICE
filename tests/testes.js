@@ -403,7 +403,7 @@ teste('Amperímetro e chave de 2 posições', () => {
 // ---------------------------------------------------------------- microcontrolador
 const MCU = require('../js/mcu.js');
 function simMCU(id, T) {
-    const ex = EXEMPLOS.find((e) => e.id === id), els = comIds(ex.els), net = Circuito.construir(els, lib()), m = new Motor(net), g = new MCU.Gerente();
+    const ex = EXEMPLOS.find((e) => e.id === id), els = comIds(ex.els, ex.ligar), net = Circuito.construir(els, lib()), m = new Motor(net), g = new MCU.Gerente();
     g.sincronizar(els); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);
     return { els, net, m, g, rodar: (t, f) => { const n = Math.round(t / ex.passo); for (let i = 0; i < n; i++) { m.passo(ex.passo); if (f) f(m); } } };
 }
@@ -413,7 +413,7 @@ teste('Microcontrolador (C): pisca o LED no tempo simulado e lê A0', () => {
     const led = s.els.find((e) => e.tipo === 'led');
     const trocas = []; let ant = null;
     s.rodar(1.2, (m) => { const on = m.prim(s.net.primDe[led.id]).i > 1e-3; if (on !== ant) { trocas.push(m.t); ant = on; } });
-    const st = s.g.estado('MCU1');
+    const st = s.g.estado(s.els.find((e) => e.tipo === 'mcu').id);
     ok(!st.erro, st.erro); ok(/Firmware iniciado/.test(st.serial), 'printf no monitor serial');
     // potenciômetro em 30 % de 5 V → A0 ≈ 307 → meio período = 100 + 307/4 ≈ 176 ms
     const meio = trocas[3] - trocas[2];
@@ -488,7 +488,7 @@ teste('Importar do Falstad por link (?ctz= comprimido)', () => {
 // ---------------------------------------------------------------- exemplos
 function simularExemplo(id, T, chaveFechada) {
     const ex = EXEMPLOS.find((e) => e.id === id);
-    const els = comIds(ex.els);
+    const els = comIds(ex.els, ex.ligar);
     if (chaveFechada) els.filter((e) => e.tipo === 'chave').forEach((e) => { e.props.ligada = true; });
     const L = lib();
     const net = Circuito.construir(els, L);
@@ -554,11 +554,134 @@ teste('Todos os componentes do catálogo têm nome, grupo e primitivos', () => {
 });
 
 // ---------------------------------------------------------------- execução
+// ---------------------------------------------------------------- placas (pinos do MCU original)
+const Pl = require('../js/placas.js');
+const PF = require('../js/perfurada.js');
+teste('Placas: pinos com número para o firmware, sem repetir, e cada uma cabe na placa de 10 × 10 cm (menos o Mega)', () => {
+    for (const [id, pl] of Object.entries(Pl.PLACAS)) {
+        if (pl.generico) continue;
+        const ps = Pl.pinosFisicos(pl), ids = ps.filter((p) => Pl.tipoPino(p.rotulo, pl) === 'io').map((p) => Pl.idPino(p.rotulo, pl));
+        ok(ids.length >= 4, `${id}: só ${ids.length} pinos de E/S`);
+        ok(new Set(ids).size === ids.length, `${id}: pino repetido ${ids}`);
+        ok(ps.some((p) => Pl.tipoPino(p.rotulo, pl) === 'gnd'), `${id}: sem GND`);
+        const c = Pl.contorno(pl);
+        if (id !== 'mega') ok(c.w <= PF.N_FUROS && c.h <= PF.N_FUROS, `${id}: ${c.w}×${c.h} furos não cabe`);
+    }
+});
+teste('Placas: números de pino por família (Nano A0=14, ESP32 GPIO, NodeMCU D4=GPIO2, Blue Pill PC13, PIC RB0)', () => {
+    const P = Pl.PLACAS;
+    ok(Pl.idPino('A0', P.nano) === 14); ok(Pl.idPino('D13', P.uno) === 13);
+    ok(Pl.idPino('D2', P.esp32_30) === 2 || Pl.idPino('IO2', P.esp32_30) === 2);
+    ok(Pl.idPino('D4', P.nodemcu_v2) === 2); ok(Pl.idPino('PC13', P.bluepill) === 45);
+    ok(Pl.idPino('RB0', P.pic16f877a) === 8); ok(Pl.idPino('PB5', P.atmega328p) === 13);
+    const m = Pl.macros(P.pic16f877a); ok(/RB0/.test(Object.keys(m).join(' ')), 'macro RB0 do PIC');
+});
+const corrente = (net, m, id) => (net.correnteDe[id] ? net.correnteDe[id].reduce((a, n) => a + m.prim(n).i, 0) : m.prim(net.primDe[id]).i);
+/** Monta um circuito em volta de um componente de vários pinos: cada pino recebe um bipolo até um ponto de referência. */
+function emVolta(central, ligacoes, L) {
+    const els = comIds([central]), pin = Comp.pinos(els[0], L);
+    const extra = [];
+    ligacoes.forEach(([idx, el]) => { const [x, y] = pin[idx]; extra.push(Object.assign({}, el, { p: [[x, y], [x, y + 64 * (extra.length + 1)]] })); });
+    // todos os outros terminais vão juntos para um terra comum
+    const ger = comIds(extra), todos = els.concat(ger);
+    const terra = []; ger.forEach((g) => terra.push({ tipo: 'terra', pos: g.p[1], rot: 0, props: {} }));
+    const t = comIds(terra); t.forEach((x, k) => { x.id = 'GND' + (k + 10); });
+    return { els: todos.concat(t), central: els[0], ger };
+}
+teste('MCU com placa ESP32: ADC de 12 bits a 3,3 V lê 1,65 V como ≈ 2047', () => {
+    const L = lib();
+    const cod = 'int v=0;\nvoid setup(){ Serial.begin(115200); }\nvoid loop(){ v = analogRead(34); Serial.println(v); delay(2); }\n';
+    const nomes = MCU.geometriaPlaca(MCU.placaDe({ props: { placa: 'esp32_30' } })).nomes;
+    const c = emVolta({ tipo: 'mcu', pos: [400, 300], rot: 0, props: { placa: 'esp32_30', firmware: cod } },
+        [[nomes.indexOf('D34'), { tipo: 'fonteV', props: { V: '1.65' } }]], L);
+    c.ger[0].p.reverse(); // + no pino
+    const net = Circuito.construir(c.els, L), m = new Motor(net), g = new MCU.Gerente();
+    g.sincronizar(c.els); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);
+    rodar(m, 5e-5, 0.02);
+    const st = g.estado(c.central.id), v = st.serial.trim().split('\n').map(Number).filter((x) => !isNaN(x));
+    ok(v.length, 'sem leituras: ' + st.serial + st.erro);
+    perto(v[v.length - 1], 2047, 40, 'leitura');
+});
+
+// ---------------------------------------------------------------- optoacopladores
+teste('Optoacopladores: todos os subcircuitos da biblioteca têm encapsulamento', () => {
+    const r = S.lerBiblioteca(EMB['optoacopladores.lib']), nomes = r.subckts.map((x) => x.nome);
+    ok(nomes.length >= 12, 'só ' + nomes.length);
+    ['PC817', 'TLP521', '4N25', '4N35', '6N137', 'IL300', 'HCNR201'].forEach((n) => ok(nomes.includes(n), 'falta ' + n));
+    r.subckts.forEach((x) => ok(x.encapsulamento || /VTL|H11F/.test(x.nome), x.nome + ' sem encapsulamento'));
+});
+teste('PC817: com IF = 10 mA e VCE = 5 V o CTR fica entre 50 % e 600 %', () => {
+    const L = lib();
+    const c = emVolta({ tipo: 'caixa', pos: [400, 300], rot: 0, props: { modelo: 'PC817' } }, [
+        [0, { tipo: 'fonteI', props: { I: '10m' } }], [1, { tipo: 'fio', props: {} }],
+        [3, { tipo: 'fonteV', props: { V: '5' } }], [2, { tipo: 'fio', props: {} }]], L);
+    c.ger[0].p.reverse(); c.ger[2].p.reverse();
+    const net = Circuito.construir(c.els, L), m = rodar(new Motor(net), 1e-5, 2e-3);
+    const ic = Math.abs(corrente(net, m, c.ger[2].id));
+    ok(ic / 0.01 > 0.5 && ic / 0.01 < 6, 'CTR ' + (ic / 0.01));
+});
+teste('IL300: IP1 ≈ K1·IF (K1 ≈ 0,007) e IP2 ≈ IP1 (K3 ≈ 1)', () => {
+    const L = lib();
+    const c = emVolta({ tipo: 'caixa', pos: [400, 300], rot: 0, props: { modelo: 'IL300' } }, [
+        [1, { tipo: 'fonteI', props: { I: '10m' } }], [0, { tipo: 'fio', props: {} }],
+        [2, { tipo: 'resistor', props: { R: '100' } }], [3, { tipo: 'fio', props: {} }],
+        [5, { tipo: 'resistor', props: { R: '100' } }], [4, { tipo: 'fio', props: {} }]], L);
+    c.ger[0].p.reverse();
+    // fotodiodos em modo fotovoltaico com carga pequena (100 Ω): quase toda a fotocorrente passa pelo resistor
+    const net = Circuito.construir(c.els, L), m = rodar(new Motor(net), 1e-6, 2e-4);
+    const i1 = Math.abs(corrente(net, m, c.ger[2].id)), i2 = Math.abs(corrente(net, m, c.ger[4].id));
+    perto(i1, 70e-6, 25e-6, 'IP1'); perto(i2 / i1, 1, 0.1, 'K3');
+});
+
+// ---------------------------------------------------------------- placa perfurada
+teste('Placa perfurada: todos os exemplos montam dentro de 39 × 39 furos, sem peças sobrepostas e com todas as redes ligadas', () => {
+    for (const ex of EXEMPLOS) {
+        const els = comIds(ex.els, ex.ligar), pl = PF.montar(els, lib(), { auto: true });
+        const usados = new Map();
+        pl.pecas.forEach((pc) => {
+            ok(pc.x !== null && !pc.fora, `${ex.id}: ${pc.ref} ficou fora`);
+            pc.peg.pads.forEach((p) => {
+                const [dx, dy] = PF.girarPad(p.dx, p.dy, pc.rot), k = (pc.x + dx) + ',' + (pc.y + dy);
+                ok(pc.x + dx >= 0 && pc.y + dy >= 0 && pc.x + dx < pl.N && pc.y + dy < pl.N, `${ex.id}: ${pc.ref} fora da grade`);
+                ok(!usados.has(k), `${ex.id}: furo ${k} de ${pc.ref} e ${usados.get(k)}`); usados.set(k, pc.ref);
+            });
+        });
+        // cada rede com 2+ pads: trilhas + jumpers ligam todos (conta componentes conexos)
+        const padsRede = {};
+        pl.pecas.forEach((pc) => pc.peg.pads.forEach((p) => { if (!p.rede) return; const [dx, dy] = PF.girarPad(p.dx, p.dy, pc.rot); (padsRede[p.rede] = padsRede[p.rede] || []).push((pc.x + dx) + ',' + (pc.y + dy)); }));
+        for (const [rede, ps] of Object.entries(padsRede)) {
+            if (ps.length < 2) continue;
+            const pai = {}, f = (a) => (pai[a] === undefined || pai[a] === a ? (pai[a] = a) : (pai[a] = f(pai[a]))), u = (a, b) => { pai[f(a)] = f(b); };
+            pl.trilhas.filter((t) => t.rede === rede).forEach((t) => {
+                for (let i = 1; i < t.pontos.length; i++) {
+                    const [x0, y0] = t.pontos[i - 1], [x1, y1] = t.pontos[i];
+                    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+                    for (let j = 0; j < n; j++) u(`${x0 + Math.sign(x1 - x0) * j},${y0 + Math.sign(y1 - y0) * j}`, `${x0 + Math.sign(x1 - x0) * (j + 1)},${y0 + Math.sign(y1 - y0) * (j + 1)}`);
+                }
+            });
+            pl.jumpers.filter((j) => j.rede === rede).forEach((j) => u(j.de.join(','), j.para.join(',')));
+            ok(new Set(ps.map(f)).size === 1, `${ex.id}: rede ${rede} não ficou toda ligada`);
+        }
+        const svg = PF.svg(pl, { lado: 'componentes' });
+        ok(/width="100mm" height="100mm"/.test(svg) && /viewBox="0 0 100 100"/.test(svg), ex.id + ': SVG não está em 1:1');
+    }
+});
+teste('Placa perfurada: cada placa de MCU (exceto Mega) entra como módulo/DIP com os pinos certos', () => {
+    for (const [id, pl] of Object.entries(Pl.PLACAS)) {
+        if (pl.generico || id === 'mega') continue;
+        const els = comIds([{ tipo: 'mcu', pos: [400, 300], rot: 0, props: { placa: id } }]);
+        const peg = PF.pegada(comIds([{ tipo: 'mcu', pos: [400, 300], rot: 0, props: { placa: id } }])[0], lib());
+        ok(peg && peg.pads.length === Pl.pinosFisicos(pl).length, `${id}: ${peg && peg.pads.length} pads`);
+        const placa = PF.montar(els, lib(), { auto: true });
+        ok(!placa.pecas[0].fora && placa.pecas[0].x !== null, id + ' não coube');
+    }
+});
+
+// ---------------------------------------------------------------- ngspice (assíncrono, roda o netlist exportado)
 let passou = 0;
 TESTES.forEach((t) => {
     try { t.f(); passou++; console.log('  ok  ' + t.nome); } catch (e) { console.log('FALHOU ' + t.nome + '\n      ' + e.message); }
 });
-// ---------------------------------------------------------------- ngspice (assíncrono, roda o netlist exportado)
 async function testesNgspice() {
     const An = require('../js/analises.js');
     const { Simulation } = await import(require('url').pathToFileURL(require('path').join(__dirname, '../vendor/eecircuit/eecircuit-engine.mjs')).href);

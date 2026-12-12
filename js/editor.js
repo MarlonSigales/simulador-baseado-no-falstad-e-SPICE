@@ -96,7 +96,8 @@
             cv.addEventListener('pointerup', (ev) => this.cima(ev));
             cv.addEventListener('pointercancel', (ev) => this.cima(ev));
             cv.addEventListener('pointerleave', () => { this.mouse = null; this.app.infoHover(null); });
-            cv.addEventListener('dblclick', (ev) => { const h = this.acertar(this.mundo(ev)); if (h) { this.selecionarSo(h.el); this.app.selecionou(h.el, true); } });
+            // duplo clique: janela de propriedades com os parâmetros do modelo (como o editar do Falstad)
+            cv.addEventListener('dblclick', (ev) => { const h = this.acertar(this.mundo(ev)); if (h) { this.selecionarSo(h.el); this.app.selecionou(h.el); this.app.abrirPropriedades(h.el); } });
             cv.addEventListener('wheel', (ev) => {
                 ev.preventDefault();
                 // roda sobre um componente ajustável (potenciômetro) muda o valor, como no Falstad; no resto, zoom
