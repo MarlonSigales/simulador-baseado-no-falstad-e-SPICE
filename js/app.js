@@ -17,6 +17,20 @@
         ['0.0001', 'Ultra lenta (0,0001×)'], ['1e-5', '10 µs por segundo (sinais de ~100 kHz)'], ['1e-6', '1 µs por segundo (sinais de ~1 MHz)'],
         ['1e-7', '100 ns por segundo (sinais de ~10 MHz)'], ['1e-8', '10 ns por segundo (sinais de ~100 MHz)'], ['1e-9', '1 ns por segundo (bordas de ns)'], ['max', 'Máxima (o quanto der)']
     ];
+    const INO_PADRAO = `// Sketch do Arduino Uno: compilado aqui pelo avr-gcc do Arduino e rodado no ATmega328P emulado
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED_BUILTIN, OUTPUT);
+  Serial.println("Ola do Uno!");
+}
+
+void loop() {
+  digitalWrite(LED_BUILTIN, HIGH);
+  delay(250);
+  digitalWrite(LED_BUILTIN, LOW);
+  delay(250);
+}
+`;
     const salvarLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
     const lerLS = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
     /** Texto de um arquivo de modelos: UTF-16 (alguns do LTspice), UTF-8 ou, se não for UTF-8 válido, Latin-1. */
@@ -57,6 +71,7 @@
             else this.abrirExemplo('rc');
             this.ligarTeclas();
             this.reabrirPasta(false);
+            this.reabrirPastaProjeto();
             // link no estilo do Falstad: ...index.html?ctz=... ou ?cct=... abre o circuito direto
             if (/[?&](ctz|cct)=/.test(location.search)) setTimeout(() => this.importarFalstad(location.href), 50);
             this.ligarMenuMovel();
@@ -524,6 +539,12 @@
                 case 'zoom-menos': this.ed.zoom(0.8); break;
                 case 'centralizar': this.enquadrar(); break;
                 case 'firmware-abrir-ino': $('#fw-arquivo').click(); break;
+                case 'pasta-projeto':
+                    // pasta já escolhida mas sem permissão (depois de reabrir o navegador): só pede a permissão de novo
+                    if (this.pastaProjeto && this.pastaProjeto.queryPermission) this.pastaProjeto.queryPermission({ mode: 'readwrite' }).then((p) => (p === 'granted' ? this.escolherPastaProjeto() : this.salvarNaPasta(true).then(() => this.marcarPastaProjeto())));
+                    else this.escolherPastaProjeto();
+                    break;
+                case 'editar-ino': { const el = this.ed.selecionado(); if (el) this.abrirFirmware(el, true); break; }
                 case 'serial-enviar': {
                     const el = this.ed.selecionado(), inp = $('#serial-txt');
                     if (el && inp && inp.value !== '') { if (!this.gerente.enviar(el.id, inp.value + '\n')) this.aviso('O firmware não está rodando.'); else this.jogo('serial'); inp.value = ''; }
@@ -705,7 +726,7 @@
                 const v = el.props[c.k];
                 if (c.tipo === 'firmware') return `<div class="campo"><span>${esc(c.r)}</span><button type="button" class="btn btn-primary btn-sm" data-acao="editar-firmware">✎ Editar o firmware</button></div>`;
                 if (c.tipo === 'hex') return `<div class="campo"><span>${esc(c.r)}: <b>${esc(el.props.nomeHex || (v ? 'carregado' : 'nenhum'))}</b></span>
-                    <span class="prop-botoes"><button type="button" class="btn btn-primary btn-sm" data-acao="carregar-hex">📂 Abrir .hex</button><button type="button" class="btn btn-secondary btn-sm" data-acao="hex-exemplo">Exemplo: pisca D13</button></span>
+                    <span class="prop-botoes"><button type="button" class="btn btn-primary btn-sm" data-acao="editar-ino" title="Escreva o sketch e compile aqui mesmo (avr-gcc do Arduino no navegador)">✎ Sketch .ino (compilar)</button><button type="button" class="btn btn-secondary btn-sm" data-acao="carregar-hex">📂 Abrir .hex</button><button type="button" class="btn btn-secondary btn-sm" data-acao="hex-exemplo">Exemplo: pisca D13</button></span>
                     <small class="dica-campo">No Arduino IDE: Sketch → Exportar binário compilado (use o .hex sem "with_bootloader").</small></div>`;
                 if (c.tipo === 'faixa') return `<label class="campo"><span>${esc(c.r)}: <b data-faixa-txt="${c.k}">${Math.round((parseFloat(v) || 0) * 100)} %</b></span><input type="range" min="0" max="1" step="0.01" id="${id}" data-faixa="${c.k}" value="${esc(v)}"></label>`;
                 if (c.tipo === 'bool') return `<label class="campo campo-bool"><input type="checkbox" id="${id}" data-campo="${c.k}" ${v ? 'checked' : ''}> ${esc(c.r)}</label>`;
@@ -853,6 +874,54 @@
                 await this.lerPasta(h);
             } catch (e) { if (e.name !== 'AbortError') this.aviso('Não consegui abrir a pasta: ' + e.message); }
         },
+        // ------------------------------------------------------------ pasta do projeto (como nos outros apps da Central)
+        /** Escolhe a pasta do projeto (Chrome/Edge): o circuito e os arquivos ligados a ele passam a ser salvos nela a cada mudança. */
+        async escolherPastaProjeto() {
+            if (!window.showDirectoryPicker) { this.aviso('Este navegador não deixa salvar direto numa pasta: use 💾 Salvar (baixa o .json). Chrome e Edge permitem.'); return; }
+            try {
+                const h = await window.showDirectoryPicker({ id: 'projeto-simulador', mode: 'readwrite' });
+                const nome = (prompt('Nome do projeto (nome dos arquivos):', this.nomeProjeto || 'circuito') || 'circuito').trim().replace(/[\\/:*?"<>|]/g, '_') || 'circuito';
+                this.pastaProjeto = h; this.nomeProjeto = nome;
+                await this.idb('readwrite', (s) => s.put({ h, nome }, 'projeto'));
+                await this.salvarNaPasta(true);
+                this.marcarPastaProjeto();
+            } catch (e) { if (e.name !== 'AbortError') this.aviso('Não consegui usar a pasta: ' + e.message); }
+        },
+        async reabrirPastaProjeto() {
+            try {
+                const r = await this.idb('readonly', (s) => s.get('projeto'));
+                if (!r || !r.h) return;
+                this.pastaProjeto = r.h; this.nomeProjeto = r.nome || 'circuito';
+                this.marcarPastaProjeto();
+            } catch (e) { /* sem suporte */ }
+        },
+        marcarPastaProjeto() {
+            const b = $('#btn-pasta-projeto');
+            if (b && this.pastaProjeto) { b.textContent = `📁 ${this.pastaProjeto.name}/${this.nomeProjeto}.json`; b.title = 'Salvando nesta pasta a cada mudança. Clique para trocar de pasta.'; }
+        },
+        /** Grava circuito .json, firmwares (.c, .ino, .hex) e a placa perfurada (SVG componentes e solda) na pasta do projeto. */
+        async salvarNaPasta(avisar) {
+            const h = this.pastaProjeto;
+            if (!h) return;
+            try {
+                let p = await h.queryPermission({ mode: 'readwrite' });
+                if (p !== 'granted' && avisar) p = await h.requestPermission({ mode: 'readwrite' });
+                if (p !== 'granted') { const b = $('#btn-pasta-projeto'); if (b) b.textContent = `📁 Reabrir a pasta ${h.name} (permissão)`; return; }
+                const gravar = async (nome, conteudo) => { const f = await h.getFileHandle(nome, { create: true }); const w = await f.createWritable(); await w.write(conteudo); await w.close(); };
+                await gravar(`${this.nomeProjeto}.json`, JSON.stringify(this.dados(), null, 1));
+                for (const el of this.ed.els) {
+                    if (el.tipo === 'mcu' && el.props.firmware) await gravar(`${this.nomeProjeto}-${el.id}.c`, el.props.firmware);
+                    if (el.tipo === 'arduino') { if (el.props.ino) await gravar(`${this.nomeProjeto}-${el.id}.ino`, el.props.ino); if (el.props.hex) await gravar(`${this.nomeProjeto}-${el.id}.hex`, el.props.hex); }
+                }
+                if (window.PerfuradaUI && window.PerfuradaUI.placa && this.ed.els.some((e) => e.perf)) {
+                    const PF = window.Perfurada, pl = window.PerfuradaUI.placa;
+                    await gravar(`${this.nomeProjeto}-placa-componentes.svg`, PF.svg(pl, { lado: 'componentes', titulo: this.nomeProjeto }));
+                    await gravar(`${this.nomeProjeto}-placa-solda.svg`, PF.svg(pl, { lado: 'solda', titulo: this.nomeProjeto }));
+                }
+                this.ultimaGravacao = new Date();
+                if (avisar) this.aviso(`Projeto salvo em ${h.name}/${this.nomeProjeto}.json (e salva sozinho a cada mudança).`);
+            } catch (e) { if (avisar) this.aviso('Não consegui salvar na pasta: ' + e.message); }
+        },
         async reabrirPasta(pedir) {
             try {
                 const h = await this.idb('readonly', (s) => s.get('pasta'));
@@ -932,16 +1001,33 @@
         },
 
         // ------------------------------------------------------------ microcontrolador
-        abrirFirmware(el) {
+        abrirFirmware(el, ino) {
             this.firmwareEl = el.id;
-            $('#fw-titulo').textContent = `Firmware de ${el.id}`;
-            $('#fw-codigo').value = el.props.firmware || '';
+            this.firmwareIno = !!ino;
+            $('#fw-titulo').textContent = ino ? `Sketch .ino de ${el.id} (compilado pelo avr-gcc do Arduino)` : `Firmware de ${el.id}`;
+            $('#fw-codigo').value = ino ? (el.props.ino || INO_PADRAO) : (el.props.firmware || '');
+            document.querySelector('[data-acao="firmware-carregar"]').textContent = ino ? '⚙ Compilar e carregar no Uno' : '▶ Carregar no microcontrolador';
             $('#fw-msg').textContent = ''; $('#fw-msg').className = 'fw-msg';
             $('#dlg-firmware').showModal();
+        },
+        async compilarIno(el) {
+            const msg = $('#fw-msg'), cod = $('#fw-codigo').value;
+            if (!window.CompiladorIno) { msg.textContent = '⚠ Compilador não carregou.'; msg.className = 'fw-msg erro'; return; }
+            msg.textContent = '⏳ Compilando… (na 1ª vez o compilador, ~25 MB, é baixado e fica no cache)'; msg.className = 'fw-msg';
+            try {
+                const r = await window.CompiladorIno.compilar(cod);
+                if (!r.ok) { msg.textContent = '⚠ ' + r.log.split('\n').filter((l) => /error|erro/i.test(l)).slice(0, 4).join(' | ').replace(/sketch\.ino:/g, 'linha ') || r.log.slice(0, 400); msg.className = 'fw-msg erro'; return; }
+                this.antes();
+                el.props.ino = cod; el.props.hex = r.hex; el.props.nomeHex = `sketch.ino compilado (${r.tamanho} bytes)`;
+                this.mudouValor(el);
+                msg.textContent = '✔ ' + r.log.split('\n')[0]; msg.className = 'fw-msg ok';
+                this.jogo('firmware');
+            } catch (e) { msg.textContent = '⚠ Não consegui compilar: ' + e.message; msg.className = 'fw-msg erro'; }
         },
         carregarFirmware() {
             const el = this.ed.el(this.firmwareEl);
             if (!el) return;
+            if (this.firmwareIno) { this.compilarIno(el); return; }
             this.antes();
             el.props.firmware = $('#fw-codigo').value;
             this.mudouValor(el);
@@ -952,7 +1038,10 @@
 
         // ------------------------------------------------------------ arquivos
         dados() { return { formato: 'simulador-falstad-spice', versao: 1, els: this.ed.els.map((e) => { const c = Object.assign({}, e); delete c._fase; return c; }), dt: this.dt, dtAuto: !!this.dtAuto, velocidade: this.velocidade, osc: this.osc.map((o) => ({ el: o.el, g: o.g, escala: o.escala, pos: o.pos })), oscN: this.oscN, oscTdiv: this.oscTdiv, oscTrig: this.oscTrig, oscNivel: this.oscNivel }; },
-        guardar() { clearTimeout(this._g); this._g = setTimeout(() => salvarLS(CHAVE_CIRCUITO, this.dados()), 300); },
+        guardar() {
+            clearTimeout(this._g); this._g = setTimeout(() => salvarLS(CHAVE_CIRCUITO, this.dados()), 300);
+            if (this.pastaProjeto) { clearTimeout(this._gp); this._gp = setTimeout(() => this.salvarNaPasta(false), 2000); } // pasta do projeto: 2 s depois da última mudança
+        },
         abrirDados(d, silencioso) {
             if (!d || !Array.isArray(d.els)) { this.aviso('Arquivo de circuito inválido.'); return; }
             this.ed.els = d.els.filter((e) => C.DEFS[e.tipo]);

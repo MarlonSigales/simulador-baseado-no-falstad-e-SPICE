@@ -98,9 +98,12 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
 49 [resolvido 12/12/2026] Alta frequência até 100 MHz: passo automático (1/50 do período do sinal mais rápido), velocidades de
    10 µs/s a 1 ns/s, osciloscópio de 1 ns/div, LU reaproveitada nos circuitos lineares; exemplo de filtro LC em 100 MHz.
 50 [resolvido 12/12/2026] Jogo de missões (14 medalhas, 6 níveis), igual ao da Central, no topo do simulador.
-51 [pendente] Compilar .ino de verdade (avr-gcc em WebAssembly): os pacotes que existem no npm são novos, de um mantenedor só,
-   têm 33–55 MB e licenças GPL/AGPL; aguardando decisão do autor antes de pôr em vendor/. Enquanto isso, o .ino roda no interpretador C.
-52 [pendente] Pasta de modelos na nuvem MEGA: falta o link/forma de acesso da pasta da equipe.
+51 [resolvido 12/12/2026] Compilar .ino de verdade, autorizado pelo autor: vendor/avr-gcc (@silinx/avr-gcc 0.1.0, avr-gcc 7.3.0 do Arduino
+   + core AVR 1.8.8 em WebAssembly, 32 MB, baixado só na 1ª compilação). No Uno: "✎ Sketch .ino (compilar)" compila (~1,5 s na
+   1ª vez, 0,2 s depois), carrega o .hex no ATmega328P emulado e mostra os erros do compilador com a linha.
+52 [resolvido 12/12/2026] Pasta do projeto (como nos outros apps): "📁 Pasta do projeto" grava o circuito .json, os firmwares
+   (.c, .ino, .hex) e a placa (SVG) na pasta escolhida, 2 s depois de cada mudança; a pasta é lembrada (Chrome/Edge).
+57 [pendente] Pasta na nuvem MEGA da equipe: sem link por enquanto (o autor considera a pasta do projeto suficiente agora).
 53 [resolvido 12/12/2026] No tempo real: .param/.params, PARAMS: do .subckt e da instância, {expressões} nos valores e nos .model,
    .func, POLY(n) e TABLE (viram fonte B), B com R= e Rpar/Cpar, chaves S/W (SW/CSW com histerese, VSWITCH/ISWITCH suaves),
    JFET (J, Shichman–Hodges com junções da porta; componentes JFET N e P), acoplamento K (par de indutores), elementos A do LTspice
@@ -112,6 +115,10 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
 56 [resolvido 12/12/2026] Ctrl+Z/Ctrl+Y para sistemas grandes: até 200 passos ou 40 MB, sem estados repetidos, mantém a seleção,
    botões mostram quantos passos há; vale também na placa perfurada (mover, girar, reposicionar, fileiras). Num circuito de
    902 elementos cada desfazer leva ~3,5 ms; eliminação de Gauss só nas colunas não nulas (matrizes esparsas).
+
+=== QA (12/12/2026, 5ª rodada)
+- 74 de 74 testes. Playwright: sketch .ino compilado no navegador (1,5 s), Uno emulado imprime "Ola do Uno!"; erro de compilação
+  mostrado com a linha; gravação na pasta do projeto (json + .c) e regravação 2 s depois de uma mudança; sem erros no console.
 
 === QA (12/12/2026, 4ª rodada)
 - node tests/testes.js: 74 de 74 (novos: PARAMS/.param/{}/.func/POLY/TABLE, chaves S, VSWITCH, JFET, K, A AND/DFLOP, JFET como componente).

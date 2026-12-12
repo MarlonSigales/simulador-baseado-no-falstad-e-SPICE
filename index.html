@@ -8,8 +8,8 @@
     <meta name="description" content="Simulador de circuitos em tempo real no navegador, com a usabilidade do simulador do Prof. Falstad e modelos SPICE (.model e .subckt) para os componentes.">
     <link rel="icon" type="image/png" href="img/icone-instagri.png">
     <link rel="apple-touch-icon" href="img/icone-instagri-180.png">
-    <link rel="stylesheet" href="css/style.css?v=20261212f">
-    <link rel="stylesheet" href="css/simulador.css?v=20261212f">
+    <link rel="stylesheet" href="css/style.css?v=20261212g">
+    <link rel="stylesheet" href="css/simulador.css?v=20261212g">
 </head>
 <body>
     <header class="topbar">
@@ -31,6 +31,7 @@
                 <div class="sidebar-botoes">
                     <button type="button" class="sidebar-arquivo-btn" data-acao="salvar" title="Baixar o circuito (.json)">💾 Salvar</button>
                     <button type="button" class="sidebar-btn2" data-acao="abrir" title="Abrir um circuito salvo (.json)">📂 Abrir</button>
+                    <button type="button" class="sidebar-btn2 sidebar-largo" data-acao="pasta-projeto" id="btn-pasta-projeto" title="Escolha uma pasta: o projeto (circuito .json, firmwares .c/.ino/.hex e a placa em SVG) é salvo nela a cada mudança">📁 Pasta do projeto</button>
                     <button type="button" class="sidebar-btn2" data-acao="exportar-spice" title="Netlist para ngspice/LTspice">⤓ Netlist SPICE</button>
                     <button type="button" class="sidebar-btn2" data-acao="novo">✚ Novo</button>
                     <button type="button" class="sidebar-btn2 sidebar-largo" data-acao="importar-falstad" title="Cole o texto exportado ou o link de um circuito do falstad.com">⤒ Importar do Falstad</button>
@@ -238,26 +239,27 @@
         <div class="fw-botoes"><button type="button" class="btn btn-secondary btn-sm" data-acao="firmware-abrir-ino" title="Abre um sketch .ino/.c do Arduino IDE no editor">📂 Abrir .ino</button><input type="file" id="fw-arquivo" accept=".ino,.c,.cpp,.h,.txt" hidden><button type="button" class="btn btn-primary btn-sm" data-acao="firmware-carregar">▶ Carregar no microcontrolador</button><button type="button" class="btn btn-secondary btn-sm" data-acao="firmware-fechar">Fechar</button></div>
     </dialog>
 
-    <script src="js/spice.js?v=20261212f"></script>
-    <script src="js/motor.js?v=20261212f"></script>
-    <script src="js/componentes-extra.js?v=20261212f"></script>
-    <script src="js/componentes.js?v=20261212f"></script>
-    <script src="vendor/jscpp/jscpp.min.js?v=20261212f"></script>
-    <script src="vendor/avr8js/avr8js.min.js?v=20261212f"></script>
-    <script src="js/placas.js?v=20261212f"></script>
-    <script src="js/mcu.js?v=20261212f"></script>
-    <script src="js/biblioteca.js?v=20261212f"></script>
-    <script src="js/circuito.js?v=20261212f"></script>
-    <script src="js/modelos-embutidos.js?v=20261212f"></script>
-    <script src="vendor/lz-string/lz-string.min.js?v=20261212f"></script>
-    <script src="js/importar-falstad.js?v=20261212f"></script>
-    <script src="js/exemplos.js?v=20261212f"></script>
-    <script src="js/editor.js?v=20261212f"></script>
-    <script src="js/analises.js?v=20261212f"></script>
-    <script src="js/analises-ui.js?v=20261212f"></script>
-    <script src="js/perfurada.js?v=20261212f"></script>
-    <script src="js/perfurada-ui.js?v=20261212f"></script>
-    <script src="js/gamificacao.js?v=20261212f"></script>
-    <script src="js/app.js?v=20261212f"></script>
+    <script src="js/spice.js?v=20261212g"></script>
+    <script src="js/motor.js?v=20261212g"></script>
+    <script src="js/componentes-extra.js?v=20261212g"></script>
+    <script src="js/componentes.js?v=20261212g"></script>
+    <script src="vendor/jscpp/jscpp.min.js?v=20261212g"></script>
+    <script src="vendor/avr8js/avr8js.min.js?v=20261212g"></script>
+    <script src="js/placas.js?v=20261212g"></script>
+    <script src="js/mcu.js?v=20261212g"></script>
+    <script src="js/biblioteca.js?v=20261212g"></script>
+    <script src="js/circuito.js?v=20261212g"></script>
+    <script src="js/modelos-embutidos.js?v=20261212g"></script>
+    <script src="vendor/lz-string/lz-string.min.js?v=20261212g"></script>
+    <script src="js/importar-falstad.js?v=20261212g"></script>
+    <script src="js/exemplos.js?v=20261212g"></script>
+    <script src="js/editor.js?v=20261212g"></script>
+    <script src="js/analises.js?v=20261212g"></script>
+    <script src="js/analises-ui.js?v=20261212g"></script>
+    <script src="js/perfurada.js?v=20261212g"></script>
+    <script src="js/perfurada-ui.js?v=20261212g"></script>
+    <script src="js/compilador-ino.js?v=20261212g"></script>
+    <script src="js/gamificacao.js?v=20261212g"></script>
+    <script src="js/app.js?v=20261212g"></script>
 </body>
 </html>

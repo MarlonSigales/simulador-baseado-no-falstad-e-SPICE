@@ -55,6 +55,10 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
   com até 200 passos (também na placa perfurada, que tem o seu próprio zoom).
 - **SPICE no tempo real:** `.param`, `PARAMS:`, `{expressões}`, `.func`, POLY, TABLE, chaves S/W, JFET (com componentes JFET N/P),
   acoplamento K e as portas/flip-flops `A` do LTspice — 97,9 % dos subcircuitos do Bordodynov.
+- **Compilar .ino no navegador:** no Arduino Uno, "✎ Sketch .ino (compilar)" usa o avr-gcc do próprio Arduino em WebAssembly
+  (vendor/avr-gcc) e roda o .hex no ATmega328P emulado; o compilador (~25 MB) é baixado na primeira vez.
+- **Pasta do projeto:** "📁 Pasta do projeto" salva o circuito, os firmwares (.c, .ino, .hex) e a placa (SVG) numa pasta sua,
+  a cada mudança (Chrome e Edge).
 - **Missões e medalhas** (o mesmo jogo da Central de Aplicativos), no topo da página.
 - **Duplo clique** num componente abre a janela de propriedades com a tabela de parâmetros do modelo SPICE (valor do `.model`
   e o ajuste só deste componente), "Voltar ao modelo" e "Salvar como modelo novo"; na Caixa SPICE mostra o subcircuito.
@@ -112,7 +116,7 @@ js/analises.js           análises no ngspice (netlist, resultados, Fourier, Mon
 js/analises-ui.js        janela das análises
 js/importar-falstad.js   importa circuitos do Falstad (texto ou link)
 js/exemplos.js           circuitos de exemplo
-vendor/                  JSCPP, avr8js, eecircuit-engine/ngspice e lz-string, com as licenças
+vendor/                  JSCPP, avr8js, avr-gcc (Arduino em WebAssembly), eecircuit-engine/ngspice e lz-string, com as licenças
 js/modelos-embutidos.js  cópia de modelos/*.lib (para abrir do disco)
 modelos/                 pasta de modelos SPICE (+ indice.json)
 tests/                   testes e gerador dos modelos embutidos

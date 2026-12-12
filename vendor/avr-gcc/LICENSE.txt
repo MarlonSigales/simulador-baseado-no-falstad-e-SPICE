@@ -1,0 +1,12 @@
+@silinx/avr-gcc 0.1.0 (npm, com proveniência) — Pedro Maló — https://gh.ali360.cloudns.ch/pmnmalo/Silinx (packages/silinx-avr-gcc)
+Incluído sem alterações para compilar sketches .ino do Arduino Uno/Nano no navegador.
+
+Licenças (ver dist/LICENSES/ e dist/LICENSES/SOURCES.md, com os endereços do código-fonte):
+- avr-gcc 7.3.0 e binutils 2.26 (arduino/toolchain-avr 7.3.0-atmel3.6.1-arduino7): GPL-3.0-or-later
+- libgcc: GPL com a GCC Runtime Library Exception
+- avr-libc: BSD-3-Clause
+- Arduino AVR core 1.8.8 (com Wire e SPI): LGPL-2.1-or-later
+- o JavaScript do pacote (src/): AGPL-3.0-only
+
+O código-fonte de todos estes componentes está nos endereços acima; este diretório é distribuído como está,
+separado do código do simulador (licença MIT).

@@ -21,7 +21,10 @@ O código deste simulador foi escrito do zero. A interação se inspira no simul
 (falstad.com/circuit, github.com/pfalstad/circuitjs1, licença GPL), mas nenhum código dele foi copiado.
 
 Componentes de terceiros incluídos na pasta vendor/, cada um com a sua licença ao lado (LICENSE.txt):
-JSCPP com lodash, pegjs-util e printf (MIT), avr8js (MIT), eecircuit-engine (MIT) com o ngspice (BSD modificada) e lz-string (MIT).
+JSCPP com lodash, pegjs-util e printf (MIT), avr8js (MIT), eecircuit-engine (MIT) com o ngspice (BSD modificada), lz-string (MIT) e
+@silinx/avr-gcc (avr-gcc/binutils GPL-3.0-or-later, libgcc com a GCC Runtime Library Exception, avr-libc BSD, core do Arduino
+LGPL-2.1-or-later, JavaScript AGPL-3.0-only; fontes em vendor/avr-gcc/dist/LICENSES/SOURCES.md), distribuído sem alterações
+e separado do código do simulador.
 O importador lê o formato público de texto do simulador do Falstad; nenhum código dele foi copiado.
 
 As bibliotecas em modelos/bordodynov/ são de Alexander Bordodynov (LTwiki, http://ltwiki.org/index.php?title=Components_Library_and_Circuits),

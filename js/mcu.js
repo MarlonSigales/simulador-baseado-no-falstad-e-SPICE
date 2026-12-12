@@ -421,7 +421,7 @@ void loop() {
 
     C.DEFS.arduino = {
         icone: '∞', nome: 'Arduino Uno (ATmega328P, roda o .hex)', curto: 'Arduino Uno (.hex)', grupo: 'microcontrolador', bipolo: false,
-        props: { hex: '', nomeHex: '', VDD: '5', clock: '16meg', Rout: '0', Rpu: '35k' },
+        props: { hex: '', nomeHex: '', ino: '', VDD: '5', clock: '16meg', Rout: '0', Rpu: '35k' },
         campos: [{ k: 'hex', r: 'Programa (.hex do Arduino IDE)', tipo: 'hex' }, { k: 'clock', r: 'Clock', u: 'Hz' }].concat(CAMPOS_ELETRICOS),
         nomesPinosDe: () => NOMES_UNO,
         pinos: (el) => geometria(NOMES_UNO).offs.map((o) => { const [dx, dy] = C.girar(o, el.rot || 0); return [el.pos[0] + dx, el.pos[1] + dy]; }),
