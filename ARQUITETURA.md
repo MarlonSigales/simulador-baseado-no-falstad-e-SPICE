@@ -24,6 +24,14 @@ a cada iteração de Newton (é o mesmo tratamento do SPICE). Diodo: CJO/TT; BJT
 **Fontes comportamentais (`B`).** A expressão é compilada uma vez (`compilarExpressao`, só símbolos conhecidos); no Newton,
 as derivadas em relação a cada V()/I() são numéricas e entram como transcondutâncias (modo I) ou na linha do ramo (modo V).
 
+**Parâmetros.** Cada expansão de subcircuito monta um ambiente (.param/.func do arquivo → padrões do .subckt → valores da
+instância → .param do corpo); `{…}` nos valores e nos .model é trocado pelo número; nas fontes B a expressão é compilada com
+o ambiente. POLY e TABLE viram fontes B; K junta dois indutores no par acoplado K2; A vira fonte B (portas) ou VD com estado
+(flip-flops/Schmitt); S/W com SW/CSW é a chave SWH (estado muda no fim do passo), com VSWITCH/ISWITCH é fonte B suave; J vira
+o MOSFET nível 1 com KP = 2·BETA, mais os diodos e capacitâncias da porta.
+**Desfazer.** Pilha de estados JSON do circuito (200 passos ou 40 MB, sem repetidos); a eliminação de Gauss percorre só as
+colunas não nulas da linha do pivô, o que deixa os circuitos grandes (centenas de nós) rápidos.
+
 ## 2. Biblioteca e Caixa SPICE (`js/spice.js`, `js/biblioteca.js`) — feito
 - Fontes: pasta escolhida no navegador (lê subpastas), arquivos soltos, texto colado e a pasta `modelos/` do repositório
   (listada em `modelos/indice.json`, que `node tests/gerar-embutidos.js` atualiza).

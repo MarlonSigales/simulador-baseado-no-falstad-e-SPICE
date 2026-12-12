@@ -51,6 +51,10 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
 - **Fontes comportamentais** `B` (I=/V=) e `E`/`G` com `VALUE={…}` no tempo real (V(), I(), time, funções e condições).
 - **Bibliotecas do Arduino no firmware C:** `Serial.read/available/parseInt` (campo de envio no monitor serial), `Servo` e
   `LiquidCrystal` (o visor aparece no bloco); botão para abrir um `.ino` no editor.
+- **Sistemas grandes:** zoom de 2 % a 800 %, zoom por janela (🔍▭ ou Shift+Z), zoom total (⤢ ou f) e 1:1 (0); Ctrl+Z/Ctrl+Y
+  com até 200 passos (também na placa perfurada, que tem o seu próprio zoom).
+- **SPICE no tempo real:** `.param`, `PARAMS:`, `{expressões}`, `.func`, POLY, TABLE, chaves S/W, JFET (com componentes JFET N/P),
+  acoplamento K e as portas/flip-flops `A` do LTspice — 97,9 % dos subcircuitos do Bordodynov.
 - **Missões e medalhas** (o mesmo jogo da Central de Aplicativos), no topo da página.
 - **Duplo clique** num componente abre a janela de propriedades com a tabela de parâmetros do modelo SPICE (valor do `.model`
   e o ajuste só deste componente), "Voltar ao modelo" e "Salvar como modelo novo"; na Caixa SPICE mostra o subcircuito.
@@ -83,7 +87,7 @@ subpasta em `modelos/` e rode `node tests/gerar-embutidos.js`.
 
 ## Testes
 
-`node tests/testes.js` (71 testes, inclusive placas, optoacopladores, placa perfurada, stripboard, Gerber, 100 MHz, fontes B e bibliotecas do Arduino;: motor contra a teoria, leitor SPICE, biblioteca, Caixa SPICE, exemplos e netlist).
+`node tests/testes.js` (74 testes, inclusive placas, optoacopladores, placa perfurada, stripboard, Gerber, 100 MHz, fontes B e bibliotecas do Arduino;: motor contra a teoria, leitor SPICE, biblioteca, Caixa SPICE, exemplos e netlist).
 
 ## Arquivos
 

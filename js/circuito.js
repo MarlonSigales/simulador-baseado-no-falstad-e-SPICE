@@ -133,6 +133,15 @@
                 juncao(p, ...ab(b, e), { cj0: m.CJE, vj: m.VJE ?? m.PE, m: m.MJE ?? m.ME, fc: m.FC, tt: m.TF, is: m.IS ?? 1e-16, n: m.NF ?? 1 }, 'CJE');
                 juncao(p, ...ab(b, c), { cj0: m.CJC, vj: m.VJC ?? m.PC, m: m.MJC ?? m.MC, fc: m.FC, tt: m.TR, is: m.IS ?? 1e-16, n: m.NR ?? 1 }, 'CJC');
             }
+            if (p.tipo === 'J') {
+                serie(p, 0, m.RD, 'RD'); serie(p, 2, m.RS, 'RS');
+                // junções porta-canal (diodos com IS e N) e as capacitâncias delas (CGS/CGD com PB, M, FC)
+                const [d, g, s] = p.nos, pj = p.modelo.tipo === 'PJF', ar = p.area || 1;
+                const dm = { tipo: 'D', params: { IS: (m.IS ?? 1e-14) * ar, N: m.N ?? 1 } };
+                prims.push({ tipo: 'D', nome: p.nome + '.DGS', nos: pj ? [s, g] : [g, s], modelo: dm, dono: p.dono }, { tipo: 'D', nome: p.nome + '.DGD', nos: pj ? [d, g] : [g, d], modelo: dm, dono: p.dono });
+                juncao(p, ...(pj ? [s, g] : [g, s]), { cj0: (m.CGS || 0) * ar, vj: m.PB, m: m.M, fc: m.FC }, 'CGS');
+                juncao(p, ...(pj ? [d, g] : [g, d]), { cj0: (m.CGD || 0) * ar, vj: m.PB, m: m.M, fc: m.FC }, 'CGD');
+            }
             if (p.tipo === 'M') {
                 serie(p, 0, m.RD, 'RD'); serie(p, 2, m.RS, 'RS');
                 const W = p.W || m.W || 100e-6;

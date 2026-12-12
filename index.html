@@ -8,8 +8,8 @@
     <meta name="description" content="Simulador de circuitos em tempo real no navegador, com a usabilidade do simulador do Prof. Falstad e modelos SPICE (.model e .subckt) para os componentes.">
     <link rel="icon" type="image/png" href="img/icone-instagri.png">
     <link rel="apple-touch-icon" href="img/icone-instagri-180.png">
-    <link rel="stylesheet" href="css/style.css?v=20261212e">
-    <link rel="stylesheet" href="css/simulador.css?v=20261212e">
+    <link rel="stylesheet" href="css/style.css?v=20261212f">
+    <link rel="stylesheet" href="css/simulador.css?v=20261212f">
 </head>
 <body>
     <header class="topbar">
@@ -60,7 +60,9 @@
                             <button type="button" class="btn btn-secondary btn-sm" data-acao="refazer" title="Refazer (Ctrl+Y)">↷</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-acao="zoom-menos" title="Diminuir">−</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-acao="zoom-mais" title="Aumentar">+</button>
-                            <button type="button" class="btn btn-secondary btn-sm" data-acao="centralizar" title="Ir até o circuito e enquadrar (tecla f)">⤢</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-acao="zoom-janela" title="Zoom por janela: arraste um retângulo (tecla Shift+Z)">🔍▭</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-acao="centralizar" title="Zoom total: o circuito inteiro na tela (tecla f)">⤢</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-acao="zoom-100" title="Zoom 100 % (tecla 0)">1:1</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-acao="area-grande" title="Área de trabalho grande: esconde o painel da direita">▭</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-acao="tela-cheia" title="Tela cheia">⛶</button>
                         </span>
@@ -76,7 +78,8 @@
                                 <div class="sim-zoom" aria-label="Zoom">
                                     <button type="button" data-acao="zoom-mais" title="Aproximar (+)">+</button>
                                     <button type="button" data-acao="zoom-menos" title="Afastar (−)">−</button>
-                                    <button type="button" data-acao="centralizar" title="Enquadrar o circuito">⤢</button>
+                                    <button type="button" data-acao="zoom-janela" title="Zoom por janela (Shift+Z)">▭</button>
+                                    <button type="button" data-acao="centralizar" title="Zoom total (f)">⤢</button>
                                 </div>
                             </div>
                             <section class="card sim-osc-card" aria-label="Osciloscópio">
@@ -235,26 +238,26 @@
         <div class="fw-botoes"><button type="button" class="btn btn-secondary btn-sm" data-acao="firmware-abrir-ino" title="Abre um sketch .ino/.c do Arduino IDE no editor">📂 Abrir .ino</button><input type="file" id="fw-arquivo" accept=".ino,.c,.cpp,.h,.txt" hidden><button type="button" class="btn btn-primary btn-sm" data-acao="firmware-carregar">▶ Carregar no microcontrolador</button><button type="button" class="btn btn-secondary btn-sm" data-acao="firmware-fechar">Fechar</button></div>
     </dialog>
 
-    <script src="js/spice.js?v=20261212e"></script>
-    <script src="js/motor.js?v=20261212e"></script>
-    <script src="js/componentes-extra.js?v=20261212e"></script>
-    <script src="js/componentes.js?v=20261212e"></script>
-    <script src="vendor/jscpp/jscpp.min.js?v=20261212e"></script>
-    <script src="vendor/avr8js/avr8js.min.js?v=20261212e"></script>
-    <script src="js/placas.js?v=20261212e"></script>
-    <script src="js/mcu.js?v=20261212e"></script>
-    <script src="js/biblioteca.js?v=20261212e"></script>
-    <script src="js/circuito.js?v=20261212e"></script>
-    <script src="js/modelos-embutidos.js?v=20261212e"></script>
-    <script src="vendor/lz-string/lz-string.min.js?v=20261212e"></script>
-    <script src="js/importar-falstad.js?v=20261212e"></script>
-    <script src="js/exemplos.js?v=20261212e"></script>
-    <script src="js/editor.js?v=20261212e"></script>
-    <script src="js/analises.js?v=20261212e"></script>
-    <script src="js/analises-ui.js?v=20261212e"></script>
-    <script src="js/perfurada.js?v=20261212e"></script>
-    <script src="js/perfurada-ui.js?v=20261212e"></script>
-    <script src="js/gamificacao.js?v=20261212e"></script>
-    <script src="js/app.js?v=20261212e"></script>
+    <script src="js/spice.js?v=20261212f"></script>
+    <script src="js/motor.js?v=20261212f"></script>
+    <script src="js/componentes-extra.js?v=20261212f"></script>
+    <script src="js/componentes.js?v=20261212f"></script>
+    <script src="vendor/jscpp/jscpp.min.js?v=20261212f"></script>
+    <script src="vendor/avr8js/avr8js.min.js?v=20261212f"></script>
+    <script src="js/placas.js?v=20261212f"></script>
+    <script src="js/mcu.js?v=20261212f"></script>
+    <script src="js/biblioteca.js?v=20261212f"></script>
+    <script src="js/circuito.js?v=20261212f"></script>
+    <script src="js/modelos-embutidos.js?v=20261212f"></script>
+    <script src="vendor/lz-string/lz-string.min.js?v=20261212f"></script>
+    <script src="js/importar-falstad.js?v=20261212f"></script>
+    <script src="js/exemplos.js?v=20261212f"></script>
+    <script src="js/editor.js?v=20261212f"></script>
+    <script src="js/analises.js?v=20261212f"></script>
+    <script src="js/analises-ui.js?v=20261212f"></script>
+    <script src="js/perfurada.js?v=20261212f"></script>
+    <script src="js/perfurada-ui.js?v=20261212f"></script>
+    <script src="js/gamificacao.js?v=20261212f"></script>
+    <script src="js/app.js?v=20261212f"></script>
 </body>
 </html>

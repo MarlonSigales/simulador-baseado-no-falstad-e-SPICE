@@ -13,7 +13,7 @@
     const PF = window.Perfurada;
 
     const UI = {
-        app: null, placa: null, sel: null, lado: 'componentes', ligacoes: true, op: { tamanho: '10x10', tipo: 'ilhas' },
+        app: null, placa: null, sel: null, lado: 'componentes', ligacoes: true, op: { tamanho: '10x10', tipo: 'ilhas' }, zoom: 1, janela: false,
         montar(app) {
             this.app = app;
             const d = document.createElement('dialog');
@@ -21,7 +21,18 @@
             d.innerHTML = `
                 <div class="fw-topo"><h2>🟫 Placa perfurada (furos de 2,54 mm)</h2><button type="button" class="link-botao" data-pf="fechar" aria-label="Fechar">✕</button></div>
                 <div class="pf-grade">
-                    <div class="pf-tela" id="pf-tela"></div>
+                    <div class="pf-coluna">
+                        <div class="pf-zoom" aria-label="Zoom da placa">
+                            <button type="button" class="btn btn-secondary btn-sm" data-pf="zoom-mais" title="Aproximar (+ ou Ctrl+roda)">+</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-pf="zoom-menos" title="Afastar (−)">−</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-pf="zoom-janela" title="Zoom por janela: arraste um retângulo (Shift+Z)">🔍▭</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-pf="zoom-total" title="Placa inteira (f)">⤢</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-pf="desfazer" title="Desfazer (Ctrl+Z)">↶</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-pf="refazer" title="Refazer (Ctrl+Y)">↷</button>
+                            <span class="muted" id="pf-zoom-txt">100 %</span>
+                        </div>
+                        <div class="pf-tela" id="pf-tela"></div>
+                    </div>
                     <div class="pf-lado">
                         <div class="pf-escolhas">
                             <label class="campo"><span>Tamanho</span><select id="pf-tamanho">${Object.values(PF.TAMANHOS).map((t) => `<option value="${t.id}">${esc(t.nome)} — ${t.N} × ${t.M} furos</option>`).join('')}</select></label>
@@ -52,9 +63,20 @@
                 </div>`;
             document.body.appendChild(d);
             d.addEventListener('click', (ev) => { const b = ev.target.closest('[data-pf]'); if (b) this.acao(b.dataset.pf, b); });
-            d.addEventListener('keydown', (ev) => { if ((ev.key === 'r' || ev.key === 'R') && this.sel && !ev.target.closest('input,textarea,select')) { ev.preventDefault(); this.girar(); } });
+            d.addEventListener('keydown', (ev) => {
+                if (ev.target.closest('input,textarea,select')) return;
+                const k = ev.key, ctrl = ev.ctrlKey || ev.metaKey;
+                if (ctrl && (k === 'z' || k === 'Z' || k === 'y')) { ev.preventDefault(); this.app.acao(k === 'y' || ev.shiftKey ? 'refazer' : 'desfazer'); return; }
+                if ((k === 'r' || k === 'R') && this.sel) { ev.preventDefault(); this.girar(); return; }
+                if (k === '+' || k === '=') this.mudarZoom(this.zoom * 1.25);
+                else if (k === '-') this.mudarZoom(this.zoom / 1.25);
+                else if (k === 'f' || k === '0') this.mudarZoom(1);
+                else if (k === 'Z' && ev.shiftKey) this.acao('zoom-janela');
+                else if (k === 'Escape' && this.janela) { ev.preventDefault(); this.janela = false; this.marcarJanela(); }
+            });
             const tela = $('#pf-tela');
             tela.addEventListener('pointerdown', (ev) => this.baixo(ev));
+            tela.addEventListener('wheel', (ev) => { if (!ev.ctrlKey && !ev.metaKey) return; ev.preventDefault(); this.mudarZoom(this.zoom * (ev.deltaY < 0 ? 1.2 : 1 / 1.2), ev); }, { passive: false });
             try { Object.assign(this.op, JSON.parse(localStorage.getItem('sim-perfurada') || '{}')); } catch (e) { /* sem armazenamento */ }
             $('#pf-tamanho').value = this.op.tamanho; $('#pf-tipo').value = this.op.tipo;
             ['tamanho', 'tipo'].forEach((k) => $('#pf-' + k).addEventListener('change', (ev) => {
@@ -85,7 +107,10 @@
         desenhar() {
             const pl = this.placa;
             $('#pf-tela').innerHTML = PF.svg(pl, { lado: this.lado, ligacoes: this.ligacoes, selecionada: this.sel, titulo: 'Simulador de Circuitos' })
-                .replace(/width="[\d.]+mm" height="[\d.]+mm"/, `style="display:block;width:${Math.min(100, 100 * this.placa.W / this.placa.H * 0.95).toFixed(1)}%;height:auto;margin:auto"`);
+                .replace(/width="[\d.]+mm" height="[\d.]+mm"/, `style="display:block;width:${(Math.min(100, 100 * this.placa.W / this.placa.H * 0.95) * this.zoom).toFixed(1)}%;max-width:none;height:auto;margin:auto"`);
+            if (this.retJanela) $('#pf-tela').insertAdjacentHTML('beforeend', `<div class="pf-ret" style="left:${this.retJanela.x}px;top:${this.retJanela.y}px;width:${this.retJanela.w}px;height:${this.retJanela.h}px"></div>`);
+            $('#pf-zoom-txt').textContent = Math.round(this.zoom * 100) + ' %';
+            this.app.atualizarDesfazer();
             this.mostrarFileiras();
             $('#pf-avisos').innerHTML = pl.avisos.map((a) => `<li>⚠ ${esc(a)}</li>`).join('') || '<li class="ok-txt">✔ Todas as ligações cabem na grade.</li>';
             $('#pf-bom').innerHTML = `<table class="osc-tabela"><thead><tr><th>Ref.</th><th>Valor</th><th>Encapsulamento</th><th>Posição</th></tr></thead><tbody>
@@ -117,17 +142,47 @@
             if (this.lado === 'solda') i = N - 1 - i;
             return [i, Math.round((ymm - my) / PF.PASSO)];
         },
+        /** Zoom da placa (1 = placa inteira, até 8×); com evento, mantém o ponto do mouse no lugar. */
+        mudarZoom(z, ev) {
+            const tela = $('#pf-tela'), r = tela.getBoundingClientRect();
+            const mx = ev ? ev.clientX - r.left : r.width / 2, my = ev ? ev.clientY - r.top : r.height / 2;
+            const fx = (tela.scrollLeft + mx) / (tela.scrollWidth || 1), fy = (tela.scrollTop + my) / (tela.scrollHeight || 1);
+            this.zoom = Math.max(1, Math.min(8, z));
+            this.desenhar();
+            tela.scrollLeft = fx * tela.scrollWidth - mx; tela.scrollTop = fy * tela.scrollHeight - my;
+        },
+        marcarJanela() { document.querySelectorAll('[data-pf="zoom-janela"]').forEach((b) => b.classList.toggle('ativo', this.janela)); $('#pf-tela').style.cursor = this.janela ? 'zoom-in' : ''; },
         baixo(ev) {
+            const tela = $('#pf-tela');
+            if (this.janela) { // zoom por janela: o retângulo arrastado vira a vista
+                const r = tela.getBoundingClientRect();
+                this.arrJanela = { x0: ev.clientX - r.left + tela.scrollLeft, y0: ev.clientY - r.top + tela.scrollTop };
+                tela.setPointerCapture(ev.pointerId); return;
+            }
             const g = ev.target.closest('[data-ref]');
-            if (!g) { this.sel = null; this.desenhar(); return; }
+            if (!g) { // fundo: arrastar move a vista (quando aproximada)
+                this.sel = null; this.desenhar();
+                this.arrPan = { x: ev.clientX, y: ev.clientY, sl: tela.scrollLeft, st: tela.scrollTop };
+                tela.setPointerCapture(ev.pointerId); return;
+            }
             this.sel = g.dataset.ref;
             const pc = this.placa.pecas.find((p) => p.ref === this.sel);
             if (pc.canto) { this.desenhar(); this.app.aviso('A fonte de alimentação fica no borne do canto, ligada aos barramentos.'); return; }
-            this.arr = { pc, ini: this.furoDe(ev), x0: pc.x, y0: pc.y };
+            this.arr = { pc, ini: this.furoDe(ev), x0: pc.x, y0: pc.y, snap: JSON.stringify(this.app.ed.els) };
             $('#pf-tela').setPointerCapture(ev.pointerId);
             this.desenhar();
         },
         mover(ev) {
+            const tela = $('#pf-tela');
+            if (this.arrJanela) {
+                const r = tela.getBoundingClientRect(), x = ev.clientX - r.left + tela.scrollLeft, y = ev.clientY - r.top + tela.scrollTop, a0 = this.arrJanela;
+                this.retJanela = { x: Math.min(x, a0.x0), y: Math.min(y, a0.y0), w: Math.abs(x - a0.x0), h: Math.abs(y - a0.y0) };
+                const el = tela.querySelector('.pf-ret');
+                if (el) Object.assign(el.style, { left: this.retJanela.x + 'px', top: this.retJanela.y + 'px', width: this.retJanela.w + 'px', height: this.retJanela.h + 'px' });
+                else tela.insertAdjacentHTML('beforeend', `<div class="pf-ret" style="left:${this.retJanela.x}px;top:${this.retJanela.y}px"></div>`);
+                return;
+            }
+            if (this.arrPan) { tela.scrollLeft = this.arrPan.sl - (ev.clientX - this.arrPan.x); tela.scrollTop = this.arrPan.st - (ev.clientY - this.arrPan.y); return; }
             const a = this.arr;
             if (!a) return;
             const [i, j] = this.furoDe(ev), nx = a.x0 + i - a.ini[0], ny = a.y0 + j - a.ini[1];
@@ -138,9 +193,22 @@
             this.desenhar();
         },
         cima() {
+            this.arrPan = null;
+            if (this.arrJanela) {
+                const tela = $('#pf-tela'), rj = this.retJanela;
+                this.arrJanela = null; this.retJanela = null; this.janela = false; this.marcarJanela();
+                if (rj && rj.w > 10 && rj.h > 10) {
+                    const fx = (rj.x + rj.w / 2) / tela.scrollWidth, fy = (rj.y + rj.h / 2) / tela.scrollHeight;
+                    const z = this.zoom * Math.min(tela.clientWidth / rj.w, tela.clientHeight / rj.h);
+                    this.zoom = Math.max(1, Math.min(8, z)); this.desenhar();
+                    tela.scrollLeft = fx * tela.scrollWidth - tela.clientWidth / 2; tela.scrollTop = fy * tela.scrollHeight - tela.clientHeight / 2;
+                } else this.desenhar();
+                return;
+            }
             const a = this.arr;
             this.arr = null;
             if (!a || (a.pc.x === a.x0 && a.pc.y === a.y0)) return;
+            this.app.antes(a.snap); // Ctrl+Z volta a peça para onde estava
             a.pc.el.perf = { x: a.pc.x, y: a.pc.y, rot: a.pc.rot };
             this.refazer();
         },
@@ -149,13 +217,20 @@
             if (!pc || pc.canto) return;
             const occ = PF.ocupacao(this.placa.pecas, this.placa.N, pc, this.placa.M), rot = (pc.rot + 1) % 4;
             if (!PF.cabe(pc, pc.x, pc.y, rot, this.placa.N, occ, this.placa.M)) { this.app.aviso('Não cabe girada aí: arraste para um lugar livre e tente de novo.'); return; }
+            this.app.antes();
             pc.el.perf = { x: pc.x, y: pc.y, rot };
             this.refazer();
         },
         acao(a, b) {
             switch (a) {
                 case 'fechar': $('#dlg-perfurada').close(); break;
-                case 'auto': this.refazer(true); break;
+                case 'auto': this.app.antes(); this.refazer(true); break;
+                case 'zoom-mais': this.mudarZoom(this.zoom * 1.25); break;
+                case 'zoom-menos': this.mudarZoom(this.zoom / 1.25); break;
+                case 'zoom-total': this.mudarZoom(1); break;
+                case 'zoom-janela': this.janela = !this.janela; this.marcarJanela(); break;
+                case 'desfazer': this.app.acao('desfazer'); break;
+                case 'refazer': this.app.acao('refazer'); break;
                 case 'girar': this.girar(); break;
                 case 'lado': this.lado = this.lado === 'solda' ? 'componentes' : 'solda'; b.textContent = this.lado === 'solda' ? '↔ Ver lado dos componentes' : '↔ Ver lado da solda'; this.desenhar(); break;
                 case 'ligacoes': this.ligacoes = !this.ligacoes; b.textContent = 'Ligações: ' + (this.ligacoes ? 'sim' : 'não'); this.desenhar(); break;

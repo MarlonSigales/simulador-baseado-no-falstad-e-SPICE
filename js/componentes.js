@@ -19,7 +19,9 @@
         PNP: { nome: 'PNP_PADRAO', tipo: 'PNP', params: { IS: 1e-14, BF: 100, BR: 1 } },
         NMOS: { nome: 'NMOS_PADRAO', tipo: 'NMOS', params: { VTO: 1.5, KP: 0.02, LAMBDA: 0.01 } },
         PMOS: { nome: 'PMOS_PADRAO', tipo: 'PMOS', params: { VTO: -1.5, KP: 0.02, LAMBDA: 0.01 } },
-        ZENER: { nome: 'ZENER_PADRAO', tipo: 'D', params: { IS: 1e-14, N: 1, BV: 5.6, IBV: 5e-3 } }
+        ZENER: { nome: 'ZENER_PADRAO', tipo: 'D', params: { IS: 1e-14, N: 1, BV: 5.6, IBV: 5e-3 } },
+        NJF: { nome: 'NJF_PADRAO', tipo: 'NJF', params: { VTO: -2, BETA: 1e-3, LAMBDA: 0.01, IS: 1e-14 } },
+        PJF: { nome: 'PJF_PADRAO', tipo: 'PJF', params: { VTO: -2, BETA: 1e-3, LAMBDA: 0.01, IS: 1e-14 } }
     };
 
     // LED sem modelo da biblioteca: modelo pela cor, com a tensão direta típica a 10 mA (N = 2, RS = 5 Ω)
@@ -398,6 +400,8 @@
         pnp: transistorBJT('pnp', 'Transistor PNP', 'PNP', 'p'),
         nmos: transistorMOS('nmos', 'MOSFET canal N', 'NMOS'),
         pmos: transistorMOS('pmos', 'MOSFET canal P', 'PMOS'),
+        njfet: transistorJFET('NJF'),
+        pjfet: transistorJFET('PJF'),
         ampop: {
             icone: '△', nome: 'Amp-op ideal (− em cima)', curto: 'Amp-op ideal', grupo: 'integrados', bipolo: false, tecla: 'a', props: { ganho: '100k', vmax: '15', vmin: '-15', Rin: '∞', Rout: '0', GBW: '∞', SR: '∞', Vos: '0', Ib: '0' },
             campos: [{ k: 'ganho', r: 'Ganho em malha aberta' }, { k: 'vmax', r: 'Saturação positiva', u: 'V' }, { k: 'vmin', r: 'Saturação negativa', u: 'V' },
@@ -661,6 +665,33 @@
                 return l;
             },
             correntesPinos: (p) => p ? [p.idr, 0, -p.idr] : null
+        };
+    }
+
+    /** JFET (J310, 2N5457, BF245, J175...): Shichman–Hodges com as junções da porta, como no SPICE. Pinos: dreno, porta, fonte. */
+    function transistorJFET(tipo) {
+        const p = tipo === 'PJF';
+        return {
+            nome: p ? 'JFET canal P' : 'JFET canal N', curto: p ? 'JFET P' : 'JFET N', icone: p ? 'Jp' : 'Jn', grupo: 'semicondutores', bipolo: false, props: { modelo: '', ajustes: '' },
+            campos: [{ k: 'modelo', r: 'Modelo SPICE', tipo: 'modelo', tipos: [tipo] }, CAMPO_AJUSTES('ex.: VTO=-3 BETA=3m LAMBDA=0.02 IS=1e-14 CGS=5p CGD=5p RD=1 RS=1 (vazio = como no modelo)')],
+            pinos: (el) => pinosPorOffsets(el, [[16, -32], [-32, 0], [16, 32]]),
+            nomesPinos: ['dreno', 'porta', 'fonte'],
+            caixa: (el) => caixaGirada(el, -32, -32, 48, 64),
+            desenhar(g, el, info) {
+                comGiro(g, el, () => {
+                    g.strokeStyle = info.cor(info.v[1]); g.lineWidth = 3; linha(g, -32, 8, -4, 8);
+                    g.strokeStyle = '#1d2b2b'; g.lineWidth = 3; linha(g, -4, -16, -4, 16);
+                    g.strokeStyle = info.cor(info.v[0]); g.beginPath(); g.moveTo(16, -32); g.lineTo(16, -10); g.lineTo(-4, -10); g.stroke();
+                    g.strokeStyle = info.cor(info.v[2]); g.beginPath(); g.moveTo(16, 32); g.lineTo(16, 10); g.lineTo(-4, 10); g.stroke();
+                    g.fillStyle = '#1d2b2b';
+                    // seta na porta: para dentro (canal N) ou para fora (canal P)
+                    g.save(); g.translate(p ? -18 : -10, 8); g.rotate(p ? Math.PI : 0); g.beginPath(); g.moveTo(0, 0); g.lineTo(-7, -4); g.lineTo(-7, 4); g.closePath(); g.fill(); g.restore();
+                    if (el.props.modelo) { g.save(); g.rotate(-(el.rot || 0) * Math.PI / 2); g.font = '10px Segoe UI, Roboto, Arial'; g.textBaseline = 'middle'; g.fillText(el.props.modelo, 22, 0); g.restore(); }
+                });
+            },
+            prims(el, n, ctx) { ctx.add({ tipo: 'J', nos: n, modelo: comAjustes(ctx.modelo(el.props.modelo, [tipo]) || MODELOS_PADRAO[tipo], el.props.ajustes, el) }); },
+            spice(el, n, ctx) { return `${nm('J', el)} ${n[0]} ${n[1]} ${n[2]} ${ctx.nomeModelo(el.props.modelo, MODELOS_PADRAO[tipo], el.props.ajustes, el)}`; },
+            correntesPinos: (pr) => (pr ? [pr.idr, 0, -pr.idr] : null)
         };
     }
 

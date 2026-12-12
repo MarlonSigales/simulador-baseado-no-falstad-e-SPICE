@@ -12,6 +12,7 @@
     const G = C.GRADE;
 
     class Editor {
+        // zoom de 2 % a 800 %: circuitos grandes (importados do Falstad, sistemas com vários blocos) cabem inteiros na tela
         constructor(canvas, app) {
             this.cv = canvas;
             this.g = canvas.getContext('2d');
@@ -111,10 +112,16 @@
             cv.addEventListener('contextmenu', (ev) => ev.preventDefault());
         }
 
+        /** Mostra o retângulo (coordenadas do circuito) inteiro na tela, com margem m em pixels. */
+        enquadrarRet(x0, y0, x1, y1, m = 40) {
+            const W = this.w, H = this.h;
+            const z = Math.max(Editor.ZMIN, Math.min(Editor.ZMAX, Math.min((W - 2 * m) / (x1 - x0 || 1), (H - 2 * m) / (y1 - y0 || 1))));
+            this.vista = { z, ox: (W - (x1 - x0) * z) / 2 - x0 * z, oy: (H - (y1 - y0) * z) / 2 - y0 * z };
+        }
         zoom(f, ev) {
             const r = this.cv.getBoundingClientRect();
             const mx = ev ? ev.clientX - r.left : this.w / 2, my = ev ? ev.clientY - r.top : this.h / 2;
-            const z = Math.max(0.3, Math.min(4, this.vista.z * f));
+            const z = Math.max(Editor.ZMIN, Math.min(Editor.ZMAX, this.vista.z * f));
             this.vista.ox = mx - (mx - this.vista.ox) * z / this.vista.z;
             this.vista.oy = my - (my - this.vista.oy) * z / this.vista.z;
             this.vista.z = z;
@@ -162,6 +169,8 @@
                 this.arrasto = { tipo: 'mover', grupo: this.selecionados(), el: h.el, ultimo: gp, moveu: false, snapshot: JSON.stringify(this.els) };
                 return;
             }
+            // modo "zoom por janela": o retângulo arrastado vira a vista
+            if (this.zoomJanela) { this.arrasto = { tipo: 'janela', inicio: pt, atual: pt }; return; }
             // fundo: arrastar move a vista; Shift+arrastar seleciona por área (como o Shift do Falstad)
             if (ev.shiftKey) { this.arrasto = { tipo: 'area', inicio: pt, atual: pt, base: new Set(this.sels) }; return; }
             this.selecionarSo(null); this.app.selecionou(null);
@@ -183,6 +192,7 @@
             }
             if (!a) { const h = this.acertar(pt); this.cv.style.cursor = this.ferramenta !== 'selecionar' ? 'crosshair' : h ? (h.ponta !== undefined ? 'move' : (C.DEFS[h.el.tipo].clicavel ? 'pointer' : 'grab')) : 'default'; this.app.infoHover(h ? h.el : null, pt); return; }
             if (a.tipo === 'pan') { this.vista.ox = a.ox + ev.clientX - a.x; this.vista.oy = a.oy + ev.clientY - a.y; this.cv.style.cursor = 'grabbing'; return; }
+            if (a.tipo === 'janela') { a.atual = pt; return; }
             if (a.tipo === 'area') {
                 a.atual = pt;
                 const x0 = Math.min(a.inicio[0], pt[0]), x1 = Math.max(a.inicio[0], pt[0]), y0 = Math.min(a.inicio[1], pt[1]), y1 = Math.max(a.inicio[1], pt[1]);
@@ -218,6 +228,12 @@
             const a = this.arrasto;
             this.arrasto = null;
             if (!a) return;
+            if (a.tipo === 'janela') {
+                this.zoomJanela = false; this.app.marcarZoomJanela(false);
+                const [x0, y0] = a.inicio, [x1, y1] = a.atual;
+                if (Math.abs(x1 - x0) > 8 && Math.abs(y1 - y0) > 8) this.enquadrarRet(Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), 0);
+                return;
+            }
             if (a.tipo === 'area') {
                 this.sel = this.sels.size === 1 ? [...this.sels][0] : (this.sels.size ? [...this.sels].pop() : null);
                 this.app.selecionou(this.selecionado());
@@ -259,7 +275,7 @@
                 g.fillStyle = sel.id === this.sel ? 'rgba(168,225,86,.30)' : 'rgba(168,225,86,.18)'; g.strokeStyle = 'rgba(64,149,128,.8)';
                 g.fillRect(x - 3, y - 3, w + 6, h + 6); g.strokeRect(x - 3, y - 3, w + 6, h + 6);
             });
-            if (this.arrasto && this.arrasto.tipo === 'area') {
+            if (this.arrasto && (this.arrasto.tipo === 'area' || this.arrasto.tipo === 'janela')) {
                 const { inicio: [x0, y0], atual: [x1, y1] } = this.arrasto;
                 g.strokeStyle = '#085357'; g.fillStyle = 'rgba(8,83,87,.06)';
                 g.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
@@ -336,5 +352,6 @@
         }
     }
 
+    Editor.ZMIN = 0.02; Editor.ZMAX = 8;
     raiz.Editor = Editor;
 })(window);

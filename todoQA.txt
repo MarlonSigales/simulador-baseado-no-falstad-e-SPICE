@@ -101,8 +101,22 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
 51 [pendente] Compilar .ino de verdade (avr-gcc em WebAssembly): os pacotes que existem no npm são novos, de um mantenedor só,
    têm 33–55 MB e licenças GPL/AGPL; aguardando decisão do autor antes de pôr em vendor/. Enquanto isso, o .ino roda no interpretador C.
 52 [pendente] Pasta de modelos na nuvem MEGA: falta o link/forma de acesso da pasta da equipe.
-53 [futuro] Ainda sem suporte no tempo real (para os subcircuitos que faltam do Bordodynov): .PARAM/PARAMS e {expressões} nos valores,
-   POLY/TABLE/LAPLACE, chaves S/W, JFET (J), acoplamento K, elementos A (digitais do LTspice).
+53 [resolvido 12/12/2026] No tempo real: .param/.params, PARAMS: do .subckt e da instância, {expressões} nos valores e nos .model,
+   .func, POLY(n) e TABLE (viram fonte B), B com R= e Rpar/Cpar, chaves S/W (SW/CSW com histerese, VSWITCH/ISWITCH suaves),
+   JFET (J, Shichman–Hodges com junções da porta; componentes JFET N e P), acoplamento K (par de indutores), elementos A do LTspice
+   (AND, OR, XOR, INV, BUF e negadas, DFLOP, SRFLOP, SCHMITT), I(elemento) de indutor/diodo/resistor nas fontes B, TEMP=27.
+   Bordodynov: 16.488 de 16.845 subcircuitos (97,9 %) suportados; numa amostra de 1.500 simulados, 96,4 % rodaram sem erro.
+54 [futuro] Faltam: idt/sdt/delay nas fontes B, linha de transmissão T, LAPLACE/FREQ, elementos A analógicos (OTA, modulador...).
+55 [resolvido 12/12/2026] Zoom para sistemas grandes: de 2 % a 800 %, zoom por janela (🔍▭ ou Shift+Z, arraste um retângulo),
+   zoom total (⤢ ou f) que enquadra tudo, 1:1 (tecla 0). Na placa perfurada: +, −, janela, total, Ctrl+roda e arrastar a vista.
+56 [resolvido 12/12/2026] Ctrl+Z/Ctrl+Y para sistemas grandes: até 200 passos ou 40 MB, sem estados repetidos, mantém a seleção,
+   botões mostram quantos passos há; vale também na placa perfurada (mover, girar, reposicionar, fileiras). Num circuito de
+   902 elementos cada desfazer leva ~3,5 ms; eliminação de Gauss só nas colunas não nulas (matrizes esparsas).
+
+=== QA (12/12/2026, 4ª rodada)
+- node tests/testes.js: 74 de 74 (novos: PARAMS/.param/{}/.func/POLY/TABLE, chaves S, VSWITCH, JFET, K, A AND/DFLOP, JFET como componente).
+- Playwright: circuito de 902 elementos (escada R-2R de 300 degraus) com zoom total de 3,8 %, zoom por janela, 60 edições
+  desfeitas com Ctrl+Z e refeitas com Ctrl+Y; placa perfurada com zoom 156 % e por janela 452 %, mover peça e Ctrl+Z; sem erros.
 
 === QA (12/12/2026, 3ª rodada)
 - node tests/testes.js: 71 de 71 (novos: stripboard sem tira misturando redes, Gerber/zip, filtro LC em 100 MHz com 1 fatoração,

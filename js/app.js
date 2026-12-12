@@ -122,7 +122,7 @@
 
         // ------------------------------------------------------------ circuito
         novoId(tipo) {
-            const letra = { fio: 'W', resistor: 'R', capacitor: 'C', indutor: 'L', chave: 'S', fonteV: 'V', trilho: 'V', fonteI: 'I', terra: 'GND', diodo: 'D', zener: 'DZ', led: 'LED', mcu: 'MCU', arduino: 'UNO', potenciometro: 'P', eletrolitico: 'C', chave2: 'S', transformador: 'T', lampada: 'LP', rele: 'K', amperimetro: 'AM', entradaLogica: 'IN', saidaLogica: 'OUT', rotuloNo: 'LBL', texto: 'TXT', porta_not: 'U', porta_and: 'U', porta_nand: 'U', porta_or: 'U', porta_nor: 'U', porta_xor: 'U', porta_xnor: 'U', npn: 'Q', pnp: 'Q', nmos: 'M', pmos: 'M', ampop: 'U', caixa: 'X', voltimetro: 'VM' }[tipo] || 'E';
+            const letra = { fio: 'W', resistor: 'R', capacitor: 'C', indutor: 'L', chave: 'S', fonteV: 'V', trilho: 'V', fonteI: 'I', terra: 'GND', diodo: 'D', zener: 'DZ', led: 'LED', mcu: 'MCU', arduino: 'UNO', potenciometro: 'P', eletrolitico: 'C', chave2: 'S', transformador: 'T', lampada: 'LP', rele: 'K', amperimetro: 'AM', entradaLogica: 'IN', saidaLogica: 'OUT', rotuloNo: 'LBL', texto: 'TXT', porta_not: 'U', porta_and: 'U', porta_nand: 'U', porta_or: 'U', porta_nor: 'U', porta_xor: 'U', porta_xnor: 'U', npn: 'Q', pnp: 'Q', nmos: 'M', pmos: 'M', njfet: 'J', pjfet: 'J', ampop: 'U', caixa: 'X', voltimetro: 'VM' }[tipo] || 'E';
             let n = 1;
             const usados = new Set(this.ed.els.map((e) => e.id));
             while (usados.has(letra + n)) n++;
@@ -141,19 +141,42 @@
             if (this.ed.sel === id) { this.ed.sel = null; this.selecionou(null); }
             this.mudouTopologia();
         },
+        /**
+         * Guarda o estado para o Ctrl+Z. Em sistemas grandes (centenas de componentes, firmwares longos) o limite é por
+         * tamanho (40 MB no total) além do número de passos (200); estados repetidos não são guardados.
+         */
         antes(snapshot) {
-            this.desfazer.push(snapshot || JSON.stringify(this.ed.els));
-            if (this.desfazer.length > 80) this.desfazer.shift();
+            const s = snapshot || JSON.stringify(this.ed.els);
+            if (this.desfazer.length && this.desfazer[this.desfazer.length - 1] === s) return;
+            this.desfazer.push(s);
+            this.tamDesfazer = (this.tamDesfazer || 0) + s.length;
+            while (this.desfazer.length > 200 || (this.tamDesfazer > 40e6 && this.desfazer.length > 5)) this.tamDesfazer -= this.desfazer.shift().length;
             this.refazer = [];
         },
         voltar(lista, outra) {
-            if (!lista.length) return;
-            outra.push(JSON.stringify(this.ed.els));
-            this.ed.els = JSON.parse(lista.pop());
-            this.ed.selecionarSo(null); this.selecionou(null);
+            if (!lista.length) { this.aviso(lista === this.desfazer ? 'Nada para desfazer.' : 'Nada para refazer.'); return; }
+            const atual = JSON.stringify(this.ed.els);
+            let alvo = lista.pop();
+            while (alvo === atual && lista.length) alvo = lista.pop(); // pula estados iguais ao atual
+            if (lista === this.desfazer) this.tamDesfazer = Math.max(0, (this.tamDesfazer || 0) - alvo.length);
+            outra.push(atual);
+            const selAntes = [...this.ed.sels];
+            this.ed.els = JSON.parse(alvo);
+            // mantém a seleção dos que ainda existem (útil ao desfazer em sistemas grandes)
+            this.ed.selecionarSo(null);
+            selAntes.forEach((id) => { if (this.ed.el(id)) this.ed.sels.add(id); });
+            this.ed.sel = this.ed.sels.size ? [...this.ed.sels].pop() : null;
+            this.selecionou(this.ed.selecionado());
             this.mudouTopologia();
+            this.atualizarDesfazer();
+            if (window.PerfuradaUI && document.getElementById('dlg-perfurada') && document.getElementById('dlg-perfurada').open) window.PerfuradaUI.refazer();
         },
-        mudouTopologia() { this.opOverlay = null; this.reconstruir(); this.guardar(); },
+        atualizarDesfazer() {
+            document.querySelectorAll('[data-acao="desfazer"], [data-pf="desfazer"]').forEach((b) => { b.disabled = !this.desfazer.length; b.title = `Desfazer (Ctrl+Z) · ${this.desfazer.length} passo(s)`; });
+            document.querySelectorAll('[data-acao="refazer"], [data-pf="refazer"]').forEach((b) => { b.disabled = !this.refazer.length; b.title = `Refazer (Ctrl+Y) · ${this.refazer.length} passo(s)`; });
+        },
+        marcarZoomJanela(on) { document.querySelectorAll('[data-acao="zoom-janela"]').forEach((b) => b.classList.toggle('ativo', on)); this.ed.cv.style.cursor = on ? 'zoom-in' : ''; },
+        mudouTopologia() { this.opOverlay = null; this.reconstruir(); this.guardar(); this.atualizarDesfazer(); },
         mudouValor(el) { this.opOverlay = null; this.reconstruir(); this.guardar(); if (el && el.id === this.ed.sel) this.mostrarPropriedades(el); },
 
         /**
@@ -496,6 +519,8 @@
                 case 'passo': if (this.motor && !this.erro) { try { this.motor.passo(this.dt); this.amostrarOsc(); } catch (e) { this.erro = e.message; this.mostrarAvisos(); } } break;
                 case 'reiniciar': this.reiniciar(); break;
                 case 'zoom-mais': this.ed.zoom(1.25); break;
+                case 'zoom-janela': this.ed.zoomJanela = !this.ed.zoomJanela; this.marcarZoomJanela(this.ed.zoomJanela); if (this.ed.zoomJanela) this.aviso('Arraste um retângulo no circuito: ele vira a vista (Esc cancela).'); break;
+                case 'zoom-100': { const r = this.ed.vista, cx = this.ed.w / 2, cy = this.ed.h / 2; r.ox = cx - (cx - r.ox) / r.z; r.oy = cy - (cy - r.oy) / r.z; r.z = 1; break; }
                 case 'zoom-menos': this.ed.zoom(0.8); break;
                 case 'centralizar': this.enquadrar(); break;
                 case 'firmware-abrir-ino': $('#fw-arquivo').click(); break;
@@ -565,15 +590,16 @@
                 return;
             }
             if (!campoModelo) return;
-            const PAD = { diodo: C.MODELOS_PADRAO.D, zener: C.MODELOS_PADRAO.ZENER, npn: C.MODELOS_PADRAO.NPN, pnp: C.MODELOS_PADRAO.PNP, nmos: C.MODELOS_PADRAO.NMOS, pmos: C.MODELOS_PADRAO.PMOS, led: C.LED_COR[el.props.cor] || C.LED_COR.vermelho };
+            const PAD = { diodo: C.MODELOS_PADRAO.D, zener: C.MODELOS_PADRAO.ZENER, npn: C.MODELOS_PADRAO.NPN, pnp: C.MODELOS_PADRAO.PNP, nmos: C.MODELOS_PADRAO.NMOS, pmos: C.MODELOS_PADRAO.PMOS, njfet: C.MODELOS_PADRAO.NJF, pjfet: C.MODELOS_PADRAO.PJF, led: C.LED_COR[el.props.cor] || C.LED_COR.vermelho };
             const base = (el.props.modelo && this.lib.modelo(el.props.modelo)) || PAD[el.tipo];
             const aj = C.lerAjustes(el.props.ajustes);
             const CONHECIDOS = {
                 D: [['IS', 'corrente de saturação', 'A'], ['N', 'coeficiente de emissão', ''], ['RS', 'resistência série', 'Ω'], ['BV', 'tensão de ruptura', 'V'], ['IBV', 'corrente na ruptura', 'A'], ['CJO', 'capacitância da junção', 'F']],
                 NPN: [['IS', 'corrente de saturação', 'A'], ['BF', 'β direto', ''], ['BR', 'β reverso', ''], ['NF', 'emissão direta', ''], ['NR', 'emissão reversa', ''], ['VAF', 'tensão Early', 'V'], ['RB', 'resistência de base', 'Ω'], ['RC', 'resistência de coletor', 'Ω'], ['RE', 'resistência de emissor', 'Ω'], ['CJE', 'capacitância B-E', 'F'], ['CJC', 'capacitância B-C', 'F']],
+                NJF: [['VTO', 'tensão de estrangulamento (pinch-off)', 'V'], ['BETA', 'transcondutância', 'A/V²'], ['LAMBDA', 'modulação do canal', '1/V'], ['IS', 'corrente de saturação da porta', 'A'], ['RD', 'resistência de dreno', 'Ω'], ['RS', 'resistência de fonte', 'Ω'], ['CGS', 'capacitância G-S', 'F'], ['CGD', 'capacitância G-D', 'F']],
                 NMOS: [['VTO', 'tensão de limiar', 'V'], ['KP', 'transcondutância', 'A/V²'], ['LAMBDA', 'modulação do canal', '1/V'], ['RD', 'resistência de dreno', 'Ω'], ['RS', 'resistência de fonte', 'Ω'], ['CGS', 'capacitância G-S', 'F'], ['CGD', 'capacitância G-D', 'F'], ['W', 'largura do canal', 'm'], ['L', 'comprimento do canal', 'm']]
             };
-            const lista = (CONHECIDOS[base.tipo === 'PNP' ? 'NPN' : base.tipo === 'PMOS' ? 'NMOS' : base.tipo] || []).slice();
+            const lista = (CONHECIDOS[base.tipo === 'PNP' ? 'NPN' : base.tipo === 'PMOS' ? 'NMOS' : base.tipo === 'PJF' ? 'NJF' : base.tipo] || []).slice();
             Object.keys(base.params).concat(Object.keys(aj)).forEach((k) => { if (!lista.some((x) => x[0] === k)) lista.push([k, '', '']); });
             box.insertAdjacentHTML('beforeend', `<details class="nao-ideal" open><summary>Parâmetros do modelo ${esc(base.nome)} <small>(${esc(base.tipo)}${base.arquivo ? ' · ' + esc(base.arquivo) : ' · padrão do simulador'})</small></summary>
                 <p class="muted">A coluna "Modelo" vem do .model; o que você escrever em "Neste componente" vale só para ele (fica nos ajustes). Vazio = usa o do modelo (ou o padrão do SPICE).</p>
@@ -593,7 +619,7 @@
             if (!limpar) for (const i of linhas) { const v = i.value.trim(); if (!v) continue; if (isNaN(C.num(v))) { this.aviso(`Valor inválido em ${i.dataset.pm}.`); return; } aj.push(`${i.dataset.pm}=${v}`); }
             this.antes();
             if (novo) {
-                const PAD = { diodo: 'D', zener: 'D', led: 'D', npn: 'NPN', pnp: 'PNP', nmos: 'NMOS', pmos: 'PMOS' };
+                const PAD = { diodo: 'D', zener: 'D', led: 'D', npn: 'NPN', pnp: 'PNP', nmos: 'NMOS', pmos: 'PMOS', njfet: 'NJF', pjfet: 'PJF' };
                 const base = el.props.modelo && this.lib.modelo(el.props.modelo);
                 const nome = (prompt('Nome do novo modelo:', ((el.props.modelo || el.tipo) + '_MEU').toUpperCase()) || '').trim().toUpperCase();
                 if (!nome) return;
@@ -883,7 +909,7 @@
                 return;
             }
             const m = this.lib.modelo(nome);
-            const tipoEl = { D: ['diodo', 'led', 'zener'], NPN: ['npn'], PNP: ['pnp'], NMOS: ['nmos'], PMOS: ['pmos'] }[m.tipo];
+            const tipoEl = { D: ['diodo', 'led', 'zener'], NPN: ['npn'], PNP: ['pnp'], NMOS: ['nmos'], PMOS: ['pmos'], NJF: ['njfet'], PJF: ['pjfet'] }[m.tipo];
             if (!tipoEl) { this.aviso(`O modelo ${nome} (${m.tipo}) ainda não tem componente no tempo real.`); return; }
             if (sel && tipoEl.includes(sel.tipo)) { sel.props.modelo = nome; this.mudouValor(sel); return; }
             const c = this.ed.centro();
@@ -970,11 +996,13 @@
         enquadrar() {
             const els = this.ed.els;
             if (!els.length) return;
+            // "zoom total": todos os elementos (caixas, placas de MCU, textos) cabem na tela; em circuito pequeno não passa de 150 %
             let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
             els.forEach((e) => { const [x, y, w, h] = this.ed.caixa(e); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); });
             const W = this.ed.w, H = this.ed.h, m = 40;
-            const z = Math.max(0.4, Math.min(1.5, Math.min((W - 2 * m) / (x1 - x0 || 1), (H - 2 * m) / (y1 - y0 || 1))));
-            this.ed.vista = { z, ox: (W - (x1 - x0) * z) / 2 - x0 * z, oy: (H - (y1 - y0) * z) / 2 - y0 * z };
+            const zAuto = Math.min((W - 2 * m) / (x1 - x0 || 1), (H - 2 * m) / (y1 - y0 || 1));
+            if (zAuto > 1.5) { const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hw = (W - 2 * m) / 3, hh = (H - 2 * m) / 3; this.ed.enquadrarRet(cx - hw, cy - hh, cx + hw, cy + hh); }
+            else this.ed.enquadrarRet(x0, y0, x1, y1);
         },
 
         // ------------------------------------------------------------ teclado e menu no celular
@@ -983,6 +1011,7 @@
             document.addEventListener('keydown', (ev) => {
                 if (ev.target.id === 'serial-txt' && ev.key === 'Enter') { ev.preventDefault(); this.acao('serial-enviar'); return; }
                 if (ev.target.closest('input, select, textarea')) return;
+                if (document.querySelector('dialog[open]')) return; // janela aberta (placa, propriedades...) tem os atalhos dela
                 const k = ev.key, ctrl = ev.ctrlKey || ev.metaKey, kl = k.toLowerCase();
                 if (ctrl) {
                     const mapa = { z: ev.shiftKey ? 'refazer' : 'desfazer', y: 'refazer', c: 'copiar', x: 'recortar', v: 'colar', d: 'duplicar', a: 'tudo', s: 'salvar', o: 'abrir' };
@@ -990,7 +1019,7 @@
                     return;
                 }
                 if (ev.altKey) return;
-                if (k === 'Escape' || k === ' ') { ev.preventDefault(); this.escolherFerramenta('selecionar'); return; }
+                if (k === 'Escape' || k === ' ') { ev.preventDefault(); if (this.ed.zoomJanela) { this.ed.zoomJanela = false; this.marcarZoomJanela(false); } this.escolherFerramenta('selecionar'); return; }
                 if (k === 'Delete' || k === 'Backspace') { ev.preventDefault(); this.excluirSelecao(); return; }
                 const setas = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
                 if (setas[k]) { ev.preventDefault(); this.moverSelecao(setas[k][0] * C.GRADE, setas[k][1] * C.GRADE); return; }
@@ -999,6 +1028,7 @@
                 if (k === '0') { this.ed.zoom(1 / this.ed.vista.z); return; }
                 if (k === '/') { ev.preventDefault(); $('#bib-busca').focus(); return; }
                 if (k === 'f') { this.enquadrar(); return; }
+                if (k === 'Z' && ev.shiftKey) { this.acao('zoom-janela'); return; }
                 const t = Object.entries(C.DEFS).find(([, d]) => d.tecla === k); // diferencia maiúscula: l = LED, L = indutor
                 if (t) this.escolherFerramenta(t[0]);
             });

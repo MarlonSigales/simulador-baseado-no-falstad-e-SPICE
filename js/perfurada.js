@@ -112,6 +112,9 @@
                 const m = String(p.modelo || '').toUpperCase(), cbe = /^BC/.test(m);
                 return Object.assign(emLinha(cbe ? [0, 1, 2] : [2, 1, 0], cbe ? ['C', 'B', 'E'] : ['E', 'B', 'C'], 0.9), { valor: p.modelo || el.tipo.toUpperCase(), enc: 'TO-92', meiaLua: true });
             }
+            case 'njfet': case 'pjfet': { // TO-92 na ordem D-S-G (J310, J175); outros JFET mudam: confira a folha de dados
+                return Object.assign(emLinha([0, 2, 1], ['D', 'S', 'G'], 0.9), { valor: p.modelo || (el.tipo === 'njfet' ? 'JFET N' : 'JFET P'), enc: 'TO-92 (confira a ordem dos pinos na folha de dados)', meiaLua: true });
+            }
             case 'nmos': case 'pmos': {
                 const m = String(p.modelo || '').toUpperCase(), to92 = /2N7000|BS170|BS250|TP06|VP0/.test(m);
                 return to92 ? Object.assign(emLinha([2, 1, 0], ['S', 'G', 'D'], 0.9), { valor: p.modelo, enc: 'TO-92', meiaLua: true })

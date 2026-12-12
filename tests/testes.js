@@ -738,6 +738,51 @@ teste('Jogo de missões: evento dá XP uma vez só e sobe o nível', () => {
     let e = r.estado; J.MISSOES.forEach((m) => { e = J.registrar(e, m.evento).estado; });
     ok(Object.keys(e.feitas).length === J.MISSOES.length && J.nivel(e.xp).indice >= 3, 'nível ' + J.nivel(e.xp).indice + ' xp ' + e.xp);
 });
+/** Monta um circuito a partir de linhas SPICE (como um subcircuito sem pinos) e devolve o motor e a tensão de cada nó pelo nome. */
+function deLinhas(libTxt, corpo) {
+    const L = new Biblioteca(); L.adicionar('t.lib', libTxt, 'x');
+    const nomes = {}; let k = 1;
+    const ctx = { prims: [], avisos: [], no: (n) => nomes[n] || (nomes[n] = k++), buscarModelo: (n, loc) => (loc || []).find((m) => m.nome === String(n).toUpperCase()) || L.modelo(n), buscarSubckt: (n) => L.subckt(n) };
+    S.expandir({ nos: [], corpo, modelos: S.lerBiblioteca(libTxt).modelos, params: {} }, [], 'T', ctx);
+    const m = new Motor({ nNos: k, prims: ctx.prims });
+    return { m, ctx, v: (n) => m.v(nomes['T.' + n.toUpperCase()] || 0), passos: (dt, n) => { for (let i = 0; i < n; i++) m.passo(dt); } };
+}
+teste('Subcircuitos com PARAMS/.param/{expressões}, .func, POLY e TABLE', () => {
+    let c = deLinhas('.subckt DIV IN OUT PARAMS: RA=1k RB={RA}\n.param K=2\nR1 IN OUT {RA}\nR2 OUT 0 {RB*K/2}\n.ends', ['V1 a 0 10', 'X1 a b DIV PARAMS: RB={2*1.5k}']);
+    c.passos(1e-6, 3); perto(c.v('b'), 7.5, 1e-6, 'divisor com parâmetros');
+    c = deLinhas('', ['V1 a 0 2', 'V2 b 0 3', 'E1 o 0 POLY(2) a 0 b 0 0 1 1 0.5', 'R1 o 0 1k']);
+    c.passos(1e-6, 3); perto(c.v('o'), 2 + 3 + 0.5 * 4, 1e-6, 'POLY'); // p0 + a + b + p11·a²
+    c = deLinhas('.subckt Q2 IN OUT\n.func dobro(x) {2*x}\nB1 OUT 0 V=dobro(V(IN))+table(V(IN),0,0,1,10)\n.ends', ['V1 a 0 0.5', 'X1 a o Q2', 'R1 o 0 1k']);
+    c.passos(1e-6, 3); perto(c.v('o'), 1 + 5, 1e-6, '.func + table');
+});
+teste('Chaves S (SW com histerese, VSWITCH suave), JFET, acoplamento K e portas A do LTspice', () => {
+    let c = deLinhas('.model SMOD SW(Ron=1 Roff=1meg Vt=2.5 Vh=0.5)', ['V1 c 0 2.8', 'V2 a 0 5', 'S1 a o c 0 SMOD', 'R1 o 0 1k']);
+    c.passos(1e-6, 3); ok(c.v('o') < 0.1, 'abaixo de VT+VH fica aberta: ' + c.v('o'));
+    c = deLinhas('.model SMOD SW(Ron=1 Roff=1meg Vt=2.5 Vh=0.5)', ['V1 c 0 3.1', 'V2 a 0 5', 'S1 a o c 0 SMOD', 'R1 o 0 1k']);
+    c.passos(1e-6, 3); perto(c.v('o'), 5 * 1000 / 1001, 1e-3, 'fecha acima de VT+VH');
+    c = deLinhas('.model VS VSWITCH(Ron=1 Roff=1meg Von=1 Voff=0)', ['V1 c 0 0.5', 'V2 a 0 1', 'S1 a o c 0 VS', 'R1 o 0 1k']);
+    c.passos(1e-7, 5); perto(c.v('o'), 0.5, 1e-3, 'VSWITCH no meio = √(Ron·Roff)');
+    c = deLinhas('.model J310 NJF(Beta=3.384m Vto=-3.409 Lambda=17m Is=193.9f Cgd=6.2p Cgs=6.2p)', ['V1 d 0 10', 'J1 d 0 0 J310']);
+    c.passos(1e-7, 50); perto(Math.abs(c.m.prim('T.V1').i), 3.384e-3 * 3.409 ** 2 * 1.17, 1e-4, 'IDSS do J310');
+    c = deLinhas('', ['V1 a 0 SIN(0 1 1k)', 'L1 a 0 1m', 'L2 s 0 4m', 'K1 L1 L2 1', 'R1 s 0 1meg']);
+    let mx = 0; for (let i = 0; i < 2000; i++) { c.m.passo(1e-6); mx = Math.max(mx, Math.abs(c.v('s'))); }
+    perto(mx, 2, 0.01, 'trafo 1:2 com K');
+    c = deLinhas('', ['V1 d 0 1', 'V2 clk 0 PULSE(0 1 10u 1n 1n 10u 20u)', 'A1 d clk 0 0 0 nq q 0 DFLOP Vhigh=5', 'R1 q 0 1k', 'R2 nq 0 1k']);
+    c.passos(1e-6, 5); ok(c.v('q') < 0.1, 'Q antes do clock ' + c.v('q'));
+    c.passos(1e-6, 12); ok(c.v('q') > 4.9 && c.v('nq') < 0.1, `DFLOP Q=${c.v('q')} /Q=${c.v('nq')}`);
+    c = deLinhas('', ['V1 a 0 1', 'V2 b 0 0', 'A1 a b 0 0 0 ny y 0 AND Vhigh=5', 'R1 y 0 1k', 'R2 ny 0 1k']);
+    c.passos(1e-7, 20); ok(c.v('y') < 0.1 && c.v('ny') > 4.9, `AND(1,0)=${c.v('y')} /Q=${c.v('ny')}`);
+});
+teste('JFET como componente (J310 da biblioteca do Bordodynov, se carregada, ou padrão): fonte comum conduz com VGS = 0', () => {
+    const els = comIds([{ tipo: 'fonteV', p: [[0, 160], [0, 0]], props: { V: '10' } }, { tipo: 'resistor', p: [[0, 0], [160, 0]], props: { R: '100' } },
+        { tipo: 'njfet', pos: [176, 32], rot: 0, props: { ajustes: 'VTO=-3 BETA=2m' } }, { tipo: 'terra', pos: [0, 160], rot: 0 }]);
+    const pin = Comp.pinos(els[2], lib());
+    const fios = comIds([{ tipo: 'fio', p: [[160, 0], pin[0]] }, { tipo: 'fio', p: [pin[1], [pin[1][0], 160]] }, { tipo: 'fio', p: [pin[2], [pin[2][0], 160]] }, { tipo: 'fio', p: [[0, 160], [pin[1][0], 160]] }, { tipo: 'fio', p: [[pin[1][0], 160], [pin[2][0], 160]] }]);
+    fios.forEach((f, i) => { f.id = 'WF' + i; });
+    const net = Circuito.construir(els.concat(fios), lib()), m = rodar(new Motor(net), 1e-6, 1e-4);
+    const ir = (m.v(net.pinos[els[1].id][0]) - m.v(net.pinos[els[1].id][1])) / 100;
+    ok(ir > 0.01 && ir < 0.03, 'I = ' + ir); // IDSS = 2m·9 = 18 mA (um pouco menos pela queda no resistor)
+});
 teste('Junção não linear: tempo de recuperação reversa do 1N4148 cresce com TT (≈ TT·ln(1+IF/IR))', () => {
     const dur = (aj) => {
         const els = comIds([{ tipo: 'fonteV', p: [[0, 160], [0, 0]], props: { forma: 'quadrada', amplitude: '5', freq: '1meg', offset: '0', duty: '0.5' } },

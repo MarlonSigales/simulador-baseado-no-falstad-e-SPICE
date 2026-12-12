@@ -67,7 +67,9 @@
         return vnew;
     }
 
+    let COLS = new Int32Array(64);
     function resolver(A, b, n) {
+        if (COLS.length < n) COLS = new Int32Array(n * 2);
         // eliminação de Gauss com pivotamento parcial (A em linha, n×n)
         for (let k = 0; k < n; k++) {
             let p = k, max = Math.abs(A[k * n + k]);
@@ -78,10 +80,15 @@
                 const t = b[k]; b[k] = b[p]; b[p] = t;
             }
             const piv = A[k * n + k];
+            // só as colunas não nulas da linha do pivô (matrizes de circuito são esparsas: em sistemas grandes isso é 10–100× mais rápido)
+            let nz = 0;
+            for (let j = k + 1; j < n; j++) if (A[k * n + j] !== 0) COLS[nz++] = j;
             for (let i = k + 1; i < n; i++) {
                 const f = A[i * n + k] / piv;
                 if (f === 0) continue;
-                for (let j = k; j < n; j++) A[i * n + j] -= f * A[k * n + j];
+                A[i * n + k] = 0;
+                const ri = i * n, rk = k * n;
+                for (let q = 0; q < nz; q++) { const j = COLS[q]; A[ri + j] -= f * A[rk + j]; }
                 b[i] -= f * b[k];
             }
         }
@@ -95,6 +102,7 @@
 
     /** Fatoração LU com pivotamento parcial, no lugar (A vira L\U); perm guarda a troca de linhas. */
     function fatorar(A, n, perm) {
+        if (COLS.length < n) COLS = new Int32Array(n * 2);
         for (let i = 0; i < n; i++) perm[i] = i;
         for (let k = 0; k < n; k++) {
             let p = k, max = Math.abs(A[k * n + k]);
@@ -102,11 +110,14 @@
             if (max < 1e-30) return false;
             if (p !== k) { for (let j = 0; j < n; j++) { const t = A[k * n + j]; A[k * n + j] = A[p * n + j]; A[p * n + j] = t; } const t = perm[k]; perm[k] = perm[p]; perm[p] = t; }
             const piv = A[k * n + k];
+            let nz = 0;
+            for (let j = k + 1; j < n; j++) if (A[k * n + j] !== 0) COLS[nz++] = j;
             for (let i = k + 1; i < n; i++) {
                 const f = A[i * n + k] / piv;
                 A[i * n + k] = f;
                 if (f === 0) continue;
-                for (let j = k + 1; j < n; j++) A[i * n + j] -= f * A[k * n + j];
+                const ri = i * n, rk = k * n;
+                for (let q = 0; q < nz; q++) { const j = COLS[q]; A[ri + j] -= f * A[rk + j]; }
             }
         }
         return true;
@@ -168,7 +179,14 @@
                 if (p.tipo === 'D') { p.m = modeloCom(PADRAO.D, p.modelo); p.vd = 0; this.naoLineares = true; }
                 if (p.tipo === 'QJ') { const e = estadoAnterior && estadoAnterior[p.nome]; p.qant = e ? e.q : 0; p.iant = e ? e.i : 0; p.vant = e ? e.v : 0; p.vj = p.vant; this.naoLineares = true; }
                 if (p.tipo === 'Q') { p.m = modeloCom(PADRAO.Q, p.modelo); p.pol = p.modelo && p.modelo.tipo === 'PNP' ? -1 : (p.pol || 1); p.vbe = 0; p.vbc = 0; this.naoLineares = true; }
-                if (p.tipo === 'M') {
+                if (p.tipo === 'J') {
+                    // JFET (Shichman–Hodges) = MOSFET nível 1 com KP = 2·BETA (o VTO negativo vale para canal N e P, como no SPICE)
+                    const mp = Object.assign({ VTO: -2, BETA: 1e-4, LAMBDA: 0 }, p.modelo ? p.modelo.params : {});
+                    p.pol = p.modelo && p.modelo.tipo === 'PJF' ? -1 : 1;
+                    p.m = { VTO: p.pol < 0 ? -mp.VTO : mp.VTO, KP: 2 * mp.BETA * (p.area || 1), LAMBDA: mp.LAMBDA };
+                    p.beta = p.m.KP; p.tipo = 'M'; p.jfet = true;
+                    this.naoLineares = true;
+                } else if (p.tipo === 'M') {
                     p.m = modeloCom(PADRAO.M, p.modelo);
                     p.pol = p.modelo && p.modelo.tipo === 'PMOS' ? -1 : (p.pol || 1);
                     p.beta = p.m.KP * (p.W || p.m.W || 1) / (p.L || p.m.L || 1);
@@ -177,6 +195,7 @@
                 if (p.tipo === 'OP' || p.tipo === 'RLIM') this.naoLineares = true;
                 if (p.tipo === 'VD' || p.tipo === 'RELE' || p.tipo === 'PINO') this.temDigitais = true;
                 if (p.tipo === 'RELE') { const e = estadoAnterior && estadoAnterior[p.nome]; p.ligado = e ? e.ligado : false; }
+                if (p.tipo === 'SWH') { const e = estadoAnterior && estadoAnterior[p.nome]; if (e) p.ligado = e.ligado; }
                 if (p.tipo === 'C' || p.tipo === 'L') {
                     const e = estadoAnterior && estadoAnterior[p.nome];
                     p.vant = e ? e.v : 0; p.iant = e ? e.i : 0;
@@ -184,11 +203,17 @@
                 p.i = 0;
             });
             this.prims.forEach((p) => {
+                if (p.tipo === 'SWH' && p.ref) {
+                    const r = porNome[p.ref];
+                    if (!r || r.ramo === undefined) throw new Error(`${p.nome}: chave W precisa da fonte ${p.ref.split('.').pop()}`);
+                    p.ramoRef = r.ramo;
+                }
                 if (p.tipo === 'B') p.deps.forEach((d) => {
                     if (d.t !== 'i') return;
                     const r = porNome[d.ref];
-                    if (!r || r.ramo === undefined) throw new Error(`${p.nome}: I(${d.ref.split('.').pop()}) precisa de uma fonte de tensão com esse nome`);
-                    d.ramo = r.ramo;
+                    if (!r) throw new Error(`${p.nome}: I(${d.ref.split('.').pop()}): elemento não encontrado`);
+                    if (r.ramo !== undefined) d.ramo = r.ramo;
+                    else { d.t = 'ip'; d.prim = r; } // corrente de um elemento sem ramo (indutor, diodo, resistor): valor do passo anterior
                 });
                 if (p.tipo === 'F' || p.tipo === 'H') {
                     const r = porNome[p.ref];
@@ -271,6 +296,7 @@
                 switch (e.tipo) {
                     case 'R': cond(p, q, 1 / Math.max(e.valor, 1e-9)); break;
                     case 'SW': cond(p, q, this.gChave(e)); break;
+                    case 'SWH': cond(p, q, e.ligado ? 1 / Math.max(e.ron, 1e-6) : 1 / Math.max(e.roff, 1e-6)); break;
                     case 'RLIM': {
                         // resistor com corrente limitada (usado no slew rate): i = Imax·tanh(v/(R·Imax))
                         const v = this.v(p) - this.v(q), th = Math.tanh(v / (e.valor * e.imax));
@@ -331,12 +357,13 @@
                     case 'D': this.estampaDiodo(e, iter, cond, fonteI); break;
                     case 'B': { // fonte comportamental: linearização por derivadas numéricas em cada variável de controle
                         const nd = e.deps.length, val = e.val || (e.val = new Float64Array(nd));
-                        for (let k = 0; k < nd; k++) { const d = e.deps[k]; val[k] = d.t === 'v' ? this.v(d.a) - this.v(d.b) : this.x[N + d.ramo]; }
+                        for (let k = 0; k < nd; k++) { const d = e.deps[k]; val[k] = d.t === 'v' ? this.v(d.a) - this.v(d.b) : d.t === 'ip' ? (d.prim.i || 0) : this.x[N + d.ramo]; }
                         let f0 = e.f(val, t);
                         if (!isFinite(f0)) f0 = 0;
                         const gs = e.gs || (e.gs = new Float64Array(nd));
                         let soma = f0;
                         for (let k = 0; k < nd; k++) {
+                            if (e.deps[k].t === 'ip') { gs[k] = 0; continue; }
                             const x0 = val[k], h = 1e-6 * (1 + Math.abs(x0));
                             val[k] = x0 + h; const f1 = e.f(val, t); val[k] = x0;
                             const g = isFinite(f1) ? (f1 - f0) / h : 0;
@@ -489,6 +516,14 @@
                 switch (e.tipo) {
                     case 'R': e.i = v / Math.max(e.valor, 1e-9); break;
                     case 'SW': e.i = v * this.gChave(e); break;
+                    case 'SWH': {
+                        e.i = v / (e.ligado ? Math.max(e.ron, 1e-6) : Math.max(e.roff, 1e-6));
+                        // chave com histerese: o estado muda no fim do passo (como o relé), a matriz é refeita no passo seguinte
+                        const vc = e.ctrl ? this.v(e.ctrl[0]) - this.v(e.ctrl[1]) : this.x[N + e.ramoRef];
+                        if (!e.ligado && vc > e.vt + e.vh) e.ligado = true;
+                        else if (e.ligado && vc < e.vt - e.vh) e.ligado = false;
+                        break;
+                    }
                     case 'RLIM': e.i = e.imax * Math.tanh(v / (e.valor * e.imax)); break;
                     case 'C': case 'L': e.i = e.geq * v - e.J; e.vant = v; e.iant = e.i; break;
                     case 'I': e.i = valorFonte(e.fonte, this.t + dt); break;
@@ -499,7 +534,7 @@
                     case 'D': e.i = e.id; break;
                     case 'B': {
                         if (e.modo === 'V') { e.i = -this.x[N + e.ramo]; break; }
-                        const val = e.deps.map((d) => (d.t === 'v' ? this.v(d.a) - this.v(d.b) : this.x[N + d.ramo]));
+                        const val = e.deps.map((d) => (d.t === 'v' ? this.v(d.a) - this.v(d.b) : d.t === 'ip' ? (d.prim.i || 0) : this.x[N + d.ramo]));
                         e.i = e.f(val, this.t + dt); break;
                     }
                     case 'QJ': { const [Q] = cargaJuncao(e, v); e.i = (2 / dt) * (Q - e.qant) - e.iant; e.qant = Q; e.iant = e.i; e.vant = v; break; }
@@ -552,9 +587,10 @@
                         case 'xor': y = ent.filter(Boolean).length % 2 === 1; break;
                         case 'xnor': y = ent.filter(Boolean).length % 2 === 0; break;
                         case 'ext': y = !!e.alto; break; // entrada lógica / pino de microcontrolador
+                        case 'fn': y = !!e.fn((e.entradas || []).map((k) => this.v(k) - this.v(e.com || 0))); break; // elementos A com estado (flip-flops, Schmitt)
                         default: y = false;
                     }
-                    e.saida = y ? e.vdd : 0;
+                    e.saida = y ? e.vdd : (e.vbaixo || 0);
                 }
                 if (e.tipo === 'RELE') {
                     const bob = this.porNome[e.bobina];
@@ -575,7 +611,7 @@
                 if (p.tipo === 'QJ') s[p.nome] = { q: p.qant, i: p.iant, v: p.vant };
                 if (p.tipo === 'K2') s[p.nome] = { ant: p.ant };
                 if (p.tipo === 'LAMP') s[p.nome] = { teta: p.teta };
-                if (p.tipo === 'RELE') s[p.nome] = { ligado: p.ligado };
+                if (p.tipo === 'RELE' || p.tipo === 'SWH') s[p.nome] = { ligado: p.ligado };
             });
             return s;
         }
