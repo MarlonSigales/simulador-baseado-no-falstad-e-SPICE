@@ -988,6 +988,16 @@ teste('Roteamento livre: sem trilhas automáticas, linhas amarelas (árvore de m
     ok(p.ratsnest.filter((r) => r.rede === redeR1).length === 1, 'falta 1 linha nessa rede');
     ok(PF.svg(p, {}).includes('#f5c400'), 'linhas amarelas no desenho');
     ok(PF.montar(els, lib(), { desacoplar: false }).ratsnest.length === 0, 'automático não tem linhas amarelas');
+    // J: fio por cima (jumper desenhado) passa por cima de trilha de outra ligação; só as pontas precisam de furo livre
+    const outra = p.ratsnest.find((r) => r.rede !== redeR1);
+    ok(outra, 'há outra ligação por fazer');
+    {
+        const pf = PF.montar(els, lib(), { livre: true, desacoplar: false, manuais: { [redeR1]: [cam], [outra.rede]: [{ pontos: [outra.a, outra.b], camada: 'top' }] } });
+        const t = pf.trilhas.find((x) => x.camada === 'top');
+        ok(t && t.manual && t.rede === outra.rede, 'fio por cima desenhado');
+        ok(pf.ratsnest.filter((r) => r.rede === outra.rede).length === p.ratsnest.filter((r) => r.rede === outra.rede).length - 1, 'fio por cima liga as ilhas');
+        ok(PF.fioCimaValido(pf, outra.rede, [outra.a, outra.b]) && !PF.fioCimaValido(pf, outra.rede, [cam[1]]), 'ponta não pode cair em trilha de outra ligação');
+    }
 });
 teste('Placa perfurada: peça com trilha passando por baixo (ponte) é desenhada em cinza claro', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'emissor-comum'), els = comIds(ex.els, ex.ligar), p = PF.montar(els, lib(), {});

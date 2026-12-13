@@ -848,6 +848,16 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         });
         return out;
     }
+    /**
+     * Fio por cima (jumper desenhado): passa por cima de trilhas e peças; só os furos das pontas e curvas (onde o fio
+     * atravessa a placa) precisam estar livres ou ser da mesma ligação, e não podem encostar em trilha de baixo de outra ligação.
+     */
+    function fioCimaValido(placa, rede, pontos) {
+        const N = placa.N, M = placa.M || N, ocup = new Map();
+        placa.pecas.forEach((pc) => { if (pc.x === null || pc.fora) return; pc.peg.pads.forEach((p) => { const [dx, dy] = girarPad(p.dx, p.dy, pc.rot); ocup.set((pc.x + dx) + ',' + (pc.y + dy), p.rede || '#'); }); });
+        placa.trilhas.forEach((t) => { if (t.camada !== 'top') celulas(t.pontos).forEach((c) => { const k = c.join(','); if (!ocup.has(k)) ocup.set(k, t.rede); }); else t.pontos.forEach((c) => { const k = c.join(','); if (!ocup.has(k)) ocup.set(k, t.rede); }); });
+        return pontos.every(([x, y]) => x >= 0 && y >= 0 && x < N && y < M && (!ocup.has(x + ',' + y) || ocup.get(x + ',' + y) === rede));
+    }
     /** Células (furos) de uma polilinha de trilha. */
     function celulas(pontos) {
         const out = [];
@@ -926,8 +936,16 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         }
         // trilhas arrastadas pelo usuário (manuais): entram primeiro, as outras redes desviam delas
         const celManual = {};
-        Object.entries(manuais || {}).forEach(([rede, linhas]) => {
-            if (!padsPorRede[rede] || !Array.isArray(linhas)) return;
+        Object.entries(manuais || {}).forEach(([rede, todas]) => {
+            if (!padsPorRede[rede] || !Array.isArray(todas)) return;
+            // fio por cima (jumper desenhado, lado dos componentes): só os furos das pontas e curvas contam
+            const cima = todas.filter((l) => l && !Array.isArray(l) && l.camada === 'top'), linhas = todas.filter((l) => Array.isArray(l));
+            cima.forEach((l) => {
+                const ok = l.pontos.every(([x, y]) => x >= 0 && y >= 0 && x < N && y < M && (dono[x][y] === null || dono[x][y] === rede || dono[x][y] === '~' + rede));
+                if (!ok) { if (avisos) avisos.push(`O fio por cima desenhado da rede ${rede} ficou com a ponta num furo ocupado e saiu: desenhe de novo.`); return; }
+                l.pontos.forEach(([x, y]) => { if (dono[x][y] === null) { dono[x][y] = rede; trilhaEm[x][y] = rede; } });
+                trilhas.push({ rede, pontos: l.pontos, manual: true, camada: 'top' });
+            });
             const cs = linhas.flatMap((l) => celulas(l));
             const ok = cs.every(([x, y]) => x >= 0 && y >= 0 && x < N && y < M && (dono[x][y] === null || dono[x][y] === rede || dono[x][y] === '~' + rede));
             if (!ok) { if (avisos) avisos.push(livre ? `A trilha desenhada da rede ${rede} ficou em cima de outra peça e saiu: desenhe de novo.` : `A trilha arrastada da rede ${rede} esbarrou em outra peça e foi refeita automaticamente.`); return; }
@@ -987,7 +1005,7 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
     function ratsnest(padsPorRede, manuais, ladosDe, N, M, barras) {
         const linhas = [];
         Object.entries(padsPorRede).forEach(([rede, pads]) => {
-            const lados = ladosDe(rede), polis = (manuais && Array.isArray(manuais[rede]) ? manuais[rede] : []).map((l) => celulas(l));
+            const lados = ladosDe(rede), polis = (manuais && Array.isArray(manuais[rede]) ? manuais[rede] : []).map((l) => (Array.isArray(l) ? celulas(l) : l && l.pontos ? l.pontos.slice() : []));
             if (pads.length + polis.length + lados.length < 2) return;
             // itens: pads, trilhas, faixas
             const itens = pads.map((p) => ({ pts: [p] })).concat(polis.map((cs) => ({ pts: cs })), lados.map((l) => ({ faixa: l, pts: [] })));
@@ -1103,7 +1121,11 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         // áreas para arrastar as trilhas (só na tela, não na impressão)
         if (opcoes.interativo && opcoes.ligacoes !== false) {
             placa.trilhas.forEach((t, ti) => t.pontos.forEach((q, i) => {
-                if (!i || t.camada === 'top') return;
+                if (!i) return;
+                if (t.camada === 'top') { // fio por cima: só dá para apagar (botão direito, no roteamento livre)
+                    if (t.manual) { const a = t.pontos[i - 1]; L.push(`<line x1="${X(a[0]).toFixed(2)}" y1="${Y(a[1]).toFixed(2)}" x2="${X(q[0]).toFixed(2)}" y2="${Y(q[1]).toFixed(2)}" stroke="rgba(0,0,0,0)" stroke-width="1.3" data-tr="${ti}" data-seg="${i}"><title>Fio por cima (${esc(t.rede)}) — botão direito apaga</title></line>`); }
+                    return;
+                }
                 const a = t.pontos[i - 1], hz = a[1] === q[1];
                 L.push(`<line x1="${X(a[0]).toFixed(2)}" y1="${Y(a[1]).toFixed(2)}" x2="${X(q[0]).toFixed(2)}" y2="${Y(q[1]).toFixed(2)}" stroke="rgba(0,0,0,0)" stroke-width="1.3" data-tr="${ti}" data-seg="${i}" style="cursor:${hz ? 'ns-resize' : 'ew-resize'}"><title>Arraste para mover a trilha (${esc(t.rede)})</title></line>`);
             }));
@@ -1228,10 +1250,13 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
     function sobreposicaoCorpo(placa, opcoes, X, Y) {
         const L = [];
         if (opcoes.ligacoes !== false) (placa.ratsnest || []).forEach((r) => L.push(`<line x1="${X(r.a[0]).toFixed(2)}" y1="${Y(r.a[1]).toFixed(2)}" x2="${X(r.b[0]).toFixed(2)}" y2="${Y(r.b[1]).toFixed(2)}" stroke="#f5c400" stroke-width="0.22" stroke-linecap="round" opacity="0.95" pointer-events="none"><title>falta ligar (${esc(r.rede)})</title></line>`));
-        if (opcoes.desenho) {
-            const d = opcoes.desenho;
-            L.push(`<polyline points="${d.pontos.map(([x, y]) => `${X(x).toFixed(2)},${Y(y).toFixed(2)}`).join(' ')}" fill="none" stroke="${d.ok ? '#2e7d32' : '#c62828'}" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" opacity="0.85" pointer-events="none"/>`);
-            d.pontos.forEach(([x, y]) => L.push(`<circle cx="${X(x).toFixed(2)}" cy="${Y(y).toFixed(2)}" r="0.35" fill="${d.ok ? '#2e7d32' : '#c62828'}" pointer-events="none"/>`));
+        if (opcoes.desenho) { // trecho embaixo = verde; por cima (J) = laranja; vermelho = não pode
+            const d = opcoes.desenho, linha = (pts, cor, larg, tr) => {
+                L.push(`<polyline points="${pts.map(([x, y]) => `${X(x).toFixed(2)},${Y(y).toFixed(2)}`).join(' ')}" fill="none" stroke="${cor}" stroke-width="${larg}" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"${tr ? ' stroke-dasharray="1.2 0.6"' : ''} pointer-events="none"/>`);
+                pts.forEach(([x, y]) => L.push(`<circle cx="${X(x).toFixed(2)}" cy="${Y(y).toFixed(2)}" r="0.4" fill="${cor}" pointer-events="none"/>`));
+            };
+            (d.feitos || []).forEach((f) => linha(f.pontos, f.camada === 'top' ? '#e65100' : '#2e7d32', f.camada === 'top' ? 0.6 : 0.9));
+            linha(d.pontos, !d.ok ? '#c62828' : d.cima ? '#e65100' : '#2e7d32', d.cima ? 0.6 : 0.9, d.cima);
         }
         return L.join('');
     }
@@ -1435,7 +1460,7 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         Object.entries(CANTOS).forEach(([k, c]) => { const [cx, cy] = c.pos(N, M), d = Math.abs(cx - x) + Math.abs(cy + 1 - y); if (d <= 4 && (!melhor || d < melhor.d)) melhor = { k, d }; });
         return melhor && melhor.k;
     }
-    const API = { sobreposicao, e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
+    const API = { fioCimaValido, sobreposicao, e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
     if (nodeJS) module.exports = API;
     else raiz.Perfurada = API;
 })(typeof window !== 'undefined' ? window : globalThis);

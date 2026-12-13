@@ -46,7 +46,7 @@
                         <div class="prop-botoes">
                             <button type="button" class="btn btn-primary btn-sm" data-pf="auto" title="Recoloca todas as peças">⟳ Posicionar de novo</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="girar" title="Gira a peça selecionada (tecla R)">⟲ Girar (R)</button>
-                            <button type="button" class="btn btn-secondary btn-sm" data-pf="livre" title="Tira as trilhas automáticas: as ligações que faltam aparecem em linhas amarelas e você desenha clicando de pino em pino">✎ Roteamento livre: não</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-pf="livre" title="Tira as trilhas automáticas: as ligações que faltam aparecem em linhas amarelas e você desenha clicando de pino em pino (J troca entre trilha por baixo e fio por cima)">✎ Roteamento livre: não</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="livre-limpar" title="Apaga as trilhas desenhadas no roteamento livre" hidden>🗑 Apagar trilhas desenhadas</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="trilhas-auto" title="Desfaz as trilhas que você arrastou e refaz todas automaticamente">↺ Trilhas automáticas</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="nomes-auto" title="Volta os nomes arrastados para a posição automática">↺ Nomes automáticos</button>
@@ -82,8 +82,17 @@
                 if (ctrl && (k === 'z' || k === 'Z' || k === 'y')) { ev.preventDefault(); this.app.acao(k === 'y' || ev.shiftKey ? 'refazer' : 'desfazer'); return; }
                 if (this.desenho) { // desenhando trilha: Esc cancela, Backspace volta um ponto, Enter termina aqui
                     if (k === 'Escape') { ev.preventDefault(); this.desenho = null; this.desenhar(); return; }
-                    if (k === 'Backspace') { ev.preventDefault(); if (this.desenho.pontos.length > 1) this.desenho.pontos.pop(); else this.desenho = null; this.desenhar(); return; }
+                    if (k === 'Backspace') {
+                        ev.preventDefault();
+                        const d = this.desenho;
+                        if (d.pontos.length > 1) d.pontos.pop();
+                        else if (d.feitos && d.feitos.length) { const f = d.feitos.pop(); d.pontos = f.pontos.slice(0, -1).length ? f.pontos.slice() : [f.pontos[0]]; d.cima = f.camada === 'top'; } // desfaz a troca de camada
+                        else this.desenho = null;
+                        if (this.desenho) this.previaDesenho = { pontos: d.pontos.slice(), ok: true, cima: d.cima, feitos: d.feitos };
+                        this.desenhar(); return;
+                    }
                     if (k === 'Enter') { ev.preventDefault(); this.terminarDesenho(); return; }
+                    if (k === 'j' || k === 'J') { ev.preventDefault(); this.trocarCamada(); return; }
                 }
                 if ((k === 'r' || k === 'R') && this.sel) { ev.preventDefault(); this.girar(); return; }
                 if (k === '+' || k === '=') this.mudarZoom(this.zoom * 1.25);
@@ -240,7 +249,7 @@
             }
             // trilha: arrastar desloca o trecho (para cima/baixo ou para os lados)
             const tr = ev.target.closest('[data-tr]');
-            if (tr) {
+            if (tr && this.placa.trilhas[+tr.dataset.tr].camada !== 'top') {
                 const t = this.placa.trilhas[+tr.dataset.tr], i = +tr.dataset.seg;
                 this.arrTr = { t, i, ini: this.furoDe(ev), hz: t.pontos[i - 1][1] === t.pontos[i][1], snap: this.app.estadoDesfazer() };
                 tela.setPointerCapture(ev.pointerId); return;
@@ -312,7 +321,7 @@
                 this.desenho = { rede: t.rede, pontos: [t.furo], inicio: t.furo };
                 this.previaDesenho = { pontos: [t.furo], ok: true };
                 this.desenhar();
-                this.app.aviso(`Desenhando a trilha de ${t.rede}: clique nos furos para fazer as curvas e termine num pino ou trilha da mesma ligação (Enter termina, Backspace volta, Esc cancela).`);
+                this.app.aviso(`Desenhando a trilha de ${t.rede}: clique nos furos para fazer as curvas e termine num pino ou trilha da mesma ligação. J = passa a rotear por cima (fio laranja) e J de novo volta para baixo. Enter termina, Backspace volta, Esc cancela.`);
                 return;
             }
             if (this.arrJanela) {
@@ -391,31 +400,48 @@
                 if (pc.x === null || pc.fora) continue;
                 for (const p of pc.peg.pads) { const [dx, dy] = PF.girarPad(p.dx, p.dy, pc.rot); if (pc.x + dx === x && pc.y + dy === y) return p.rede || null; }
             }
-            for (const t of pl.trilhas) if (t.camada !== 'top' && PF.celulas(t.pontos).some((c) => c[0] === x && c[1] === y)) return t.rede;
+            for (const t of pl.trilhas) if ((t.camada === 'top' ? t.pontos : PF.celulas(t.pontos)).some((c) => c[0] === x && c[1] === y)) return t.rede;
             return null;
         },
-        /** Caminho em "L" do último ponto até o furo (primeiro na direção em que o mouse andou mais), como os fios do esquema. */
+        /** Caminho em "L" do último ponto até o furo (primeiro na direção em que o mouse andou mais), como os fios do esquema; por cima, reto. */
         caminhoAte(f) {
             const d = this.desenho, u = d.pontos[d.pontos.length - 1];
             if (f[0] === u[0] && f[1] === u[1]) return d.pontos.slice();
+            if (d.cima) return d.pontos.concat([f]);
             const meio = Math.abs(f[0] - u[0]) >= Math.abs(f[1] - u[1]) ? [f[0], u[1]] : [u[0], f[1]];
             return PF.simplificar(d.pontos.concat([meio, f]).filter((p, k, a) => !k || p[0] !== a[k - 1][0] || p[1] !== a[k - 1][1]));
         },
         moverDesenho(ev) {
             const f = this.furoDe(ev), c = this.caminhoAte(f);
             if (this.previaDesenho && JSON.stringify(this.previaDesenho.pontos) === JSON.stringify(c)) return;
-            this.previaDesenho = { pontos: c, ok: c.length < 2 || PF.trilhaValida(this.placa, this.desenho.rede, c) };
+            this.previaDesenho = { pontos: c, ok: c.length < 2 || this.trechoValido(c), cima: this.desenho.cima, feitos: this.desenho.feitos };
             this.desenhar();
+        },
+        trechoValido(c) { const d = this.desenho; return d.cima ? PF.fioCimaValido(this.placa, d.rede, c) : PF.trilhaValida(this.placa, d.rede, c); },
+        /**
+         * J: troca de camada no último ponto. Embaixo (trilha, verde) ↔ por cima (fio/jumper, laranja: passa por cima das
+         * trilhas e peças, só as pontas e curvas furam a placa). O furo da troca precisa estar livre (o fio atravessa nele).
+         */
+        trocarCamada() {
+            const d = this.desenho;
+            if (!d) return;
+            const u = d.pontos[d.pontos.length - 1];
+            if (!PF.fioCimaValido(this.placa, d.rede, [u])) { this.app.aviso('Para trocar de camada o furo precisa estar livre (o fio atravessa a placa ali). Clique num furo livre e aperte J.'); return; }
+            if (d.pontos.length > 1) (d.feitos = d.feitos || []).push({ pontos: d.pontos.slice(), camada: d.cima ? 'top' : 'bottom' });
+            d.pontos = [u]; d.cima = !d.cima;
+            this.previaDesenho = { pontos: [u], ok: true, cima: d.cima, feitos: d.feitos };
+            this.desenhar();
+            this.app.aviso(d.cima ? 'Fio por cima (laranja): passa por cima das trilhas; aperte J de novo num furo livre para voltar a rotear por baixo.' : 'De volta à trilha por baixo (verde).');
         },
         cliqueDesenho(ev) {
             const f = this.furoDe(ev), c = this.caminhoAte(f), d = this.desenho;
             if (c.length < 2) return;
-            if (!PF.trilhaValida(this.placa, d.rede, c)) { this.app.aviso('Aí a trilha passaria por um pino ou trilha de outra ligação (ou encostaria nela).'); return; }
+            if (!this.trechoValido(c)) { this.app.aviso(d.cima ? 'A ponta do fio por cima cairia num furo de outra ligação.' : 'Aí a trilha passaria por um pino ou trilha de outra ligação (ou encostaria nela). Aperte J para passar por cima.'); return; }
             d.pontos = c;
             const r = this.redeEm(f);
             const ini = d.inicio, fechou = r === d.rede && !(f[0] === ini[0] && f[1] === ini[1]);
             if (fechou || this.naFaixaDaRede(f, d.rede)) { this.terminarDesenho(); return; }
-            this.previaDesenho = { pontos: c, ok: true };
+            this.previaDesenho = { pontos: c, ok: true, cima: d.cima, feitos: d.feitos };
             this.desenhar();
         },
         /** Furo da borda junto da faixa (barramento) da rede: a trilha liga na faixa. */
@@ -425,17 +451,18 @@
         },
         terminarDesenho() {
             const d = this.desenho; this.desenho = null; this.previaDesenho = null;
-            if (!d || d.pontos.length < 2) { this.desenhar(); return; }
+            const partes = (d && d.feitos ? d.feitos : []).concat(d && d.pontos.length > 1 ? [{ pontos: d.pontos, camada: d.cima ? 'top' : 'bottom' }] : []);
+            if (!partes.length) { this.desenhar(); return; }
             this.app.antes();
             const man = Object.assign({}, this.app.perfLivres || {});
-            man[d.rede] = (man[d.rede] || []).concat([PF.simplificar(d.pontos)]);
+            man[d.rede] = (man[d.rede] || []).concat(partes.map((p) => (p.camada === 'top' ? { pontos: p.pontos, camada: 'top' } : PF.simplificar(p.pontos))));
             this.app.perfLivres = man;
             this.refazer();
         },
         apagarTrilha(t) {
             if (!t || !t.manual) return;
             const man = Object.assign({}, this.app.perfLivres || {}), alvo = JSON.stringify(t.pontos);
-            man[t.rede] = (man[t.rede] || []).filter((l) => JSON.stringify(l) !== alvo);
+            man[t.rede] = (man[t.rede] || []).filter((l) => JSON.stringify(Array.isArray(l) ? l : l.pontos) !== alvo);
             if (!man[t.rede].length) delete man[t.rede];
             this.app.antes(); this.app.perfLivres = man; this.refazer();
             this.app.aviso('Trilha apagada.');

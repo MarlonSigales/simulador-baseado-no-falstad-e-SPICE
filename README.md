@@ -54,7 +54,8 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
   desacoplamento (10 µF eletrolítico + 10 nF cerâmico). A caixa **Fora da placa** (⬚) marca no esquema o que é saída ligada
   de fora (motor, lâmpada, sensor): essas peças não vão para a placa e só os fios que cruzam a borda viram um borne.
   **Roteamento livre** (✎): tira as trilhas automáticas e mostra as ligações que faltam em linhas finas amarelas (ratsnest,
-  menor distância entre as ilhas); clique num pino e vá clicando até a próxima ilha (botão direito apaga a trilha).
+  menor distância entre as ilhas); clique num pino e vá clicando até a próxima ilha (botão direito apaga a trilha). Durante o desenho, **J** passa a
+  rotear por cima (fio laranja, não colide com as trilhas de baixo) e J de novo volta para baixo.
   A janela da placa ocupa a tela, tem **tela cheia** e **abre em nova aba** (as mudanças passam de uma aba para a outra).
 - **Modo escuro** (🌙 no topo), guardado no navegador. Imprime em 1:1 o lado dos componentes (top),
   o lado da solda espelhado e a lista de materiais; baixa os dois lados em SVG. As posições ficam salvas no circuito.

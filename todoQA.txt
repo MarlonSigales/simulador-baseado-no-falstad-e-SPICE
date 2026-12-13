@@ -200,6 +200,16 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    abas sincronizadas por BroadcastChannel).
 81 [resolvido 13/12/2026] Colaborador Alan Junio da Silva Borela; colaboradores saíram do rodapé (ficam na aba e no README).
 
+82 [resolvido 13/12/2026] (pedido do Allan) Roteamento livre: J durante o desenho troca de camada no último furo clicado — por
+   cima (fio/jumper laranja, reto de furo a furo, passa por cima de trilhas e peças; só as pontas e curvas furam a placa e
+   precisam de furo livre ou da mesma ligação) e J de novo volta a rotear por baixo (verde). O furo da troca precisa estar livre.
+   Backspace desfaz também a troca. Botão direito no fio por cima apaga. Gerber: fios por cima no cobre de cima.
+
+=== QA (13/12/2026, 14ª rodada)
+- 86 de 86 testes (roteamento livre ganhou: fio por cima desenhado liga as ilhas por cima de trilha; ponta não cai em trilha de
+  outra ligação). Playwright: clique, J, clique = fio por cima (1 linha amarela a menos); clique, clique, J, clique, J, clique
+  = baixo + cima + baixo (mais 1 a menos); sem erros.
+
 === QA (13/12/2026, 13ª rodada)
 - 86 de 86 testes (novo: roteamento livre sem trilhas automáticas, rede de 3 pinos com 2 linhas, trilha desenhada deixa 1,
   amarelo no desenho, automático sem linhas). Playwright: modo escuro; emissor comum no livre com 18 linhas; clique-clique-clique
