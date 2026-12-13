@@ -29,31 +29,68 @@
         if (!m) return null;
         return m[1] === 'A' ? 14 + parseInt(m[2], 10) : parseInt(m[2], 10);
     };
+    /** Caixa dos blocos com pinos escolhidos: pinos dos lados + VCC (em cima) e GND (embaixo), nos dois últimos lugares. */
     function geometria(nomes) {
         const esq = Math.ceil(nomes.length / 2), dir = nomes.length - esq;
         const h = (Math.max(esq, dir, 1) + 1) * 16, w = 96;
         const offs = nomes.map((_, i) => (i < esq ? [-w / 2 - 16, -h / 2 + 16 * (i + 1)] : [w / 2 + 16, -h / 2 + 16 * (i - esq + 1)]));
+        offs.push([16, -h / 2 - 16], [16, h / 2 + 16]);
         return { offs, w, h };
     }
+    const fmt = (x) => P.fmtV(x);
+    /** Linha de estado embaixo do bloco: alimentação primeiro, depois o firmware. */
+    function textoEstado(estado, a, rodando) {
+        const al = estado && estado.alim;
+        if (al && al.queimou) return { t: 'queimado: ' + al.queimou, c: '#b3261e' };
+        if (al && !al.liga) {
+            return { t: a.chip ? `sem alimentação: ${a.vcc} = ${fmt(al.vcc)} V (precisa de ${fmt(a.faixa[0])}–${fmt(a.faixa[1])} V)`
+                : `sem alimentação: ${a.entrada} = ${fmt(al.vin)} V (use ${fmt(a.faixa[0])}–${fmt(a.faixa[1])} V)`, c: '#b3261e' };
+        }
+        if (!estado) return { t: '', c: '#409580' };
+        if (estado.erro) return { t: 'erro no firmware', c: '#b3261e' };
+        if (al && al.aviso) return { t: al.aviso, c: '#c77700' };
+        return { t: estado.fim ? 'parado' : rodando, c: '#409580' };
+    }
     function desenhar(g, el, info, nomes, titulo, estado) {
-        const gm = geometria(nomes);
+        const gm = geometria(nomes), a = alimDe(el), n = nomes.length;
         g.save(); g.translate(el.pos[0], el.pos[1]); g.rotate((el.rot || 0) * Math.PI / 2);
-        gm.offs.forEach((o, i) => { g.strokeStyle = info.cor(info.v[i]); g.lineWidth = 3; g.beginPath(); g.moveTo(o[0], o[1]); g.lineTo(o[0] < 0 ? -gm.w / 2 : gm.w / 2, o[1]); g.stroke(); });
+        gm.offs.forEach((o, i) => {
+            g.strokeStyle = info.cor(info.v[i]); g.lineWidth = 3; g.beginPath(); g.moveTo(o[0], o[1]);
+            if (i < n) g.lineTo(o[0] < 0 ? -gm.w / 2 : gm.w / 2, o[1]); else g.lineTo(o[0], o[1] < 0 ? -gm.h / 2 : gm.h / 2);
+            g.stroke();
+        });
         g.fillStyle = '#123c3e'; g.strokeStyle = '#085357'; g.lineWidth = 2;
         g.fillRect(-gm.w / 2, -gm.h / 2, gm.w, gm.h); g.strokeRect(-gm.w / 2, -gm.h / 2, gm.w, gm.h);
         g.font = '10px Consolas, monospace'; g.textBaseline = 'middle'; g.fillStyle = '#e8f3ef';
-        gm.offs.forEach((o, i) => { g.textAlign = o[0] < 0 ? 'left' : 'right'; g.fillText(nomes[i], o[0] < 0 ? -gm.w / 2 + 4 : gm.w / 2 - 4, o[1]); });
-        g.textAlign = 'center'; g.font = 'bold 11px Segoe UI, Roboto, Arial'; g.fillStyle = '#a8e156';
-        g.fillText(titulo, 0, -gm.h / 2 - 8);
-        g.font = '9px Segoe UI, Roboto, Arial'; g.fillStyle = estado && estado.erro ? '#ff8a80' : '#a8e156';
-        g.fillText(estado ? (estado.erro ? 'erro' : estado.fim ? 'parado' : 'rodando') : '', 0, gm.h / 2 + 9);
-        if (estado && estado.lcd) desenharLcd(g, estado.lcd, gm.h / 2 + 18);
+        gm.offs.slice(0, n).forEach((o, i) => { g.textAlign = o[0] < 0 ? 'left' : 'right'; g.fillText(nomes[i], o[0] < 0 ? -gm.w / 2 + 4 : gm.w / 2 - 4, o[1]); });
+        g.textAlign = 'center'; g.fillStyle = a.modo === 'ideal' ? '#6f8581' : '#ffd166';
+        g.fillText('VCC', 16, -gm.h / 2 + 7); g.fillStyle = '#9fb3ae'; g.fillText('GND', 16, gm.h / 2 - 7);
+        g.textAlign = 'right'; g.font = 'bold 11px Segoe UI, Roboto, Arial'; g.fillStyle = '#085357';
+        g.fillText(titulo, 8, -gm.h / 2 - 8);
+        g.font = '9px Segoe UI, Roboto, Arial';
+        const st = textoEstado(estado, a, 'rodando');
+        g.fillStyle = st.c; g.fillText(st.t, 8, gm.h / 2 + 9);
+        if (a.modo !== 'ideal') { g.fillStyle = '#c77700'; g.textAlign = 'left'; g.fillText(fmt(a.faixa[0]) + '–' + fmt(a.faixa[1]) + ' V', 24, -gm.h / 2 - 8); }
+        if (estado && estado.lcd) desenharLcd(g, estado.lcd, gm.h / 2 + 22);
         g.restore();
     }
+    /** Modo de alimentação: 'pinos' (VCC/GND ou VIN ligados no circuito), 'usb' (placas com USB) ou 'ideal' (fonte interna, sem ligar nada). */
+    function modoAlim(el, a) { const m = el.props.alim || 'pinos'; return m === 'usb' && (!a || a.chip || !a.usb) ? 'pinos' : m; }
+    /** Alimentação de um bloco: dados da placa/chip + modo. */
+    function alimDe(el) {
+        const pl = el.tipo === 'arduino' ? P.PLACAS.atmega328p : placaDe(el);
+        const a = P.alimentacao(pl, el.tipo === 'mcu' && !pl ? S.valor(el.props.VDD) || 5 : null);
+        return Object.assign({}, a, { modo: modoAlim(el, a), nominal: pl ? pl.vdd : S.valor(el.props.VDD) || 5 });
+    }
+    const MODELO_DREG = { tipo: 'D', params: { IS: 1e-8, N: 0.2 } }; // diodo quase ideal na saída do regulador (só fornece corrente)
+    /** Consumo do chip (resistor VCC–GND, papel 'carga': o Gerente lê a tensão de alimentação nele). */
+    function carga(ctx, el, kv, kg, v, i) { ctx.add({ tipo: 'R', nome: el.id + '.carga', nos: [kv, kg], valor: v / Math.max(i, 1e-4) }, { papel: 'carga' }); }
     function primsPinos(el, n, ctx, nomes) {
-        const rout = C.num(el.props.Rout);
+        const rout = C.num(el.props.Rout), a = alimDe(el), ideal = a.modo === 'ideal';
+        const kv = n[nomes.length], kg = n[nomes.length + 1];
+        if (!ideal) carga(ctx, el, kv, kg, a.nominal, a.i);
         nomes.forEach((nome, i) => {
-            ctx.add({ tipo: 'PINO', nos: [n[i], 0], modo: 'entrada', valor: 0, vdd: S.valor(el.props.VDD) || 5, rout: rout > 0 && isFinite(rout) ? rout : 0, rpu: S.valor(el.props.Rpu) || 35e3 }, { papel: 'pino' + numeroPino(nome) });
+            ctx.add({ tipo: 'PINO', nos: [n[i], ideal ? 0 : kg], modo: 'entrada', valor: 0, vdd: a.nominal, rout: rout > 0 && isFinite(rout) ? rout : 0, rpu: S.valor(el.props.Rpu) || 35e3 }, { papel: 'pino' + numeroPino(nome) });
         });
     }
 
@@ -349,9 +386,13 @@ void loop() {
             g.fillText(String(q.num), o[0] < 0 ? o[0] + 8 : o[0] - 8, o[1] - 6); g.font = '10px Consolas, monospace';
         });
         g.textAlign = 'center'; g.font = 'bold 11px Segoe UI, Roboto, Arial'; g.fillStyle = '#085357';
-        g.fillText(pl.nome, 0, -gm.h / 2 - 9);
-        g.font = '9px Segoe UI, Roboto, Arial'; g.fillStyle = estado && estado.erro ? '#b3261e' : '#409580';
-        g.fillText(estado ? (estado.erro ? 'erro no firmware' : estado.fim ? 'parado' : 'rodando · firmware C') : '', 0, gm.h / 2 + 9);
+        g.fillText(pl.nome, 0, -gm.h / 2 - 21);
+        const a = alimDe(el);
+        g.font = '9px Segoe UI, Roboto, Arial';
+        g.fillStyle = a.modo === 'ideal' ? '#6f8581' : '#c77700';
+        g.fillText(a.modo === 'ideal' ? 'alimentação ideal (interna)' : a.modo === 'usb' ? 'alimentado pelo USB (5 V)' : 'alimentação: ' + P.textoAlim(a), 0, -gm.h / 2 - 9);
+        const st = textoEstado(estado, a, 'rodando · firmware C');
+        g.fillStyle = st.c; g.fillText(st.t, 0, gm.h / 2 + 9);
         if (estado && estado.lcd) desenharLcd(g, estado.lcd, gm.h / 2 + 18);
         g.restore();
     }
@@ -364,22 +405,61 @@ void loop() {
         linhas.forEach((l, i) => g.fillText(l, -w / 2 + 6, y0 + 4 + i * 13));
     }
     function primsPlaca(el, n, ctx, pl) {
-        const rout = C.num(el.props.Rout), vdd = pl.vdd;
+        const rout = C.num(el.props.Rout), a = alimDe(el), fis = P.pinosFisicos(pl);
+        const base = (q) => q.rotulo.split('/')[0].toUpperCase();
+        if (a.modo === 'ideal') { // como antes: GND no terra do circuito, saídas dos reguladores sempre ligadas
+            fis.forEach((q, i) => {
+                const t = P.tipoPino(q.rotulo, pl), k = n[i];
+                if (t === 'gnd') ctx.add({ tipo: 'R', nos: [k, 0], valor: C.RMIN });
+                else if (t === 'v33' || t === 'v5') {
+                    const kk = ctx.novoNo('REG' + i);
+                    ctx.add({ tipo: 'V', nos: [kk, 0], fonte: { forma: 'dc', dc: t === 'v33' ? 3.3 : 5 } });
+                    ctx.add({ tipo: 'R', nos: [kk, k], valor: 0.1 });
+                }
+            });
+            pinosIO(el, n, ctx, pl, rout, 0, pl.vdd);
+            return;
+        }
+        // pinos com o mesmo nome (GND, 3V3, 5V…) são o mesmo nó dentro da placa
+        const no = {};
+        fis.forEach((q, i) => {
+            const t = P.tipoPino(q.rotulo, pl), r = t === 'gnd' ? 'GND' : base(q);
+            if (t !== 'gnd' && t !== 'v33' && t !== 'v5' && t !== 'alim') return;
+            if (no[r] === undefined) no[r] = n[i];
+            else ctx.add({ tipo: 'R', nos: [no[r], n[i]], valor: C.RMIN });
+        });
+        const kg = no.GND !== undefined ? no.GND : ctx.novoNo('GND');
+        const noDe = (r) => (no[r] !== undefined ? no[r] : (no[r] = ctx.novoNo(r)));
+        Object.entries(a.extra || {}).forEach(([r, de]) => { if (no[r] !== undefined) ctx.add({ tipo: 'R', nos: [noDe(de), no[r]], valor: C.RMIN }); });
+        if (a.chip) {
+            carga(ctx, el, noDe(a.vcc), kg, pl.vdd, a.i);
+        } else {
+            // reguladores lineares: saída = min(entrada − queda, nominal), só fornecem corrente; a entrada consome o que sai + 2 mA
+            (a.regs || []).forEach((g, j) => {
+                const kde = noDe(g.de), kpara = noDe(g.para), ki = ctx.novoNo('REGI' + j), nd = el.id + '.dreg' + j;
+                ctx.add({ tipo: 'B', nome: el.id + '.reg' + j, nos: [ki, kg], modo: 'V', deps: [{ t: 'v', a: kde, b: kg }],
+                    f: (val) => Math.max(0, Math.min(val[0] - g.queda, g.v)) + 0.06 });
+                ctx.add({ tipo: 'D', nome: nd, nos: [ki, kpara], modelo: MODELO_DREG });
+                ctx.add({ tipo: 'B', nome: el.id + '.ireg' + j, nos: [kde, kg], modo: 'I', deps: [{ t: 'i', ref: nd }, { t: 'v', a: kde, b: kg }],
+                    f: (val) => Math.max(0, val[0]) + 0.002 * Math.min(1, Math.max(0, val[1] / 3)) }, j === 0 ? { papel: 'entrada' } : undefined);
+            });
+            if (a.modo === 'usb') { // cabo USB do computador: 5 V por um diodo (polifusível/Schottky)
+                const ku = ctx.novoNo('USB');
+                ctx.add({ tipo: 'V', nome: el.id + '.usb', nos: [ku, kg], fonte: { forma: 'dc', dc: 5.1 } });
+                ctx.add({ tipo: 'D', nome: el.id + '.dusb', nos: [ku, noDe(a.usb)], modelo: MODELO_DREG });
+            }
+            carga(ctx, el, noDe(a.mcu), kg, pl.vdd, a.i);
+        }
+        pinosIO(el, n, ctx, pl, rout, kg, pl.vdd);
+    }
+    function pinosIO(el, n, ctx, pl, rout, kg, vdd) {
         const vistos = new Set();
         P.pinosFisicos(pl).forEach((q, i) => {
-            const t = P.tipoPino(q.rotulo, pl), k = n[i];
-            if (t === 'gnd') ctx.add({ tipo: 'R', nos: [k, 0], valor: C.RMIN });
-            else if (t === 'v33' || t === 'v5') {
-                // saída do regulador da placa (com 0,1 Ω para aceitar fonte externa em paralelo)
-                const kk = ctx.novoNo('REG' + i);
-                ctx.add({ tipo: 'V', nos: [kk, 0], fonte: { forma: 'dc', dc: t === 'v33' ? 3.3 : 5 } });
-                ctx.add({ tipo: 'R', nos: [kk, k], valor: 0.1 });
-            } else if (t === 'io') {
-                const id = P.idPino(q.rotulo, pl);
-                if (vistos.has(id)) return;
-                vistos.add(id);
-                ctx.add({ tipo: 'PINO', nos: [k, 0], modo: 'entrada', valor: 0, vdd, rout: rout > 0 && isFinite(rout) ? rout : 0, rpu: S.valor(el.props.Rpu) || 35e3 }, { papel: 'pino' + id });
-            }
+            if (P.tipoPino(q.rotulo, pl) !== 'io') return;
+            const id = P.idPino(q.rotulo, pl);
+            if (vistos.has(id)) return;
+            vistos.add(id);
+            ctx.add({ tipo: 'PINO', nos: [n[i], kg], modo: 'entrada', valor: 0, vdd, rout: rout > 0 && isFinite(rout) ? rout : 0, rpu: S.valor(el.props.Rpu) || 35e3 }, { papel: 'pino' + id });
         });
     }
     function opcoesFirmware(el) {
@@ -392,18 +472,31 @@ void loop() {
         };
     }
     const OPCOES_PLACAS = Object.entries(P.PLACAS).map(([k, p]) => [k, p.nome]);
+    /** Campo "Alimentação": mostra a faixa da placa/chip escolhido. */
+    const elFalso = (p, tipo) => ({ tipo, props: p });
+    const CAMPO_ALIM = {
+        k: 'alim', r: 'Alimentação', tipo: 'sel',
+        op: (p) => {
+            const tipo = p.hex !== undefined ? 'arduino' : 'mcu', a = alimDe(elFalso(p, tipo));
+            const o = [['pinos', a.chip ? `pelos pinos ${a.vcc} e GND: ${P.textoAlim(a)}` : `pelo ${a.entrada}: ${P.fmtV(a.faixa[0])}–${P.fmtV(a.faixa[1])} V recomendado, máx. ${P.fmtV(a.lim[1])} V`]];
+            if (!a.chip && a.usb) o.push(['usb', 'pelo USB (5 V do computador)']);
+            o.push(['ideal', 'ideal (interna, sem ligar a alimentação)']);
+            return o;
+        },
+        dica: 'Fora da faixa o microcontrolador não liga; acima do máximo ele queima (até reiniciar a simulação).'
+    };
 
     C.DEFS.mcu = {
         icone: 'μ', nome: 'Microcontrolador (firmware em C)', curto: 'Microcontrolador (C)', grupo: 'microcontrolador', bipolo: false, tecla: 'u',
-        props: { placa: 'nano', firmware: FIRMWARE_PADRAO, pinos: 'D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D13, A0, A1, A2, A3, A4, A5', VDD: '5', ips: '1meg', Rout: '0', Rpu: '35k' },
-        campos: [{ k: 'placa', r: 'Placa / chip (pinos do original)', tipo: 'sel', op: OPCOES_PLACAS },
+        props: { placa: 'nano', alim: 'pinos', firmware: FIRMWARE_PADRAO, pinos: 'D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D13, A0, A1, A2, A3, A4, A5', VDD: '5', ips: '1meg', Rout: '0', Rpu: '35k' },
+        campos: [{ k: 'placa', r: 'Placa / chip (pinos do original)', tipo: 'sel', op: OPCOES_PLACAS }, CAMPO_ALIM,
             { k: 'fileiras', r: 'Distância entre as fileiras (placa perfurada)', tipo: 'sel', se: (p) => { const pl = P.PLACAS[p.placa]; return !!(pl && pl.larguras); },
                 op: (p) => { const pl = P.PLACAS[p.placa]; return [['', `padrão (${(P.largura(pl) / 10).toFixed(1).replace('.', ',')}")`]].concat(pl.larguras.map((l) => [String(l), `${(l / 10).toFixed(1).replace('.', ',')}" (${(l * 2.54).toFixed(2).replace('.', ',')} mm)`])); } },
             { k: 'firmware', r: 'Firmware (C)', tipo: 'firmware' },
             { k: 'pinos', r: 'Pinos (D0–D13, A0–A5, separados por vírgula)', texto: true, se: (p) => p.placa === 'generico' },
-            { k: 'VDD', r: 'Alimentação (VDD)', u: 'V', se: (p) => p.placa === 'generico' },
+            { k: 'VDD', r: 'Tensão nominal (VDD)', u: 'V', se: (p) => p.placa === 'generico' },
             { k: 'ips', r: 'Velocidade: passos do interpretador por segundo simulado' }].concat(CAMPOS_ELETRICOS.filter((c) => c.k !== 'VDD')),
-        nomesPinosDe: (el) => { const pl = placaDe(el); return pl ? P.pinosFisicos(pl).map((q) => q.rotulo) : nomesMCU(el); },
+        nomesPinosDe: (el) => { const pl = placaDe(el); return pl ? P.pinosFisicos(pl).map((q) => q.rotulo) : nomesMCU(el).concat(['VCC', 'GND']); },
         pinos: (el) => {
             const pl = placaDe(el), offs = pl ? geometriaPlaca(pl).offs : geometria(nomesMCU(el)).offs;
             return offs.map((o) => { const [dx, dy] = C.girar(o, el.rot || 0); return [el.pos[0] + dx, el.pos[1] + dy]; });
@@ -416,21 +509,21 @@ void loop() {
         prims(el, n, ctx) { const pl = placaDe(el); if (pl) primsPlaca(el, n, ctx, pl); else primsPinos(el, n, ctx, nomesMCU(el)); },
         spice(el) { return `* ${el.id}: microcontrolador (firmware não vai para o netlist)`; },
         criarExecucao: (el) => new FirmwareC(el.props.firmware, opcoesFirmware(el)),
-        chaveExecucao: (el) => `${el.props.placa}|${el.props.firmware}|${el.props.ips}|${el.props.VDD}`
+        chaveExecucao: (el) => `${el.props.placa}|${el.props.firmware}|${el.props.ips}|${el.props.VDD}|${el.props.alim}`
     };
 
     C.DEFS.arduino = {
         icone: '∞', nome: 'Arduino Uno (ATmega328P, roda o .hex)', curto: 'Arduino Uno (.hex)', grupo: 'microcontrolador', bipolo: false,
-        props: { hex: '', nomeHex: '', ino: '', VDD: '5', clock: '16meg', Rout: '0', Rpu: '35k' },
-        campos: [{ k: 'hex', r: 'Programa (.hex do Arduino IDE)', tipo: 'hex' }, { k: 'clock', r: 'Clock', u: 'Hz' }].concat(CAMPOS_ELETRICOS),
-        nomesPinosDe: () => NOMES_UNO,
+        props: { hex: '', nomeHex: '', ino: '', alim: 'pinos', VDD: '5', clock: '16meg', Rout: '0', Rpu: '35k' },
+        campos: [{ k: 'hex', r: 'Programa (.hex do Arduino IDE)', tipo: 'hex' }, CAMPO_ALIM, { k: 'clock', r: 'Clock', u: 'Hz' }].concat(CAMPOS_ELETRICOS.filter((c) => c.k !== 'VDD')),
+        nomesPinosDe: () => NOMES_UNO.concat(['VCC', 'GND']),
         pinos: (el) => geometria(NOMES_UNO).offs.map((o) => { const [dx, dy] = C.girar(o, el.rot || 0); return [el.pos[0] + dx, el.pos[1] + dy]; }),
         caixa: (el) => { const gm = geometria(NOMES_UNO); return C.caixaGirada(el, -gm.w / 2 - 16, -gm.h / 2 - 16, gm.w + 32, gm.h + 32); },
         desenhar(g, el, info) { desenhar(g, el, info, NOMES_UNO, 'Arduino Uno · ' + (el.props.nomeHex || 'sem .hex'), info.mcu); },
         prims(el, n, ctx) { primsPinos(el, n, ctx, NOMES_UNO); },
         spice(el) { return `* ${el.id}: Arduino Uno emulado (firmware não vai para o netlist)`; },
-        criarExecucao: (el) => (el.props.hex ? new Atmega328(el.props.hex, { vdd: S.valor(el.props.VDD) || 5, clock: S.valor(el.props.clock) || 16e6 }) : null),
-        chaveExecucao: (el) => `${el.props.hex.length}|${el.props.hex.slice(0, 200)}|${el.props.hex.slice(-200)}|${el.props.clock}|${el.props.VDD}`
+        criarExecucao: (el) => (el.props.hex ? new Atmega328(el.props.hex, { vdd: el.props.alim === 'ideal' ? S.valor(el.props.VDD) || 5 : 5, clock: S.valor(el.props.clock) || 16e6 }) : null),
+        chaveExecucao: (el) => `${el.props.hex.length}|${el.props.hex.slice(0, 200)}|${el.props.hex.slice(-200)}|${el.props.clock}|${el.props.VDD}|${el.props.alim}`
     };
 
     /**
@@ -447,26 +540,68 @@ void loop() {
                 if (!d || !d.criarExecucao) return;
                 vivos.add(el.id);
                 const ch = d.chaveExecucao(el);
-                if (!this.exec[el.id] || this.exec[el.id].chave !== ch) this.exec[el.id] = { chave: ch, x: d.criarExecucao(el) };
+                if (!this.exec[el.id] || this.exec[el.id].chave !== ch) this.exec[el.id] = { chave: ch, x: d.criarExecucao(el), el, d, alim: alimDe(el), ligado: false, rodou: false };
+                else this.exec[el.id].el = el;
             });
             Object.keys(this.exec).forEach((id) => { if (!vivos.has(id)) delete this.exec[id]; });
+        }
+        /**
+         * Alimentação lida no passo: tensão VCC–GND do chip (no resistor de consumo) e, nas placas, a da entrada (VIN/RAW/5V).
+         * Abaixo do mínimo o chip fica desligado (pinos em alta impedância) e reinicia quando a tensão volta; acima do máximo, queima.
+         */
+        alimentacao(ex, m, pap) {
+            const a = ex.alim, al = ex.estAlim || (ex.estAlim = { vcc: 0, vin: 0, liga: false, queimou: '', aviso: '' });
+            if (a.modo === 'ideal') { al.vcc = a.nominal; al.liga = true; al.aviso = ''; return al; }
+            const dif = (papel) => { const p = pap[papel] && m.prim(pap[papel]); return p ? m.v(p.nos[0]) - m.v(p.nos[1]) : 0; };
+            al.vcc = dif('carga'); al.vin = a.chip ? al.vcc : dif('entrada');
+            const fx = a.chip ? a.faixa : a.mcuFaixa, max = a.chip ? a.max : a.mcuMax;
+            if (!al.queimou) {
+                if (al.vcc > max) al.queimou = `${a.chip ? a.vcc : 'alimentação do chip'} chegou a ${fmt(al.vcc)} V (máx. ${fmt(max)} V)`;
+                else if (!a.chip && a.modo === 'pinos' && al.vin > a.lim[1]) al.queimou = `${a.entrada} = ${fmt(al.vin)} V passou do máximo de ${fmt(a.lim[1])} V (regulador)`;
+            }
+            al.liga = !al.queimou && al.vcc >= fx[0];
+            al.aviso = '';
+            if (al.liga) {
+                if (a.chip && a.rec && (al.vcc < a.rec[0] || al.vcc > a.rec[1])) al.aviso = `${a.vcc} = ${fmt(al.vcc)} V: fora do recomendado (${fmt(a.rec[0])}–${fmt(a.rec[1])} V)`;
+                else if (!a.chip && a.modo === 'pinos' && (al.vin < a.faixa[0] - 0.05 || al.vin > a.faixa[1] + 0.05)) al.aviso = `${a.entrada} = ${fmt(al.vin)} V: fora do recomendado (${fmt(a.faixa[0])}–${fmt(a.faixa[1])} V)`;
+            }
+            return al;
         }
         /** Chamado pelo motor depois de cada passo. net = netlist (papéis dos pinos). */
         passo(m, net, dt) {
             Object.entries(this.exec).forEach(([id, ex]) => {
+                const pap = (net.papeis && net.papeis[id]) || {};
+                const al = this.alimentacao(ex, m, pap);
+                const pinos = Object.entries(pap).filter(([papel]) => papel.startsWith('pino'));
+                if (!al.liga) { // desligado: pinos em alta impedância; volta do começo quando a tensão voltar
+                    if (ex.ligado && ex.rodou) ex.reiniciar = true;
+                    ex.ligado = false;
+                    pinos.forEach(([, nome]) => { const p = m.prim(nome); if (p) { p.modo = 'entrada'; p.valor = 0; } });
+                    return;
+                }
+                if (ex.reiniciar) { ex.x = ex.d.criarExecucao(ex.el); ex.reiniciar = false; }
+                ex.ligado = true;
                 const x = ex.x;
                 if (!x) return;
-                const pap = (net.papeis && net.papeis[id]) || {};
-                x.lerTensao = (num) => { const p = pap['pino' + num] && m.prim(pap['pino' + num]); return p ? m.v(p.nos[0]) : 0; };
+                ex.rodou = true;
+                const vcc = al.vcc;
+                if (x.op) x.op.vdd = vcc;
+                if (x.adc) x.adc.avcc = vcc;
+                x.lerTensao = (num) => { const p = pap['pino' + num] && m.prim(pap['pino' + num]); return p ? m.v(p.nos[0]) - m.v(p.nos[1]) : 0; };
                 x.avancar(m.t, dt);
-                Object.entries(pap).forEach(([papel, nome]) => {
-                    if (!papel.startsWith('pino')) return;
+                pinos.forEach(([papel, nome]) => {
                     const p = m.prim(nome), s = x.saida(parseInt(papel.slice(4), 10), m.t);
-                    if (p) { p.modo = s.modo; p.valor = s.alto ? p.vdd : 0; }
+                    if (p) { p.vdd = vcc; p.modo = s.modo; p.valor = s.alto ? vcc : 0; }
                 });
             });
         }
-        estado(id) { const ex = this.exec[id]; return ex && ex.x ? { erro: ex.x.erro, fim: ex.x.fim, serial: ex.x.serial, lcd: ex.x.lcd ? ex.x.lcd.txt.slice() : null } : null; }
+        estado(id) {
+            const ex = this.exec[id];
+            if (!ex) return null;
+            const al = ex.estAlim && ex.alim.modo !== 'ideal' ? Object.assign({}, ex.estAlim) : null;
+            if (!ex.x) return al ? { alim: al } : null;
+            return { erro: ex.x.erro, fim: ex.x.fim, serial: ex.x.serial, lcd: ex.x.lcd ? ex.x.lcd.txt.slice() : null, alim: al };
+        }
         /** Texto digitado no monitor serial: vai para Serial.read()/available() do firmware (e para a USART do Uno). */
         enviar(id, texto) {
             const ex = this.exec[id], x = ex && ex.x;
@@ -481,7 +616,7 @@ void loop() {
     // .hex de exemplo (pisca D13 a cada ~0,26 s), montado por tests/gerar-hex-pisca.js
     const HEX_PISCA = ':1000000000E204B910E225B1212725B935E140E02D\n:1000100050E05A95F1F74A95D9F73A95C1F7F3CFE1\n:00000001FF';
 
-    const API = { FirmwareC, Atmega328, Gerente, lerHex, numeroPino, FIRMWARE_PADRAO, NOMES_UNO, HEX_PISCA, placaDe, geometriaPlaca };
+    const API = { FirmwareC, Atmega328, Gerente, alimDe, lerHex, numeroPino, FIRMWARE_PADRAO, NOMES_UNO, HEX_PISCA, placaDe, geometriaPlaca };
     if (nodeJS) module.exports = API;
     else raiz.MCU = API;
 })(typeof window !== 'undefined' ? window : globalThis);

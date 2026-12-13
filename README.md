@@ -38,6 +38,9 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
   O firmware (setup/loop, digitalWrite, analogRead, PWM, delay, `Serial.print/println`, printf) usa os nomes da placa
   (`D13`, `A0`, `GPIO2`, `PC13`, `RB0`, `LED_BUILTIN`...), com ADC de 10 ou 12 bits e a tensão da placa (5 V ou 3,3 V).
   E o **Arduino Uno emulado** (ATmega328P) roda o .hex do Arduino IDE.
+  **Precisa de alimentação:** placas pelo VIN (faixa no bloco, ex.: Uno/Nano 7–12 V, máx. 20 V; ESP32 4,5–9 V), com regulador e
+  saídas 5V/3V3 reais; chips pelos pinos VCC/GND com a faixa da folha de dados. Sem tensão não liga, acima do máximo queima;
+  também dá para alimentar pelo USB ou usar alimentação ideal.
 - **🟫 Placa perfurada 10 × 10 cm:** monta o esquema numa placa de 34 × 34 furos (1.156) de ~1 mm a 2,54 mm, com os 4 barramentos das bordas
   (fontes contínuas num borne de canto de 5,08 mm, faixas rotuladas +5V/GND), as pegadas dos
   componentes, dos CIs (DIP, TO-92, TO-220, optoacopladores) e das placas de microcontrolador (ESP32, NodeMCU e Blue Pill
@@ -45,7 +48,7 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
   as ligações são refeitas sozinhas (o que não tiver caminho vira jumper). Bornes com passo e número de vias à escolha
   (KRE/KF301 de 5,08 mm, 2,54, 7,62...), que encaixam nos cantos ou ficam sobre os barramentos laterais; fontes de mesma tensão
   num borne só; nomes que se reorganizam sozinhos e podem ser arrastados; trilhas que podem ser arrastadas e que nunca encostam em outra
-  ligação (sem caminho com folga, a ligação vira fio por cima, em laranja). Imprime em 1:1 o lado dos componentes (top),
+  ligação (sem caminho com folga, a ligação vira fio por cima, em laranja); trilha pode passar por baixo de uma peça, que fica em cinza claro. Imprime em 1:1 o lado dos componentes (top),
   o lado da solda espelhado e a lista de materiais; baixa os dois lados em SVG. As posições ficam salvas no circuito.
 - **Alta frequência (até 100 MHz):** passo de tempo `auto` (1/50 do período do sinal mais rápido), velocidades de 10 µs a 1 ns
   simulados por segundo, osciloscópio a partir de 1 ns/div e matriz fatorada uma vez só nos circuitos lineares. Exemplo:

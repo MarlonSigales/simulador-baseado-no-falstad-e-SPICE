@@ -1049,6 +1049,8 @@ void loop() {
         abrirDados(d, silencioso) {
             if (!d || !Array.isArray(d.els)) { this.aviso('Arquivo de circuito inválido.'); return; }
             this.ed.els = d.els.filter((e) => C.DEFS[e.tipo]);
+            // arquivos de antes da alimentação obrigatória: o microcontrolador continua com a fonte interna ideal
+            this.ed.els.forEach((e) => { if ((e.tipo === 'mcu' || e.tipo === 'arduino') && e.props && e.props.alim === undefined) e.props.alim = 'ideal'; });
             this.dt = d.dt > 0 ? d.dt : 10e-6;
             this.dtAuto = !!d.dtAuto;
             this.perfTrilhas = d.perfTrilhas || null;

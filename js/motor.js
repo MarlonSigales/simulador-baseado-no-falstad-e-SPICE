@@ -334,10 +334,11 @@
                     case 'PINO': {
                         // pino de microcontrolador: saída = fonte (ideal ou com Rout); entrada = corrente zero (+ pull-up)
                         const k = N + e.ramo;
-                        if (e.modo === 'saida' && !(e.rout > 0)) { ar(p, k, 1); ra(k, p, 1); b[k] = e.valor; break; }
+                        // referência = nos[1] (GND do chip; 0 nos blocos com alimentação ideal)
+                        if (e.modo === 'saida' && !(e.rout > 0)) { ar(p, k, 1); ar(q, k, -1); ra(k, p, 1); ra(k, q, -1); b[k] = e.valor; break; }
                         A[k * n + k] = 1; b[k] = 0;
                         const g = e.modo === 'saida' ? 1 / e.rout : e.modo === 'pullup' ? 1 / e.rpu : 0;
-                        if (g) { a(p, p, g); if (p > 0) b[p - 1] += g * (e.modo === 'saida' ? e.valor : e.vdd); }
+                        if (g) { cond(p, q, g); fonteI(q, p, g * (e.modo === 'saida' ? e.valor : e.vdd)); }
                         break;
                     }
                     case 'K2': {
@@ -540,7 +541,7 @@
                     case 'QJ': { const [Q] = cargaJuncao(e, v); e.i = (2 / dt) * (Q - e.qant) - e.iant; e.qant = Q; e.iant = e.i; e.vant = v; break; }
                     case 'VD': e.i = -this.x[N + e.ramo]; break;
                     case 'PINO': {
-                        const vp = this.v(p);
+                        const vp = this.v(p) - this.v(q);
                         e.i = e.modo === 'saida' ? (e.rout > 0 ? (e.valor - vp) / e.rout : -this.x[N + e.ramo]) : e.modo === 'pullup' ? (e.vdd - vp) / e.rpu : 0;
                         break;
                     }

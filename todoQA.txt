@@ -144,6 +144,23 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    apagado. No Gerber, os fios por cima vão para o cobre de cima (F_Cu) e as trilhas para o de baixo (B_Cu).
 68 [resolvido 12/12/2026] Esquema: ponto (pino ou ponta) em cima de um fio sem estar ligado aparece com anel laranja; um clique liga
    (o fio é dividido ali; entra no Ctrl+Z).
+69 [resolvido 12/12/2026] Microcontrolador precisa de alimentação. Placas de desenvolvimento pelo VIN (RAW na Pro Mini, 5V no ESP32
+   DevKitC, Wemos e Blue Pill), com a faixa escrita no bloco e no campo "Alimentação": Uno/Nano/Mega 7–12 V (máx. 20 V); Pro Mini
+   5,3–12 V (máx. 16 V); ESP32 e NodeMCU 4,5–9 V (máx. 12 V, AMS1117); Wemos e Blue Pill 4–5,5 V (máx. 6 V). Reguladores lineares
+   (saída = mín(entrada − queda, nominal), só fornecem corrente; entrada consome o que sai + 2 mA) e consumo típico da placa; 5V e 3V3
+   da placa viram saídas reais (ou entradas, se alimentadas de fora). Chips DIP pelos pinos VCC/VDD e GND/VSS, com a faixa da folha de
+   dados (ATmega328P 1,8–5,5 V, máx. 6 V; PIC16F877A 4,0–5,5 V, máx. 7,5 V...). Bloco genérico e Uno (.hex) ganharam pinos VCC e GND.
+   Abaixo do mínimo: não liga (pinos soltos) e reinicia o firmware quando a tensão volta; fora do recomendado: aviso laranja; acima
+   do máximo: "queimado" até reiniciar a simulação. Saída alta = VCC real; pinos e ADC referidos ao GND do chip. Opções: pelo USB
+   (5 V) e "ideal" (como antes); arquivos antigos abrem em "ideal". Valores de placas genéricas (ESP/Wemos/Blue Pill) marcados conferir.
+70 [resolvido 12/12/2026] Placa perfurada: trilha pode passar por baixo de uma peça (a peça serve de ponte/jumper); essa peça é
+   desenhada em cinza claro com corpo transparente (a trilha aparece) e há aviso com a lista das peças.
+
+=== QA (12/12/2026, 9ª rodada)
+- 82 de 82 testes (novos: Nano com VIN 9 V → 5 V ≈ 4,98 V e pisca; VIN 0 não liga; VIN 5,5 V liga com aviso e 5 V ≈ 4,4 V; VIN 25 V
+  queima; USB liga sem VIN; ideal roda sem fonte; ATmega328P com 5/3,3 V dá saída alta = VCC, 1,5 V desligado, 7 V queimado; peça
+  com trilha por baixo marcada em cinza claro). Playwright: exemplos de MCU alimentados (Nano por 9 V no VIN, Uno por 5 V no VCC),
+  VIN = 0 mostra "sem alimentação"; campo Alimentação com a faixa; placa do emissor comum com R1, R3, R5 e V3 em cinza; sem erros.
 
 === QA (12/12/2026, 8ª rodada)
 - 79 de 79 testes (novo: nenhuma trilha de baixo encosta em outra ligação nos 10 exemplos; Gerber com F_Cu). Playwright: anel

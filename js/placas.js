@@ -138,6 +138,46 @@
     };
     Object.entries(PLACAS).forEach(([k, p]) => { p.id = k; });
 
+    // ------------------------------------------------------------ alimentação
+    // Placas de desenvolvimento: entrada (VIN/RAW/5V) → regulador(es) → trilho do microcontrolador.
+    //   faixa = recomendada pelo fabricante; lim = abaixo de lim[0] o regulador não segura a saída, acima de lim[1] queima.
+    //   queda = tensão mínima entrada−saída do regulador (dropout); i = consumo típico da placa parada (A).
+    // Chips: faixa de funcionamento (folha de dados), rec = recomendada para o clock usual, max = máximo absoluto.
+    const AVR_BOARD = { faixa: [7, 12], lim: [6, 20], mcuFaixa: [2.7, 5.5], mcuMax: 6, nota: 'regulador NCP1117/LM1117 de 5 V; abaixo de 7 V no VIN o 5 V cai' };
+    const AMS1117_33 = { faixa: [4.5, 9], lim: [4.3, 12], regs: (de) => [{ de, para: '3V3', v: 3.3, queda: 1.1 }], nota: 'regulador AMS1117-3.3 (queda ≈ 1,1 V); 5 V é o usual — conferir a sua placa' };
+    const LDO_33_6V = { faixa: [4, 5.5], lim: [3.6, 6], regs: (de) => [{ de, para: '3V3', v: 3.3, queda: 0.25 }], nota: 'regulador LDO pequeno (máx. 6 V na entrada) — conferir a sua placa' };
+    const ALIMENTACAO = {
+        uno: Object.assign({ entrada: 'VIN', regs: [{ de: 'VIN', para: '5V', v: 5, queda: 1.1 }, { de: '5V', para: '3V3', v: 3.3, queda: 0.3 }], mcu: '5V', usb: '5V', i: 0.045, extra: { IOREF: '5V' } }, AVR_BOARD),
+        nano: Object.assign({ entrada: 'VIN', regs: [{ de: 'VIN', para: '5V', v: 5, queda: 1.1 }, { de: '5V', para: '3V3', v: 3.3, queda: 0.3 }], mcu: '5V', usb: '5V', i: 0.02 }, AVR_BOARD),
+        mega: Object.assign({ entrada: 'VIN', regs: [{ de: 'VIN', para: '5V', v: 5, queda: 1.1 }, { de: '5V', para: '3V3', v: 3.3, queda: 0.3 }], mcu: '5V', usb: '5V', i: 0.07, extra: { IOREF: '5V' } }, AVR_BOARD),
+        promini: { entrada: 'RAW', faixa: [5.3, 12], lim: [5.3, 16], regs: [{ de: 'RAW', para: 'VCC', v: 5, queda: 0.3 }], mcu: 'VCC', usb: null, i: 0.015, mcuFaixa: [2.7, 5.5], mcuMax: 6, nota: 'regulador MIC5205 de 5 V (versão 5 V/16 MHz); sem USB na placa' },
+        esp32_30: Object.assign({ entrada: 'VIN', mcu: '3V3', usb: 'VIN', i: 0.06, mcuFaixa: [3.0, 3.6], mcuMax: 3.6 }, AMS1117_33, { regs: AMS1117_33.regs('VIN') }),
+        esp32_38: Object.assign({ entrada: '5V', mcu: '3V3', usb: '5V', i: 0.06, mcuFaixa: [3.0, 3.6], mcuMax: 3.6 }, AMS1117_33, { regs: AMS1117_33.regs('5V') }),
+        nodemcu_v2: Object.assign({ entrada: 'VIN', mcu: '3V3', usb: 'VIN', i: 0.07, mcuFaixa: [2.5, 3.6], mcuMax: 3.6 }, AMS1117_33, { regs: AMS1117_33.regs('VIN') }),
+        nodemcu_v3: Object.assign({ entrada: 'VIN', mcu: '3V3', usb: 'VIN', i: 0.07, mcuFaixa: [2.5, 3.6], mcuMax: 3.6, extra: { VU: 'VIN' } }, AMS1117_33, { regs: AMS1117_33.regs('VIN') }),
+        wemos_d1mini: Object.assign({ entrada: '5V', mcu: '3V3', usb: '5V', i: 0.07, mcuFaixa: [2.5, 3.6], mcuMax: 3.6 }, LDO_33_6V, { regs: LDO_33_6V.regs('5V') }),
+        bluepill: Object.assign({ entrada: '5V', mcu: '3V3', usb: '5V', i: 0.03, mcuFaixa: [2.0, 3.6], mcuMax: 4.0 }, LDO_33_6V, { regs: LDO_33_6V.regs('5V') }),
+        atmega328p: { chip: true, vcc: 'VCC', faixa: [1.8, 5.5], rec: [4.5, 5.5], max: 6, i: 0.01, nota: '16 MHz pede 4,5–5,5 V' },
+        attiny85: { chip: true, vcc: 'VCC', faixa: [2.7, 5.5], rec: [4.5, 5.5], max: 6, i: 0.008 },
+        atmega32: { chip: true, vcc: 'VCC', faixa: [2.7, 5.5], rec: [4.5, 5.5], max: 6, i: 0.012, nota: 'ATmega32A: 2,7–5,5 V; ATmega16 antigo: 4,5–5,5 V' },
+        pic16f877a: { chip: true, vcc: 'VDD', faixa: [4.0, 5.5], rec: [4.5, 5.5], max: 7.5, i: 0.003 },
+        pic18f4550: { chip: true, vcc: 'VDD', faixa: [4.2, 5.5], rec: [4.5, 5.5], max: 7.5, i: 0.005 },
+        pic16f628a: { chip: true, vcc: 'VDD', faixa: [3.0, 5.5], rec: [4.5, 5.5], max: 6.5, i: 0.002 },
+        pic12f675: { chip: true, vcc: 'VDD', faixa: [2.0, 5.5], rec: [4.5, 5.5], max: 6.5, i: 0.001 }
+    };
+    /** Alimentação da placa/chip. Genérico: faixa em torno do VDD escolhido. */
+    function alimentacao(p, vddGenerico) {
+        if (p && ALIMENTACAO[p.id]) return ALIMENTACAO[p.id];
+        const v = vddGenerico || (p && p.vdd) || 5;
+        return { chip: true, vcc: 'VCC', faixa: [+(0.6 * v).toFixed(2), +(1.1 * v).toFixed(2)], rec: [+(0.9 * v).toFixed(2), +(1.1 * v).toFixed(2)], max: +(1.2 * v).toFixed(2), i: 0.01 };
+    }
+    const fmtV = (x) => String(+x.toFixed(2)).replace('.', ',');
+    /** Texto curto da faixa: "VIN 7–12 V (máx. 20 V)" ou "VCC 1,8–5,5 V (máx. 6 V)". */
+    function textoAlim(a) {
+        return a.chip ? `${a.vcc} ${fmtV(a.faixa[0])}–${fmtV(a.faixa[1])} V (máx. ${fmtV(a.max)} V)`
+            : `${a.entrada} ${fmtV(a.faixa[0])}–${fmtV(a.faixa[1])} V (máx. ${fmtV(a.lim[1])} V)`;
+    }
+
     /** Pinos em ordem física, com posição na grade (0,1") e lado no desenho da caixa. */
     function pinosFisicos(p) {
         if (p.dip) {
@@ -187,7 +227,7 @@
         return m;
     }
 
-    const API = { PLACAS, FAMILIAS, pinosFisicos, contorno, comLargura, largura, idPino, tipoPino, temADC, macros };
+    const API = { PLACAS, FAMILIAS, ALIMENTACAO, alimentacao, textoAlim, fmtV, pinosFisicos, contorno, comLargura, largura, idPino, tipoPino, temADC, macros };
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
     else raiz.Placas = API;
 })(typeof window !== 'undefined' ? window : globalThis);

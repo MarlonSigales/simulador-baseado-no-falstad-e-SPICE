@@ -422,6 +422,43 @@ teste('Microcontrolador (C): pisca o LED no tempo simulado e lê A0', () => {
     perto(meio, 0.176, 0.01, 'meio período');
 });
 
+teste('Alimentação do microcontrolador: Nano pelo VIN (7–12 V), sem tensão não liga, acima de 20 V queima; modo ideal como antes', () => {
+    const roda = (vin, alim) => {
+        const ex = EXEMPLOS.find((e) => e.id === 'mcu-pisca'), els = comIds(ex.els, ex.ligar);
+        els.find((e) => e.tipo === 'trilho' && e.props.V === '9').props.V = String(vin);
+        const mcu = els.find((e) => e.tipo === 'mcu'); if (alim) mcu.props.alim = alim;
+        const net = Circuito.construir(els, lib()), m = new Motor(net), g = new MCU.Gerente();
+        g.sincronizar(els); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);
+        const led = els.find((e) => e.tipo === 'led'); let aceso = 0;
+        for (let i = 0; i < 4000; i++) { m.passo(50e-6); if (m.prim(net.primDe[led.id]).i > 1e-3) aceso++; }
+        return { st: g.estado(mcu.id), aceso, v5: m.v(net.pinos[mcu.id][Comp.DEFS.mcu.nomesPinosDe(mcu).indexOf('5V')]) - m.v(net.pinos[mcu.id][Comp.DEFS.mcu.nomesPinosDe(mcu).indexOf('GND')]) };
+    };
+    let r = roda(9);
+    ok(r.st.alim.liga && !r.st.alim.aviso, JSON.stringify(r.st.alim)); perto(r.v5, 5, 0.1, '5 V da placa com VIN = 9 V'); ok(r.aceso > 100, 'LED pisca');
+    r = roda(0); ok(!r.st.alim.liga && r.aceso === 0, 'sem VIN não liga'); perto(r.v5, 0, 0.05, 'sem 5 V');
+    r = roda(5.5); ok(r.st.alim.liga && /fora do recomendado/.test(r.st.alim.aviso), 'VIN 5,5 V liga com aviso: ' + JSON.stringify(r.st.alim)); perto(r.v5, 4.45, 0.15, '5 V cai com VIN baixo');
+    r = roda(25); ok(r.st.alim.queimou && !r.st.alim.liga, 'VIN 25 V queima');
+    r = roda(0, 'usb'); ok(r.st.alim.liga && r.aceso > 100, 'pelo USB liga sem VIN');
+    r = roda(0, 'ideal'); ok(!r.st.alim && r.aceso > 100, 'ideal: roda sem alimentação');
+});
+teste('Alimentação de chip: ATmega328P liga a partir de 1,8 V (aviso abaixo de 4,5 V), queima acima de 6 V; saída alta = VCC', () => {
+    const roda = (vcc) => {
+        const cod = 'void setup(){ pinMode(13, OUTPUT); digitalWrite(13, HIGH); }\nvoid loop(){ delay(1); }\n';
+        const el = { tipo: 'mcu', pos: [400, 300], rot: 0, props: Object.assign({}, Comp.DEFS.mcu.props, { placa: 'atmega328p', firmware: cod }) };
+        const nomes = Comp.DEFS.mcu.nomesPinosDe(el), i = (n) => nomes.findIndex((x) => x.split('/')[0] === n);
+        const c = emVolta(el, [[i('VCC'), { tipo: 'fonteV', props: { V: String(vcc) } }], [i('GND'), { tipo: 'fio', props: {} }], [i('PB5'), { tipo: 'resistor', props: { R: '10k' } }]], lib());
+        c.ger[0].p.reverse();
+        const net = Circuito.construir(c.els, lib()), m = new Motor(net), g = new MCU.Gerente();
+        g.sincronizar(c.els); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);
+        rodar(m, 5e-5, 0.01);
+        return { al: g.estado(c.central.id).alim, v13: m.v(net.pinos[c.central.id][i('PB5')]) };
+    };
+    let r = roda(5); ok(r.al.liga && !r.al.aviso); perto(r.v13, 5, 0.05, 'D13 alto com 5 V');
+    r = roda(3.3); ok(r.al.liga && /fora do recomendado/.test(r.al.aviso), JSON.stringify(r.al)); perto(r.v13, 3.3, 0.05, 'D13 alto = 3,3 V');
+    r = roda(1.5); ok(!r.al.liga); perto(r.v13, 0, 0.05, 'desligado: pino solto');
+    r = roda(7); ok(r.al.queimou, 'queima com 7 V');
+});
+
 teste('Microcontrolador (C): PWM no filtro RC dá a média', () => {
     const s = simMCU('mcu-pwm');
     s.rodar(0.075); // 1º ciclo (0–40 ms) é 0; depois 16/255
@@ -609,8 +646,8 @@ teste('MCU com placa ESP32: ADC de 12 bits a 3,3 V lê 1,65 V como ≈ 2047', ()
     const cod = 'int v=0;\nvoid setup(){ Serial.begin(115200); }\nvoid loop(){ v = analogRead(34); Serial.println(v); delay(2); }\n';
     const nomes = MCU.geometriaPlaca(MCU.placaDe({ props: { placa: 'esp32_30' } })).nomes;
     const c = emVolta({ tipo: 'mcu', pos: [400, 300], rot: 0, props: { placa: 'esp32_30', firmware: cod } },
-        [[nomes.indexOf('D34'), { tipo: 'fonteV', props: { V: '1.65' } }]], L);
-    c.ger[0].p.reverse(); // + no pino
+        [[nomes.indexOf('D34'), { tipo: 'fonteV', props: { V: '1.65' } }], [nomes.indexOf('VIN'), { tipo: 'fonteV', props: { V: '5' } }], [nomes.indexOf('GND'), { tipo: 'fio', props: {} }]], L);
+    c.ger[0].p.reverse(); c.ger[1].p.reverse(); // + no pino
     const net = Circuito.construir(c.els, L), m = new Motor(net), g = new MCU.Gerente();
     g.sincronizar(c.els); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);
     rodar(m, 5e-5, 0.02);
@@ -849,6 +886,15 @@ teste('Trilhas não encostam: embaixo, furo de trilha não fica ao lado de trilh
     }
     const ex = EXEMPLOS.find((e) => e.id === 'emissor-comum'), g = PF.gerber(PF.montar(comIds(ex.els, ex.ligar), lib(), { auto: true }));
     ok(g['placa-F_Cu.gtl'] && /M02\*/.test(g['placa-F_Cu.gtl']), 'cobre de cima no Gerber');
+});
+teste('Placa perfurada: peça com trilha passando por baixo (ponte) é desenhada em cinza claro', () => {
+    const ex = EXEMPLOS.find((e) => e.id === 'emissor-comum'), els = comIds(ex.els, ex.ligar), p = PF.montar(els, lib(), {});
+    const pt = PF.pecasSobreTrilhas(p);
+    ok(pt.size > 0, 'nenhuma peça com trilha por baixo');
+    const svg = PF.svg(p, {}), ref = [...pt][0].ref;
+    ok(new RegExp(`data-ref="${ref}"[^>]*data-ponte="1"`).test(svg), 'marcada no desenho');
+    ok(/#b4b4b4/.test(svg), 'cinza claro');
+    ok(p.avisos.some((a) => /serve de ponte/.test(a)), 'aviso');
 });
 teste('Placa perfurada: nomes das peças ficam dentro da placa mesmo com a peça encostada na borda', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'led'), els = comIds(ex.els, ex.ligar);

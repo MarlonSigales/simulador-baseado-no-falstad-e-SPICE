@@ -119,7 +119,7 @@
         ,
         {
             id: 'mcu-pisca', nome: 'Arduino Nano (firmware em C): pisca LED e lê potenciômetro',
-            dica: 'Duplo clique no Nano abre as propriedades; "Editar o firmware" mostra o C. Gire o potenciômetro (roda do mouse em cima dele) e o LED pisca mais devagar.',
+            dica: 'O Nano é alimentado por 9 V no VIN (faixa recomendada 7–12 V). Duplo clique no Nano abre as propriedades; "Editar o firmware" mostra o C. Gire o potenciômetro (roda do mouse em cima dele) e o LED pisca mais devagar.',
             passo: 50e-6, velocidade: '0.1', osc: [{ el: 1, g: 'V' }],
             els: [
                 u('mcu', 320, 240, 0, { placa: 'nano' }),
@@ -129,9 +129,11 @@
                 b('fio', 160, 176, 160, 256),
                 u('potenciometro', 160, 288, 0, { R: '10k', pos: '0.3' }),
                 u('terra', 112, 288),
-                u('trilho', 208, 288, 0, { forma: 'dc', V: '5' })
+                u('trilho', 208, 288, 0, { forma: 'dc', V: '5' }),
+                u('trilho', 192, 352, 0, { forma: 'dc', V: '9' }),
+                u('terra', 416, 304)
             ],
-            ligar: [[0, 'D13', [208, 128]], [0, 'A0', [160, 176]]]
+            ligar: [[0, 'D13', [208, 128]], [0, 'A0', [160, 176]], [0, 'VIN', [192, 352]], [0, 'GND', [416, 304], 1]]
         },
         {
             id: 'mcu-pwm', nome: 'Arduino Nano (firmware em C): PWM com filtro RC',
@@ -154,9 +156,11 @@ void loop() {
 ` }),
                 b('resistor', 448, 176, 544, 176, { R: '1k' }),
                 b('capacitor', 544, 176, 544, 256, { C: '10u' }),
-                u('terra', 544, 256)
+                u('terra', 544, 256),
+                u('trilho', 192, 352, 0, { forma: 'dc', V: '9' }),
+                u('terra', 416, 304)
             ],
-            ligar: [[0, 'D9', [448, 176]]]
+            ligar: [[0, 'D9', [448, 176]], [0, 'VIN', [192, 352]], [0, 'GND', [416, 304], 1]]
         },
         {
             id: 'mcu-servo-lcd', nome: 'Arduino Nano: servo e LCD pelo monitor serial (bibliotecas Servo e LiquidCrystal)',
@@ -196,9 +200,11 @@ void loop() {
 }
 ` }),
                 b('resistor', 448, 176, 448, 288, { R: '10k' }),
-                u('terra', 448, 288)
+                u('terra', 448, 288),
+                u('trilho', 192, 352, 0, { forma: 'dc', V: '9' }),
+                u('terra', 416, 304)
             ],
-            ligar: [[0, 'D9', [448, 176]]]
+            ligar: [[0, 'D9', [448, 176]], [0, 'VIN', [192, 352]], [0, 'GND', [416, 304], 1]]
         },
         {
             id: 'arduino-hex', nome: 'Arduino Uno emulado (ATmega328P) rodando um .hex',
@@ -208,8 +214,11 @@ void loop() {
                 u('arduino', 320, 224, 0, { hexExemplo: true }),
                 b('resistor', 384, 200, 512, 200, { R: '330' }),
                 b('led', 512, 200, 512, 288, { modelo: '', cor: 'verde', ajustes: '' }),
-                u('terra', 512, 288)
-            ]
+                u('terra', 512, 288),
+                u('trilho', 336, 96, 0, { forma: 'dc', V: '5' }),
+                u('terra', 336, 384)
+            ],
+            ligar: [[0, 'VCC', [336, 96]], [0, 'GND', [336, 384]]]
         }
     ];
 
@@ -229,10 +238,11 @@ void loop() {
             cont[l] = (cont[l] || 0) + 1;
             return Object.assign(JSON.parse(JSON.stringify(e)), { id: e.id || l + cont[l] });
         });
-        (ligar || []).forEach(([k, nome, alvo], n) => {
+        (ligar || []).forEach(([k, nome, alvo, ocorrencia], n) => {
             const el = lista[k], d = C && C.DEFS[el.tipo];
             const nomes = d.nomesPinosDe ? d.nomesPinosDe(el) : d.nomesPinos;
-            const i = nomes.findIndex((x) => x.split('/').some((y) => y.toUpperCase() === nome.toUpperCase()));
+            const iguais = nomes.map((x, j) => (x.split('/').some((y) => y.toUpperCase() === nome.toUpperCase()) ? j : -1)).filter((j) => j >= 0);
+            const i = iguais.length ? iguais[Math.min(ocorrencia || 0, iguais.length - 1)] : -1;
             if (i < 0) throw new Error(`exemplo: pino ${nome} não existe em ${el.id}`);
             lista.push({ id: 'WL' + (n + 1), tipo: 'fio', p: [C.pinos(el)[i].slice(), alvo.slice()], props: {} });
         });

@@ -327,6 +327,10 @@
             }
         });
         if (pontes.length) avisos.push('Faixas do barramento com a mesma rede: ligue-as com um fio no canto (tracejado azul).');
+        if (!tiras) {
+            const pt = pecasSobreTrilhas({ trilhas: lig.trilhas, pecas });
+            if (pt.size) avisos.push(`${pt.size} peça(s) com trilha passando por baixo (${[...pt].map((p) => p.ref).slice(0, 6).join(', ')}${pt.size > 6 ? '…' : ''}): a peça serve de ponte; desenho dela em cinza claro.`);
+        }
         return { N, M, W: tam.w, H: tam.h, nome: tam.nome, tamanho: tam.id, tipo: tiras ? 'tiras' : 'ilhas', pecas, trilhas: lig.trilhas, jumpers: lig.jumpers, cortes: lig.cortes || [],
             avisos, redes: lig.redes, faixas, barras: lig.barras || [], pontes, barramentos: usaBarr, rotFaixa };
     }
@@ -401,7 +405,36 @@
         });
     }
 
-    /** Liga os pads de cada rede por caminhos na grade de furos (busca em largura); o que não achar caminho vira jumper. */
+    /**
+     * Peças que têm trilha (de baixo ou fio por cima) passando sob o corpo, por furos que não são pinos delas:
+     * a peça serve de ponte (jumper) sobre a trilha.
+     */
+    function pecasSobreTrilhas(placa) {
+        const cel = new Map();
+        (placa.trilhas || []).forEach((t) => celulas(t.pontos).forEach(([x, y]) => cel.set(x + ',' + y, t.rede)));
+        const out = new Set();
+        if (!cel.size) return out;
+        (placa.pecas || []).forEach((pc) => {
+            if (pc.x === null || pc.fora || !pc.peg || !pc.peg.corpo) return;
+            const c = pc.peg.corpo, proprios = new Set(pc.peg.pads.map((p) => { const [a, b] = girarPad(p.dx, p.dy, pc.rot); return (pc.x + a) + ',' + (pc.y + b); }));
+            let x0, x1, y0, y1;
+            if (c.t === 'rect') {
+                const cs = [[c.x0, c.y0], [c.x1, c.y1]].map(([a, b]) => girarPad(a, b, pc.rot));
+                x0 = pc.x + Math.min(cs[0][0], cs[1][0]); x1 = pc.x + Math.max(cs[0][0], cs[1][0]);
+                y0 = pc.y + Math.min(cs[0][1], cs[1][1]); y1 = pc.y + Math.max(cs[0][1], cs[1][1]);
+            } else {
+                const [a, b] = girarPad(c.cx, c.cy, pc.rot);
+                x0 = pc.x + a - c.r; x1 = pc.x + a + c.r; y0 = pc.y + b - c.r; y1 = pc.y + b + c.r;
+            }
+            for (let x = Math.ceil(x0); x <= Math.floor(x1) && !out.has(pc); x++) {
+                for (let y = Math.ceil(y0); y <= Math.floor(y1); y++) {
+                    const k = x + ',' + y;
+                    if (cel.has(k) && !proprios.has(k)) { out.add(pc); break; }
+                }
+            }
+        });
+        return out;
+    }
     /** Células (furos) de uma polilinha de trilha. */
     function celulas(pontos) {
         const out = [];
@@ -660,20 +693,24 @@
             ocupados.push(melhor.r);
             return melhor;
         };
+        const sobTrilha = pecasSobreTrilhas(placa);
         placa.pecas.forEach((pc) => {
             if (pc.x === null || pc.fora) return;
-            const sel = opcoes.selecionada === pc.ref;
+            const sel = opcoes.selecionada === pc.ref, ponte = sobTrilha.has(pc);
             const pt = (dx, dy) => { const [a, b] = girarPad(dx, dy, pc.rot); return [X(pc.x + a), Y(pc.y + b)]; };
             const c = pc.peg.corpo;
-            const g = [`<g data-ref="${esc(pc.ref)}" style="cursor:move">`];
-            const cor = sel ? '#409580' : '#000', w = sel ? 0.35 : 0.22;
+            const g = [`<g data-ref="${esc(pc.ref)}" style="cursor:move"${ponte ? ' data-ponte="1"' : ''}>`];
+            // peça com trilha passando por baixo (ela serve de ponte): serigrafia em cinza claro e corpo transparente, para a trilha aparecer
+            const cor = sel ? '#409580' : ponte ? '#b4b4b4' : '#000', w = sel ? 0.35 : 0.22;
+            const fundo = ponte ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.75)';
+            const dica = ponte ? `<title>${esc(pc.ref)}: há trilha passando por baixo (a peça serve de ponte)</title>` : '';
             if (c.t === 'rect') {
                 const cs = [pt(c.x0, c.y0), pt(c.x1, c.y0), pt(c.x1, c.y1), pt(c.x0, c.y1)];
-                g.push(`<polygon points="${cs.map((p) => p.map((v) => v.toFixed(2)).join(',')).join(' ')}" fill="${c.modulo ? 'rgba(18,60,62,.06)' : 'rgba(255,255,255,.75)'}" stroke="${cor}" stroke-width="${w}"/>`);
+                g.push(`<polygon points="${cs.map((p) => p.map((v) => v.toFixed(2)).join(',')).join(' ')}" fill="${c.modulo ? 'rgba(18,60,62,.06)' : fundo}" stroke="${cor}" stroke-width="${w}">${dica}</polygon>`);
                 if (c.entalhe) { const [ex, ey] = pt(c.x0, (c.y0 + c.y1) / 2); g.push(`<circle cx="${ex}" cy="${ey}" r="0.6" fill="none" stroke="${cor}" stroke-width="${w}"/>`); }
             } else {
                 const [cx, cy] = pt(c.cx, c.cy);
-                g.push(`<circle cx="${cx}" cy="${cy}" r="${c.r * PASSO}" fill="rgba(255,255,255,.75)" stroke="${cor}" stroke-width="${w}"/>`);
+                g.push(`<circle cx="${cx}" cy="${cy}" r="${c.r * PASSO}" fill="${fundo}" stroke="${cor}" stroke-width="${w}">${dica}</circle>`);
             }
             if (pc.peg.faixa) { const [a, b] = [pt(pc.peg.pads[1].dx - 1.1, -0.45), pt(pc.peg.pads[1].dx - 1.1, 0.45)]; g.push(`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${cor}" stroke-width="0.5"/>`); }
             pc.peg.pads.forEach((p, i) => {
@@ -694,7 +731,7 @@
             g.push(`<text x="${lr.x.toFixed(2)}" y="${lr.y.toFixed(2)}" font-size="1.5" font-weight="bold" fill="${cor}" data-rotulo="ref" style="cursor:grab">${esc(pc.ref)}</text>`);
             if (valor) {
                 const lv = lugar(pc, cx, valor.length * 0.66 + 0.3, 1.0, ['abaixo', 'acima', 'direita', 'esquerda', 'dentro'], mr.valor);
-                g.push(`<text x="${lv.x.toFixed(2)}" y="${lv.y.toFixed(2)}" font-size="1.15" fill="#333" data-rotulo="valor" style="cursor:grab">${esc(valor)}</text>`);
+                g.push(`<text x="${lv.x.toFixed(2)}" y="${lv.y.toFixed(2)}" font-size="1.15" fill="${ponte ? '#a0a0a0' : '#333'}" data-rotulo="valor" style="cursor:grab">${esc(valor)}</text>`);
             }
             g.push('</g>');
             L.push(g.join(''));
@@ -900,7 +937,7 @@
         Object.entries(CANTOS).forEach(([k, c]) => { const [cx, cy] = c.pos(N, M), d = Math.abs(cx - x) + Math.abs(cy + 1 - y); if (d <= 4 && (!melhor || d < melhor.d)) melhor = { k, d }; });
         return melhor && melhor.k;
     }
-    const API = { simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
+    const API = { pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
     if (nodeJS) module.exports = API;
     else raiz.Perfurada = API;
 })(typeof window !== 'undefined' ? window : globalThis);
