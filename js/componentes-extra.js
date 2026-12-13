@@ -372,6 +372,47 @@
             spice() { return ''; }
         };
 
+        /**
+         * Caixa "fora da placa": tudo o que estiver dentro dela (motor, lâmpada, sensor, carga…) é ligado de fora da placa;
+         * na placa perfurada só entram os fios que cruzam a borda, num borne (uma via por ligação). A simulação não muda.
+         * Desenha-se arrastando; seleciona-se pela borda; o canto de baixo à direita muda o tamanho.
+         */
+        DEFS.externo = {
+            icone: '⬚', nome: 'Fora da placa (o que está dentro é saída; os fios que chegam viram borne)', curto: 'Fora da placa', grupo: 'ferramentas', bipolo: false,
+            props: { nome: 'SAÍDA', passo: '5.08', largura: '160', altura: '112' },
+            campos: [{ k: 'nome', r: 'Nome (vai no borne da placa)', texto: true }, { k: 'passo', r: 'Passo do borne na placa', tipo: 'sel', op: PASSOS_BORNE },
+                { k: 'largura', r: 'Largura', u: 'px' }, { k: 'altura', r: 'Altura', u: 'px' }],
+            dica: 'Os componentes inteiramente dentro da caixa ficam fora da placa perfurada; cada ligação que cruza a borda vira uma via de borne.',
+            criaArrastando: true,
+            pinos: () => [],
+            tam(el) { return [Math.max(32, parseFloat(el.props.largura) || 160), Math.max(32, parseFloat(el.props.altura) || 112)]; },
+            caixa(el) { const [w, h] = this.tam(el); return [el.pos[0], el.pos[1], w, h]; },
+            /** Seleção só pela borda (o que está dentro continua clicável); 'canto' = alça de tamanho. */
+            acerta(el, pt, tol) {
+                const [w, h] = this.tam(el), [x, y] = el.pos, [px, py] = pt;
+                if (Math.hypot(px - (x + w), py - (y + h)) < tol + 4) return 'canto';
+                const dentroX = px >= x - tol && px <= x + w + tol, dentroY = py >= y - tol && py <= y + h + tol;
+                const naBorda = (dentroY && (Math.abs(px - x) < tol || Math.abs(px - x - w) < tol)) || (dentroX && (Math.abs(py - y) < tol || Math.abs(py - y - h) < tol));
+                const noTitulo = px >= x && px <= x + Math.min(w, 150) && py >= y - 16 && py <= y;
+                return naBorda || noTitulo;
+            },
+            contem(el, pt) { const [w, h] = this.tam(el); return pt[0] > el.pos[0] && pt[0] < el.pos[0] + w && pt[1] > el.pos[1] && pt[1] < el.pos[1] + h; },
+            desenhar(g, el) {
+                const [w, h] = this.tam(el), [x, y] = el.pos;
+                g.save();
+                g.fillStyle = 'rgba(230,81,0,.04)'; g.fillRect(x, y, w, h);
+                g.strokeStyle = '#e65100'; g.lineWidth = 1.5; g.setLineDash([7, 4]); g.strokeRect(x, y, w, h); g.setLineDash([]);
+                g.fillStyle = '#e65100'; g.fillRect(x + w - 5, y + h - 5, 7, 7); // alça de tamanho
+                g.font = 'bold 11px Segoe UI, Roboto, Arial'; g.textBaseline = 'bottom'; g.textAlign = 'left';
+                g.fillText('⇢ fora da placa: ' + (el.props.nome || ''), x + 2, y - 2);
+                g.font = '9px Segoe UI, Roboto, Arial'; g.fillStyle = '#b35a1f'; g.textBaseline = 'top';
+                g.fillText('fios que cruzam a borda = borne', x + 4, y + 3);
+                g.restore();
+            },
+            prims() {},
+            spice(el) { return `* fora da placa: ${el.props.nome || ''}`; }
+        };
+
         DEFS.texto = {
             icone: 'T', nome: 'Texto', grupo: 'ferramentas', bipolo: false, tecla: 't',
             props: { texto: 'Texto', tamanho: '14' },

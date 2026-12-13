@@ -84,7 +84,15 @@
             for (const e of ordem) {
                 const d = C.DEFS[e.tipo];
                 if (d.bipolo) { if (this.distSeg(pt, e.p) < tol + (e.tipo === 'fio' ? 0 : 6)) return { el: e }; }
+                else if (d.acerta) continue; // caixas (fora da placa): só depois, e só pela borda
                 else { const [x, y, w, h] = this.caixa(e); if (pt[0] >= x && pt[0] <= x + w && pt[1] >= y && pt[1] <= y + h) return { el: e }; }
+            }
+            for (const e of ordem) {
+                const d = C.DEFS[e.tipo];
+                if (!d.acerta) continue;
+                const r = d.acerta.call(d, e, pt, tol);
+                if (r === 'canto') return { el: e, tamanho: true };
+                if (r) return { el: e };
             }
             return null;
         }
@@ -188,6 +196,9 @@
                 if (d.bipolo) {
                     const el = this.app.novo(fer, { p: [gp, gp.slice()] });
                     this.arrasto = { tipo: 'criar', el, inicio: gp, moveu: false };
+                } else if (d.criaArrastando) { // caixa: arrasta do canto de cima à esquerda até o de baixo à direita
+                    const el = this.app.novo(fer, { pos: gp, rot: 0 });
+                    this.arrasto = { tipo: 'tamanho', el, inicio: gp, criado: true, moveu: false };
                 } else {
                     const el = this.app.novo(fer, { pos: gp, rot: 0 });
                     this.arrasto = { tipo: 'mover', grupo: [el], el, ultimo: gp, criado: true, moveu: true };
@@ -195,6 +206,7 @@
                 return;
             }
             const h = this.acertar(pt, ev.ctrlKey || ev.metaKey);
+            if (h && h.tamanho) { this.app.antes(); this.selecionarSo(h.el); this.app.selecionou(h.el); this.arrasto = { tipo: 'tamanho', el: h.el, inicio: h.el.pos.slice(), moveu: false }; return; }
             if (h && h.ponta !== undefined) { this.app.antes(); this.selecionarSo(h.el); this.app.selecionou(h.el); this.arrasto = { tipo: 'ponta', el: h.el, ponta: h.ponta, moveu: false }; return; }
             if (h) {
                 if (ev.shiftKey) { // Shift+clique: põe/tira da seleção
@@ -229,7 +241,7 @@
                 Object.assign(a, { d, cx, cy });
                 return;
             }
-            if (!a) { const h = this.acertar(pt); this.cv.style.cursor = this.ferramenta !== 'selecionar' ? 'crosshair' : h ? (h.ponta !== undefined ? 'move' : (C.DEFS[h.el.tipo].clicavel ? 'pointer' : 'grab')) : 'default'; this.app.infoHover(h ? h.el : null, pt); return; }
+            if (!a) { const h = this.acertar(pt); this.cv.style.cursor = this.ferramenta !== 'selecionar' ? 'crosshair' : h ? (h.tamanho ? 'nwse-resize' : h.ponta !== undefined ? 'move' : (C.DEFS[h.el.tipo].clicavel ? 'pointer' : 'grab')) : 'default'; this.app.infoHover(h ? h.el : null, pt); return; }
             if (a.tipo === 'pan') { this.vista.ox = a.ox + ev.clientX - a.x; this.vista.oy = a.oy + ev.clientY - a.y; this.cv.style.cursor = 'grabbing'; return; }
             if (a.tipo === 'janela') { a.atual = pt; return; }
             if (a.tipo === 'area') {
@@ -244,6 +256,11 @@
                 // como no Falstad: ângulos retos por padrão (Shift solta)
                 if (!ev.shiftKey && a.el.tipo !== 'fio') { const dx = gp[0] - a.inicio[0], dy = gp[1] - a.inicio[1]; q = Math.abs(dx) >= Math.abs(dy) ? [gp[0], a.inicio[1]] : [a.inicio[0], gp[1]]; }
                 if (q[0] !== a.el.p[1][0] || q[1] !== a.el.p[1][1]) { a.el.p[1] = q; a.moveu = true; }
+                return;
+            }
+            if (a.tipo === 'tamanho') {
+                const w = Math.max(32, gp[0] - a.el.pos[0]), h = Math.max(32, gp[1] - a.el.pos[1]);
+                if (String(w) !== a.el.props.largura || String(h) !== a.el.props.altura) { a.el.props.largura = String(w); a.el.props.altura = String(h); a.moveu = true; }
                 return;
             }
             if (a.tipo === 'ponta') { if (gp[0] !== a.el.p[a.ponta][0] || gp[1] !== a.el.p[a.ponta][1]) { a.el.p[a.ponta] = gp; a.moveu = true; this.app.mudouTopologia(); } return; }
@@ -285,6 +302,9 @@
                 const d = C.DEFS[a.el.tipo];
                 if (d.clicavel) { this.app.antes(); d.clicar(a.el); this.app.mudouValor(a.el); }
                 else if (this.sels.size > 1) { this.selecionarSo(a.el); this.app.selecionou(a.el); }
+            } else if (a.tipo === 'tamanho') {
+                if (a.criado && !a.moveu) { a.el.props.largura = '160'; a.el.props.altura = '112'; } // só um clique: tamanho padrão
+                this.selecionarSo(a.el); this.app.selecionou(a.el); this.app.mudouTopologia();
             } else if (a.tipo === 'mover' && a.criado) { this.selecionarSo(a.el); this.app.selecionou(a.el); this.app.mudouTopologia(); this.app.jogo('desenhar'); }
             else if (a.tipo === 'ponta') {
                 const e = a.el;
@@ -321,7 +341,7 @@
                 g.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
             }
             g.restore();
-            const ordem = this.els.slice().sort((a, b) => (b.tipo === 'fio') - (a.tipo === 'fio'));
+            const ordem = this.els.slice().sort((a, b) => ((b.tipo === 'externo') * 2 + (b.tipo === 'fio')) - ((a.tipo === 'externo') * 2 + (a.tipo === 'fio')));
             for (const el of ordem) {
                 const d = C.DEFS[el.tipo];
                 if (!d) continue;

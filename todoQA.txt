@@ -182,6 +182,17 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    lista (tensão pelo fator de segurança); posição guardada no componente dono; botão "Desacoplamento" desliga.
    Corrigido junto: o bloco Arduino Uno (.hex) ligava os pinos da placa pela posição e não pelo nome.
 
+77 [resolvido 13/12/2026] Caixa "Fora da placa" (ferramenta ⬚): desenha-se arrastando no esquema; tudo o que estiver inteiro
+   dentro dela é saída/carga ligada de fora (motor, lâmpada, sensor…). Na placa perfurada essas peças não entram; cada ligação
+   que cruza a borda vira uma via de um borne (J1, J2…; até 12 vias por borne; passo escolhido na caixa), com o sinal escrito
+   (GND, nome do nó ou peça.pino). A simulação não muda. Seleciona-se pela borda (o de dentro continua clicável); a alça no
+   canto de baixo à direita muda o tamanho. Na lista de materiais o borne é dimensionado pela corrente das peças de fora.
+
+=== QA (13/12/2026, 12ª rodada)
+- 85 de 85 testes (novo: lâmpada dentro da caixa sai da placa, borne de 2 vias com LP1.1 e GND, 0,42 A × 1,25 → borne de
+  800 mA, simulação mantém a lâmpada, borda/meio/canto). Playwright: caixa desenhada com o mouse em volta do LED do exemplo
+  "led"; clique no LED dentro dela seleciona o LED; placa com J1 (GND, LED1.A); sem erros.
+
 === QA (13/12/2026, 11ª rodada)
 - 84 de 84 testes (novos: 9 V × 1,25 → capacitor de 16 V, 110 mW × 1,25 → 1/4 W, fator < 25 % vira 25 %, E24; desacoplamento
   em pisca (6), amp-op simétrico (V+ e V− ao terra, + no terra na fonte negativa), Uno, e desligável). Playwright: aba

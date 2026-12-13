@@ -939,6 +939,32 @@ teste('Placa perfurada: par de desacoplamento (10 µF eletrolítico + 10 nF cer�
     p = conta('arduino-hex');
     ok(p.pecas.filter((q) => q.extra).length === 4, 'Uno (.hex): par no 5V do Uno e no borne');
 });
+teste('Caixa "fora da placa": o que está dentro sai da placa e as ligações que cruzam a borda viram um borne', () => {
+    const els = comIds([
+        { tipo: 'trilho', pos: [96, 96], rot: 0, props: { forma: 'dc', V: '12' } },
+        { tipo: 'resistor', p: [[96, 96], [192, 96]], props: { R: '10' } },
+        { tipo: 'fio', p: [[192, 96], [400, 96]], props: {} },
+        { tipo: 'lampada', p: [[400, 96], [400, 192]], props: { Vn: '12', Pn: '5' } },
+        { tipo: 'fio', p: [[400, 192], [256, 192]], props: {} },
+        { tipo: 'terra', pos: [256, 192], rot: 0, props: {} },
+        { tipo: 'externo', pos: [352, 64], rot: 0, props: Object.assign({}, Comp.DEFS.externo.props, { nome: 'LÂMPADA', largura: '112', altura: '160' }) }
+    ]);
+    const p = PF.montar(els, lib(), {});
+    ok(!p.pecas.some((q) => q.el.tipo === 'lampada'), 'lâmpada fora da placa');
+    const j = p.pecas.find((q) => q.el.tipo === 'externo');
+    ok(j && j.peg.vias === 2 && j.peg.pads.map((x) => x.rede).includes('GND'), 'borne de 2 vias (lâmpada e GND)');
+    ok(j.x !== null && !p.avisos.some((a) => /Sem pegada/.test(a)), 'borne na placa');
+    const svg = PF.svg(p, {});
+    ok(/>LP1\.1</.test(svg) && />GND</.test(svg), 'sinal de cada via no borne');
+    const esf = { LP1: { vmax: 11.5, vrev: 0, imax: 0.42, i2: 0.4 * 0.4, iabs: 0.4, ppico: 4.8, energia: 4.6, t: 1, picos: 0 } };
+    const g = PF.legenda(p, esf).find((x) => x.tipo === 'Borne de saída');
+    ok(/borne 800\s?mA/.test(g.esp) && /LP1/.test(g.esp), '0,42 A × 1,25 → borne de 800 mA: ' + g.esp);
+    // a simulação não muda: a lâmpada continua no circuito
+    const net = Circuito.construir(els, lib()); ok(net.primDe.LP1, 'lâmpada simula');
+    // na caixa, a borda seleciona e o meio não
+    const D = Comp.DEFS.externo, cx = els.find((e) => e.tipo === 'externo');
+    ok(D.acerta(cx, [352, 120], 6) && !D.acerta(cx, [400, 140], 6) && D.acerta(cx, [464, 224], 6) === 'canto', 'borda/meio/canto');
+});
 teste('Placa perfurada: peça com trilha passando por baixo (ponte) é desenhada em cinza claro', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'emissor-comum'), els = comIds(ex.els, ex.ligar), p = PF.montar(els, lib(), {});
     const pt = PF.pecasSobreTrilhas(p);

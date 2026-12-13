@@ -51,7 +51,8 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
   ligação (sem caminho com folga, a ligação vira fio por cima, em laranja); trilha pode passar por baixo de uma peça, que fica em cinza claro. O nome fica dentro da peça (com +/− e o sinal de cada borne)
   e a lista de materiais vem dimensionada pela simulação (tensão, corrente, potência e frequência), com o valor comercial para
   comprar pelo menos 25 % acima (R, C e L na série E24). Cada alimentação, regulador, CI e microcontrolador ganha um par de
-  desacoplamento (10 µF eletrolítico + 10 nF cerâmico). Imprime em 1:1 o lado dos componentes (top),
+  desacoplamento (10 µF eletrolítico + 10 nF cerâmico). A caixa **Fora da placa** (⬚) marca no esquema o que é saída ligada
+  de fora (motor, lâmpada, sensor): essas peças não vão para a placa e só os fios que cruzam a borda viram um borne. Imprime em 1:1 o lado dos componentes (top),
   o lado da solda espelhado e a lista de materiais; baixa os dois lados em SVG. As posições ficam salvas no circuito.
 - **Alta frequência (até 100 MHz):** passo de tempo `auto` (1/50 do período do sinal mais rápido), velocidades de 10 µs a 1 ns
   simulados por segundo, osciloscópio a partir de 1 ns/div e matriz fatorada uma vez só nos circuitos lineares. Exemplo:

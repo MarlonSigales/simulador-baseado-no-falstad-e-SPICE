@@ -177,6 +177,52 @@
         }
     }
 
+    // ------------------------------------------------------------ fora da placa
+    /**
+     * Para cada caixa "fora da placa" (el.tipo 'externo'): as peças com todos os pinos dentro dela saem da placa, e cada rede
+     * que liga uma peça de dentro a uma de fora vira uma via de borne (até 12 por borne; mais que isso, outro borne).
+     * O borne guarda a posição na própria caixa (el.perfDesac['borneN']).
+     */
+    function foraDaPlaca(els, lib, r, rede, pecas, avisos) {
+        const caixas = els.filter((e) => e.tipo === 'externo');
+        if (!caixas.length) return;
+        const D = C.DEFS.externo, pinosDe = (el) => { try { return C.pinos(el, lib) || []; } catch (e) { return []; } };
+        const nomes = {};
+        els.forEach((el) => { if (el.tipo === 'rotuloNo' && r.pinos[el.id] && el.props.nome) nomes[rede(r.pinos[el.id][0])] = String(el.props.nome).trim(); });
+        const usados = new Set(pecas.map((pc) => pc.ref));
+        let nJ = 0;
+        const novoRef = () => { let k; do { k = 'J' + (++nJ); } while (usados.has(k)); usados.add(k); return k; };
+        caixas.forEach((cx) => {
+            const dentro = els.filter((el) => el !== cx && el.tipo !== 'externo' && !['fio', 'texto', 'terra', 'rotuloNo'].includes(el.tipo) && (() => { const ps = pinosDe(el); return ps.length && ps.every((p) => D.contem(cx, p)); })());
+            if (!dentro.length) return;
+            const ids = new Set(dentro.map((e) => e.id));
+            const fora = pecas.filter((pc) => ids.has(pc.el.id));
+            fora.forEach((pc) => { pecas.splice(pecas.indexOf(pc), 1); });
+            // redes dos de dentro, com o nome do primeiro pino que chega nelas
+            const ordem = [], sinal = {};
+            dentro.forEach((el) => {
+                const nos = r.pinos[el.id] || [], d = C.DEFS[el.tipo], nm = d.nomesPinosDe ? d.nomesPinosDe(el, lib) : d.nomesPinos || (/^(led|diodo|zener)$/.test(el.tipo) ? ['A', 'K'] : []);
+                nos.forEach((n, i) => { const k = rede(n); if (!k || sinal[k] !== undefined) return; ordem.push(k); sinal[k] = k === 'GND' ? 'GND' : nomes[k] || `${el.id}${nm[i] ? '.' + String(nm[i]).split('/')[0] : nos.length > 1 ? '.' + (i + 1) : ''}`; });
+            });
+            const naPlaca = new Set();
+            pecas.forEach((pc) => pc.peg.pads.forEach((p) => { if (p.rede) naPlaca.add(p.rede); }));
+            const cruzam = ordem.filter((k) => naPlaca.has(k));
+            if (!cruzam.length) { avisos.push(`Fora da placa (${cx.props.nome || cx.id}): ${dentro.map((e) => e.id).join(', ')} — nenhuma ligação com a placa.`); return; }
+            const passo = parseFloat(cx.props.passo) || 5.08, refs = [];
+            for (let i = 0; i < cruzam.length; i += 12) {
+                const grupo = cruzam.slice(i, i + 12), ref = novoRef();
+                const peg = bornePeg(grupo.length, passo, grupo.map(() => null), grupo.map((k) => sinal[k]));
+                peg.pads.forEach((p, j) => { p.rede = grupo[j]; p.pino = null; });
+                peg.valor = `${cx.props.nome || 'saída'} (${grupo.length} via${grupo.length > 1 ? 's' : ''})`;
+                const chave = 'borne' + i / 12, guard = cx.perfDesac && cx.perfDesac[chave];
+                const pc = { el: { id: ref, tipo: 'externo', props: cx.props }, peg, ref, x: null, y: null, rot: 0, extra: { dono: cx, chave, v: 0, onde: cx.props.nome }, externo: { caixa: cx, dentro: dentro.map((e) => e.id) } };
+                if (guard) { pc.x = guard.x; pc.y = guard.y; pc.rot = guard.rot || 0; }
+                pecas.push(pc); refs.push(ref);
+            }
+            avisos.push(`Fora da placa (${cx.props.nome || cx.id}): ${dentro.map((e) => e.id).join(', ')} ligados pelo borne ${refs.join(', ')} (${cruzam.map((k) => sinal[k]).join(', ')}).`);
+        });
+    }
+
     // ------------------------------------------------------------ desacoplamento
     const RE_REGULADOR = /(^|[^A-Z0-9])(78\d\d|78L\d\d|79\d\d|LM317|LM337|LM1117|AMS1117|LM2940|LM2937|LD1117|LP2950|MCP1700|HT73\d\d|REG|LDO)/i;
     const RE_VCC = /^(VCC|VDD|V\+|VS\+?|VIN|AVCC|VCC\d|VDD\d)$/i;
@@ -293,7 +339,7 @@
         const pecas = [], avisos = [], semPegada = [];
         els.forEach((el) => {
             const peg = pegada(el, lib);
-            if (!peg) { if (!['fio', 'terra', 'rotuloNo', 'texto', 'voltimetro', 'amperimetro'].includes(el.tipo)) semPegada.push(el.id); return; }
+            if (!peg) { if (!['fio', 'terra', 'rotuloNo', 'texto', 'voltimetro', 'amperimetro', 'externo'].includes(el.tipo)) semPegada.push(el.id); return; }
             const nos = r.pinos[el.id] || [];
             peg.pads.forEach((p) => { p.rede = typeof p.pino === 'number' ? rede(nos[p.pino]) : p.pino === 'GND' ? 'GND' : null; if (typeof p.pino === 'string' && p.pino !== 'GND') p.livre = p.pino; });
             pecas.push({ el, peg, ref: el.id, x: null, y: null, rot: 0 });
@@ -320,6 +366,9 @@
             const unidos = fontes.filter((pc) => pc.unido);
             if (unidos.length) avisos.push('Mesma tensão, um borne só: ' + unidos.map((pc) => `${pc.ref} junto com ${pc.unido}`).join(', ') + '.');
         }
+
+        // caixas "fora da placa": o que está dentro sai da placa; as ligações que cruzam a borda viram um borne
+        foraDaPlaca(els, lib, r, rede, pecas, avisos);
 
         // capacitores de desacoplamento (só na placa): par 10 µF eletrolítico + 10 nF cerâmico em cada alimentação
         if (opcoes.desacoplar !== false) desacoplar(pecas, els, opcoes, avisos);
@@ -625,6 +674,7 @@
                 return p.rotulo;
             }
         }
+        if (t === 'externo') return p.rotulo || '';
         if ((t === 'fonteV' || t === 'trilho') && p.rotulo === '+') return 'SINAL';
         if (p.livre === 'livre') return '';
         return p.rotulo || '';
@@ -654,7 +704,7 @@
     const acima = (tab, x) => tab.find((v) => v >= x * (1 - 1e-9));
     const NOME_W = { 0.125: '1/8 W', 0.25: '1/4 W', 0.5: '1/2 W' };
     const txtW = (w) => NOME_W[w] || fmtN(w, 'W');
-    const NOME_TIPO = { resistor: 'Resistor', potenciometro: 'Potenciômetro', capacitor: 'Capacitor', eletrolitico: 'Capacitor eletrolítico', indutor: 'Indutor', diodo: 'Diodo', zener: 'Zener', led: 'LED', npn: 'Transistor NPN', pnp: 'Transistor PNP', nmos: 'MOSFET N', pmos: 'MOSFET P', njfet: 'JFET N', pjfet: 'JFET P', fonteV: 'Fonte (borne)', trilho: 'Alimentação (borne)', fonteI: 'Fonte de corrente (borne)', lampada: 'Lâmpada', chave: 'Chave', chave2: 'Chave 1P2T', rele: 'Relé', ampop: 'Amp-op', caixa: 'CI / subcircuito', mcu: 'Microcontrolador', arduino: 'Arduino', borne: 'Borne', transformador: 'Transformador (borne)' };
+    const NOME_TIPO = { resistor: 'Resistor', potenciometro: 'Potenciômetro', capacitor: 'Capacitor', eletrolitico: 'Capacitor eletrolítico', indutor: 'Indutor', diodo: 'Diodo', zener: 'Zener', led: 'LED', npn: 'Transistor NPN', pnp: 'Transistor PNP', nmos: 'MOSFET N', pmos: 'MOSFET P', njfet: 'JFET N', pjfet: 'JFET P', fonteV: 'Fonte (borne)', trilho: 'Alimentação (borne)', fonteI: 'Fonte de corrente (borne)', lampada: 'Lâmpada', chave: 'Chave', chave2: 'Chave 1P2T', rele: 'Relé', ampop: 'Amp-op', caixa: 'CI / subcircuito', externo: 'Borne de saída', mcu: 'Microcontrolador', arduino: 'Arduino', borne: 'Borne', transformador: 'Transformador (borne)' };
     const VALOR_E = { resistor: ['R', 'Ω'], potenciometro: ['R', 'Ω'], capacitor: ['C', 'F'], eletrolitico: ['C', 'F'], indutor: ['L', 'H'] };
     /**
      * Medidas da simulação de uma peça: e = { vmax, vrev, imax, i2, iabs, ppico, energia, t, ciclos } (app.esforcos).
@@ -668,10 +718,15 @@
      * Linha da lista de materiais de uma peça, já dimensionada: cada grandeza vem da simulação e a especificação é o primeiro
      * valor comercial ≥ medido × fs (fs ≥ 1,25 = pelo menos 25 % acima). R, C e L vêm com o valor E24 mais perto.
      */
-    function dimensionar(pc, e, fs) {
+    function dimensionar(pc, e, fs, esfTodos) {
         const el = pc.el, t = el.tipo, p = el.props || {};
-        const m = medidas(e) || (pc.extra ? { v: pc.extra.v, vrev: 0, ipico: 0, irms: 0, imed: 0, pmed: 0, ppico: 0, f: 0 } : null);
-        const L = { refs: [pc.ref], tipo: (NOME_TIPO[t] || (C.DEFS[t] && C.DEFS[t].nome) || t) + (pc.extra ? ' (desacoplamento)' : ''), valor: String(pc.peg.valor || ''), enc: pc.peg.enc || '',
+        let mExt = null;
+        if (pc.externo && esfTodos) { // borne de saída: pior caso das peças de fora
+            const ms = pc.externo.dentro.map((id) => medidas(esfTodos[id])).filter(Boolean);
+            if (ms.length) mExt = { v: Math.max(...ms.map((q) => q.v)), vrev: 0, ipico: Math.max(...ms.map((q) => q.ipico)), irms: Math.max(...ms.map((q) => q.irms)), imed: 0, pmed: 0, ppico: 0, f: Math.max(...ms.map((q) => q.f)) };
+        }
+        const m = mExt || medidas(e) || (pc.extra && !pc.externo ? { v: pc.extra.v, vrev: 0, ipico: 0, irms: 0, imed: 0, pmed: 0, ppico: 0, f: 0 } : null);
+        const L = { refs: [pc.ref], tipo: (NOME_TIPO[t] || (C.DEFS[t] && C.DEFS[t].nome) || t) + (pc.extra && !pc.externo ? ' (desacoplamento)' : ''), valor: String(pc.peg.valor || ''), enc: pc.peg.enc || '',
             ten: '—', cor: '—', pot: '—', freq: '—', esp: [], m };
         const pct = Math.round((fs - 1) * 100) + ' %';
         if (VALOR_E[t]) { // valor comercial E24
@@ -713,8 +768,13 @@
                 L.pot = m.ppico > 0 ? `fornece ${fmtN(m.pmed, 'W')} méd. · pico ${fmtN(m.ppico, 'W')}` : '—';
                 L.esp.push(`fonte de ${At(m.ipico)}`, `borne ${At(m.irms)}`); break;
             case 'lampada': L.esp.push(`${p.Vn} V / ${p.Pn} W nominal`); break;
+            case 'externo':
+                L.pot = '—';
+                if (m.ipico > 0) L.esp.push(`borne ${At(m.ipico)}`, `tensão ≥ ${fmtN(m.v * fs, 'V')}`);
+                L.esp.push(`liga: ${pc.externo.dentro.join(', ')} (fora da placa)`); break;
             default: break;
         }
+        if (t === 'externo' && !m) L.esp.push(`liga: ${pc.externo.dentro.join(', ')} (fora da placa)`);
         if (t === 'mcu' || t === 'arduino') {
             const a = MCU().alimDe ? MCU().alimDe(el) : null;
             if (a) L.ten = a.chip ? `${a.vcc}: ${P.fmtV(a.faixa[0])}–${P.fmtV(a.faixa[1])} V (máx. ${P.fmtV(a.max)} V)` : `${a.entrada}: ${P.fmtV(a.faixa[0])}–${P.fmtV(a.faixa[1])} V (máx. ${P.fmtV(a.lim[1])} V)`;
@@ -731,7 +791,7 @@
         fs = Math.max(1.25, +fs || 1.25);
         const grupos = new Map();
         placa.pecas.forEach((pc) => {
-            const l = dimensionar(pc, esf[pc.el.id], fs), g = grupos.get(l.chave);
+            const l = dimensionar(pc, esf[pc.el.id], fs, esf), g = grupos.get(l.chave);
             if (!g) { grupos.set(l.chave, l); return; }
             g.refs.push(...l.refs);
             if (l.m && (!g.m || l.m.v > g.m.v)) g.ten = l.ten;
