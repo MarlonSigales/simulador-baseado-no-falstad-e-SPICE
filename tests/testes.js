@@ -1013,6 +1013,23 @@ teste('Girar em volta do centro: na placa o centro da peça fica no lugar (não 
     ok(Math.abs(antes[0] - depois[0]) <= 0.5 && Math.abs(antes[1] - depois[1]) <= 0.5, `centro ${antes} → ${depois}`);
     ok(nx === 12 && ny === 8, 'resistor de 4 furos: o pino 1 vai de (10,10) para (12,8): ' + nx + ',' + ny);
 });
+teste('Placa perfurada: nenhum curto — pinos de MCU/Arduino só se juntam se estiverem ligados no esquema; nenhum furo com duas ligações', () => {
+    EXEMPLOS.forEach((ex) => {
+        const els = comIds(ex.els, ex.ligar), net = Circuito.construir(els, lib()), p = PF.montar(els, lib(), {});
+        // pinos de MCU que viraram a mesma rede na placa sem estar no mesmo nó da simulação (exceto os GND da própria placa)
+        p.pecas.filter((q) => q.el.tipo === 'mcu' || q.el.tipo === 'arduino').forEach((q) => {
+            const nos = net.pinos[q.el.id], porRede = {};
+            q.peg.pads.forEach((pd) => { if (pd.pino === null || pd.pino === undefined || !pd.rede || /GND/i.test(pd.rotulo)) return; (porRede[pd.rede] = porRede[pd.rede] || new Set()).add(nos[pd.pino]); });
+            Object.entries(porRede).forEach(([rede, s]) => ok(s.size === 1, `${ex.id}: pinos de ${q.ref} em curto na rede ${rede}`));
+        });
+        // furo com pinos/trilhas de redes diferentes
+        const em = new Map(), add = (x, y, r) => { const k = x + ',' + y; if (!em.has(k)) em.set(k, new Set()); em.get(k).add(r); };
+        p.pecas.forEach((pc) => { if (pc.x === null || pc.fora) return; pc.peg.pads.forEach((pd) => { const [dx, dy] = PF.girarPad(pd.dx, pd.dy, pc.rot); add(pc.x + dx, pc.y + dy, pd.rede || '#' + pc.ref + pd.num); }); });
+        // fio por cima automático só atravessa a placa nas pontas (as curvas ficam no ar, por cima)
+        p.trilhas.forEach((t) => (t.camada === 'top' ? (t.manual ? t.pontos : [t.pontos[0], t.pontos[t.pontos.length - 1]]) : PF.celulas(t.pontos)).forEach(([x, y]) => add(x, y, t.rede)));
+        em.forEach((s, k) => ok(s.size === 1, `${ex.id}: furo ${k} com ${[...s].join(' e ')}`));
+    });
+});
 teste('Placa perfurada: peça com trilha passando por baixo (ponte) é desenhada em cinza claro', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'emissor-comum'), els = comIds(ex.els, ex.ligar), p = PF.montar(els, lib(), {});
     const pt = PF.pecasSobreTrilhas(p);

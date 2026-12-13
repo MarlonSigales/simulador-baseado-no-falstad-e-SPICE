@@ -308,9 +308,15 @@
         // pinos GND de placas/chips são a rede do terra
         els.forEach((el) => {
             if (el.tipo !== 'mcu' && el.tipo !== 'arduino') return;
-            const pl = el.tipo === 'arduino' ? P.PLACAS.uno : MCU().placaDe(el);
+            if (!r.pinos[el.id]) return;
+            if (el.tipo === 'arduino') { // bloco do .hex: pinos D0…A5, VCC, GND (não é a ordem física da placa Uno)
+                const k = C.DEFS.arduino.nomesPinosDe(el).indexOf('GND');
+                if (k >= 0) juntar(r.pinos[el.id][k], 0);
+                return;
+            }
+            const pl = MCU().placaDe(el);
             if (!pl) return;
-            P.pinosFisicos(pl).forEach((q, i) => { if (P.tipoPino(q.rotulo, pl) === 'gnd' && r.pinos[el.id]) juntar(r.pinos[el.id][i], 0); });
+            P.pinosFisicos(pl).forEach((q, i) => { if (P.tipoPino(q.rotulo, pl) === 'gnd') juntar(r.pinos[el.id][i], 0); });
         });
         const rede = (no) => { const k = raizDe(no); return raizDe(0) === k ? 'GND' : 'N' + k; };
         return { r, rede };

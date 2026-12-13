@@ -216,6 +216,16 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
 85 [resolvido 13/12/2026] Trilha desenhada/arrastada à mão pode correr em paralelo a outra na fileira vizinha (2,54 mm); só não
    pode usar furo de outra ligação. O roteamento automático continua deixando um furo de folga quando dá.
 
+86 [resolvido 13/12/2026] Curto na placa do Arduino Uno (.hex): ao montar as redes da placa, os pinos GND das placas eram ligados
+   ao terra pela posição física; o bloco do .hex numera D0…A5, VCC, GND, então as posições dos GND da placa Uno caíam em D5 e
+   D6, que iam para o terra (curto). Agora no bloco do .hex só o pino GND vai ao terra. Teste novo varre todos os exemplos:
+   pinos de MCU só na mesma rede se estiverem no mesmo nó da simulação, e nenhum furo com duas ligações (fio por cima
+   automático atravessa a placa só nas pontas).
+
+=== QA (13/12/2026, 17ª rodada)
+- 88 de 88 testes (novo: sem curto em nenhum exemplo; com o código anterior o teste acusa "UNO1 em curto na rede GND").
+  Playwright: arduino-hex na placa com D5 e D6 nas próprias redes e nenhum furo com duas ligações.
+
 === QA (13/12/2026, 16ª rodada)
 - 87 de 87 testes (roteamento livre: trilha paralela na fileira vizinha vale; em cima da outra não). Playwright: zoom 300 %,
   rolagem no meio, arrastar R1 → zoom, largura (2364 px) e rolagem iguais; sem erros.
