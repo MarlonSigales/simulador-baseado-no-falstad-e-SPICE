@@ -156,6 +156,23 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
 70 [resolvido 12/12/2026] Placa perfurada: trilha pode passar por baixo de uma peça (a peça serve de ponte/jumper); essa peça é
    desenhada em cinza claro com corpo transparente (a trilha aparece) e há aviso com a lista das peças.
 
+71 [resolvido 13/12/2026] Placa perfurada: o nome (R1, C2…) fica dentro da peça quando cabe (maior letra que não cobre furo; em
+   pé se o corpo for alto); +/− do eletrolítico, A/K, E/B/C dentro do corpo junto do furo; bornes mostram o sinal (+12V, −5V, GND,
+   nome do nó do esquema). O nome de dentro não atrapalha arrastar a peça.
+72 [resolvido 13/12/2026] Valores saem da placa (botão "Valores na placa" volta a escrevê-los) e vão para a legenda: valor, potência
+   (média e pico medidos na simulação), tensão máxima e o que especificar (resistor ≥ 2 × média na série 1/8, 1/4, 1/2, 1, 2 W...;
+   capacitor ≥ 1,5 × máx. na série 6,3, 10, 16, 25, 35, 50, 63, 100 V...; diodo VRRM e corrente; transistor VCEO/VDS; MCU faixa
+   de alimentação), agrupando peças iguais. Na janela, na impressão e no CSV. Motor: retorno de cada passo agora roda em todo
+   circuito (antes só com lógica/MCU).
+73 [resolvido 13/12/2026] Arrastar peça ao lado de outra: a ocupação arredondava o corpo para fora e somava 1 furo de folga (um
+   resistor bloqueava 5 fileiras). Arrasto e giro usam o corpo real (+0,35 furo): dois resistores cabem em fileiras vizinhas.
+   O posicionamento automático continua com folga, para sobrar caminho para as trilhas.
+
+=== QA (13/12/2026, 10ª rodada)
+- 83 de 83 testes (novo: resistores em fileiras vizinhas, nome dentro, +/− e ±12V/GND no borne, legenda agrupada com 1/8 W e
+  10 V, CSV). Playwright: R4 arrastado com o mouse para logo abaixo de R2 no emissor comum; legenda com valores medidos no
+  emissor comum, retificador (D1 VRRM ≥ 35 V, R1 1/4 W) e pisca; sem erros no console.
+
 === QA (12/12/2026, 9ª rodada)
 - 82 de 82 testes (novos: Nano com VIN 9 V → 5 V ≈ 4,98 V e pisca; VIN 0 não liga; VIN 5,5 V liga com aviso e 5 V ≈ 4,4 V; VIN 25 V
   queima; USB liga sem VIN; ideal roda sem fonte; ATmega328P com 5/3,3 V dá saída alta = VCC, 1,5 V desligado, 7 V queimado; peça

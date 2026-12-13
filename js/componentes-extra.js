@@ -74,8 +74,8 @@
             },
             prims(el, n, ctx) {
                 const R = S.valor(el.props.R), x = Math.max(0, Math.min(1, parseFloat(el.props.pos) || 0));
-                ctx.add({ tipo: 'R', nos: [n[0], n[2]], valor: Math.max(R * x, RMIN) });
-                ctx.add({ tipo: 'R', nos: [n[2], n[1]], valor: Math.max(R * (1 - x), RMIN) });
+                ctx.add({ tipo: 'R', nos: [n[0], n[2]], valor: Math.max(R * x, RMIN) }, { papel: 'ra' });
+                ctx.add({ tipo: 'R', nos: [n[2], n[1]], valor: Math.max(R * (1 - x), RMIN) }, { papel: 'rb' });
             },
             spice(el, n) {
                 const R = S.valor(el.props.R), x = Math.max(0, Math.min(1, parseFloat(el.props.pos) || 0));

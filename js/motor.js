@@ -278,6 +278,7 @@
             this.t = t1;
             this.dtUlt = dt;
             if (this.temDigitais) this.digitais();
+            if (this.aoPasso) this.aoPasso(this);
             return convergiu;
         }
 
@@ -601,7 +602,6 @@
                     (e.contatos || []).forEach(([nome, nf]) => { const c = this.porNome[nome]; if (c) c.ligada = nf ? !e.ligado : e.ligado; });
                 }
             }
-            if (this.aoPasso) this.aoPasso(this);
         }
 
         /** Estados de C e L por nome, para reaproveitar ao reconstruir o circuito. */

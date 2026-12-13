@@ -887,6 +887,35 @@ teste('Trilhas não encostam: embaixo, furo de trilha não fica ao lado de trilh
     const ex = EXEMPLOS.find((e) => e.id === 'emissor-comum'), g = PF.gerber(PF.montar(comIds(ex.els, ex.ligar), lib(), { auto: true }));
     ok(g['placa-F_Cu.gtl'] && /M02\*/.test(g['placa-F_Cu.gtl']), 'cobre de cima no Gerber');
 });
+teste('Placa perfurada: resistores lado a lado (2,54 mm), nome dentro da peça, +/− e sinal dos bornes, legenda com potência e tensão', () => {
+    const els = comIds([
+        { tipo: 'resistor', p: [[100, 100], [200, 100]], props: { R: '1k' } },
+        { tipo: 'resistor', p: [[100, 140], [200, 140]], props: { R: '1k' } },
+        { tipo: 'eletrolitico', p: [[100, 200], [200, 200]], props: { C: '100u' } },
+        { tipo: 'fonteV', p: [[300, 100], [300, 200]], props: { forma: 'dc', V: '12' } },
+        { tipo: 'terra', pos: [300, 200], rot: 0, props: {} }
+    ]);
+    const p = PF.montar(els, lib(), {}), [ra, rb] = p.pecas.filter((q) => q.el.tipo === 'resistor');
+    ra.x = 5; ra.y = 5; ra.rot = 0;
+    const occ = PF.ocupacaoJusta(p.pecas, p.N, rb, p.M);
+    ok(PF.cabe(rb, 5, 6, 0, p.N, occ, p.M), 'resistor na fileira vizinha');
+    ok(!PF.cabe(rb, 5, 5, 0, p.N, occ, p.M), 'em cima do outro não');
+    ok(!PF.cabe(rb, 7, 3, 1, p.N, occ, p.M), 'cruzando o corpo do outro não');
+    rb.x = 5; rb.y = 6; rb.rot = 0;
+    const svg = PF.svg(p, {});
+    ok(!/data-rotulo="valor"/.test(svg), 'valor não vai para a placa (está na legenda)');
+    ok(/data-dentro="1"[^>]*>R\d/.test(svg), 'referência do resistor dentro do corpo');
+    const B = PF.corpoMm(ra, (x) => x, (y) => y); // só para ver que a função existe
+    ok(B && B.furos.length === 2);
+    ok(/>\+<\/text>/.test(svg) && />−<\/text>/.test(svg), '+ e − do eletrolítico');
+    ok(/>[+−]12V<\/text>/.test(svg) && />GND<\/text>/.test(svg), 'sinal do borne (±12V e GND)');
+    const esf = {}; els.forEach((e) => { esf[e.id] = { vmax: 5, imax: 0.005, ppico: 0.03, energia: 0.025, t: 1 }; });
+    const L = PF.legenda(p, esf), r = L.find((g) => g.tipo === 'Resistor'), c = L.find((g) => /eletrol/.test(g.tipo));
+    ok(r && r.refs.length === 2, 'resistores iguais agrupados');
+    ok(/1\/8 W/.test(r.esp), '25 mW médios → 1/8 W: ' + r.esp);
+    ok(/10 V/.test(c.esp), '5 V → capacitor de 10 V: ' + c.esp);
+    ok(/Especificar/.test(PF.materiaisCSV(p, esf)), 'CSV com as colunas da legenda');
+});
 teste('Placa perfurada: peça com trilha passando por baixo (ponte) é desenhada em cinza claro', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'emissor-comum'), els = comIds(ex.els, ex.ligar), p = PF.montar(els, lib(), {});
     const pt = PF.pecasSobreTrilhas(p);

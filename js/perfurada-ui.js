@@ -45,6 +45,7 @@
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="nomes-auto" title="Volta os nomes arrastados para a posição automática">↺ Nomes automáticos</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="lado">↔ Ver lado da solda</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="ligacoes">Ligações: sim</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-pf="valores" title="Os valores ficam na legenda; ligue para escrever também na placa">Valores na placa: não (na legenda)</button>
                         </div>
                         <div class="prop-botoes">
                             <button type="button" class="btn btn-primary btn-sm" data-pf="imprimir">🖨 Imprimir (1:1)</button>
@@ -55,11 +56,11 @@
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="csv" title="Lista de materiais agrupada, abre no Excel/LibreOffice">⤓ Materiais (CSV)</button>
                         </div>
                         <div id="pf-fileiras"></div>
-                        <p class="muted">Arraste as peças na placa; as ligações (fios pelos furos) são refeitas sozinhas. Furo vermelho = pino sem ligação no esquema. Trilhas embaixo (solda) nunca encostam em trilha de outra ligação; quando não há caminho com folga, a ligação vira <b style="color:#e65100">fio por cima</b> (laranja, lado dos componentes). Trilha pode passar por baixo de uma peça (ela serve de ponte): essa peça fica desenhada em <b style="color:#9e9e9e">cinza claro</b>. Tracejado vermelho = jumper reto.
+                        <p class="muted">Arraste as peças na placa; as ligações (fios pelos furos) são refeitas sozinhas. Furo vermelho = pino sem ligação no esquema. O nome fica dentro da peça (com +/− e o sinal de cada borne) e o valor, a potência e a tensão ficam na legenda abaixo, para dar para pôr peças lado a lado. Trilhas embaixo (solda) nunca encostam em trilha de outra ligação; quando não há caminho com folga, a ligação vira <b style="color:#e65100">fio por cima</b> (laranja, lado dos componentes). Trilha pode passar por baixo de uma peça (ela serve de ponte): essa peça fica desenhada em <b style="color:#9e9e9e">cinza claro</b>. Tracejado vermelho = jumper reto.
                             As fontes contínuas vão no borne do canto e alimentam as faixas de cobre (barramentos); a linha cheia do furo até a faixa é um fio curto.
                             ESP32, NodeMCU e Blue Pill: escolha a distância entre as fileiras abaixo ou dê duplo clique no módulo.</p>
                         <ul class="pf-avisos" id="pf-avisos"></ul>
-                        <h3>Lista de materiais</h3>
+                        <h3>Legenda (valor, potência e tensão) e materiais</h3>
                         <div id="pf-bom"></div>
                     </div>
                 </div>`;
@@ -110,14 +111,14 @@
         },
         desenhar() {
             const pl = this.placa;
-            $('#pf-tela').innerHTML = PF.svg(pl, { lado: this.lado, ligacoes: this.ligacoes, selecionada: this.sel, titulo: 'Simulador de Circuitos', interativo: true, previa: this.previa })
+            $('#pf-tela').innerHTML = PF.svg(pl, { lado: this.lado, ligacoes: this.ligacoes, valores: this.valores, selecionada: this.sel, titulo: 'Simulador de Circuitos', interativo: true, previa: this.previa })
                 .replace(/width="[\d.]+mm" height="[\d.]+mm"/, `style="display:block;width:${(Math.min(100, 100 * this.placa.W / this.placa.H * 0.95) * this.zoom).toFixed(1)}%;max-width:none;height:auto;margin:auto"`);
             if (this.retJanela) $('#pf-tela').insertAdjacentHTML('beforeend', `<div class="pf-ret" style="left:${this.retJanela.x}px;top:${this.retJanela.y}px;width:${this.retJanela.w}px;height:${this.retJanela.h}px"></div>`);
             $('#pf-zoom-txt').textContent = Math.round(this.zoom * 100) + ' %';
             this.app.atualizarDesfazer();
             this.mostrarFileiras();
             $('#pf-avisos').innerHTML = pl.avisos.map((a) => `<li>⚠ ${esc(a)}</li>`).join('') || '<li class="ok-txt">✔ Todas as ligações cabem na grade.</li>';
-            $('#pf-bom').innerHTML = `<table class="osc-tabela"><thead><tr><th>Ref.</th><th>Valor</th><th>Encapsulamento</th><th>Posição</th></tr></thead><tbody>
+            $('#pf-bom').innerHTML = PF.legendaHtml(pl, this.app.esforcos || {}, this.app.motor && this.app.motor.t).replace('class="pf-legenda"', 'class="osc-tabela pf-legenda"') + `<h4 class="pf-sub">Posições</h4><table class="osc-tabela"><thead><tr><th>Ref.</th><th>Valor</th><th>Encapsulamento</th><th>Posição</th></tr></thead><tbody>
                 ${PF.listaMateriais(pl).map((b) => `<tr><td><b>${esc(b.ref)}</b></td><td>${esc(b.valor)}</td><td>${esc(b.enc)}</td><td>${esc(b.pos)}</td></tr>`).join('')}</tbody></table>`;
         },
         /** Módulos cuja distância entre fileiras muda conforme o fabricante (ESP32, NodeMCU, Blue Pill): escolha por clique. */
@@ -240,7 +241,7 @@
             }
             a.canto = null;
             if (nx === pc.x && ny === pc.y && pc.rot === a.rot0) return;
-            const occ = PF.ocupacao(pl.pecas, pl.N, pc, pl.M);
+            const occ = PF.ocupacaoJusta(pl.pecas, pl.N, pc, pl.M);
             if (!PF.cabe(pc, nx, ny, a.rot0, pl.N, occ, pl.M, pl.barramentos)) return;
             pc.x = nx; pc.y = ny; pc.rot = a.rot0;
             this.desenhar();
@@ -319,7 +320,7 @@
             const pc = this.placa.pecas.find((p) => p.ref === this.sel);
             if (!pc) return;
             if (pc.canto) { this.app.aviso('No canto o borne fica em pé; arraste-o para fora do canto para girar.'); return; }
-            const occ = PF.ocupacao(this.placa.pecas, this.placa.N, pc, this.placa.M), rot = (pc.rot + 1) % 4;
+            const occ = PF.ocupacaoJusta(this.placa.pecas, this.placa.N, pc, this.placa.M), rot = (pc.rot + 1) % 4;
             if (!PF.cabe(pc, pc.x, pc.y, rot, this.placa.N, occ, this.placa.M, this.placa.barramentos)) { this.app.aviso('Não cabe girada aí: arraste para um lugar livre e tente de novo.'); return; }
             this.app.antes();
             pc.el.perf = { x: pc.x, y: pc.y, rot };
@@ -340,24 +341,26 @@
                 case 'girar': this.girar(); break;
                 case 'lado': this.lado = this.lado === 'solda' ? 'componentes' : 'solda'; b.textContent = this.lado === 'solda' ? '↔ Ver lado dos componentes' : '↔ Ver lado da solda'; this.desenhar(); break;
                 case 'ligacoes': this.ligacoes = !this.ligacoes; b.textContent = 'Ligações: ' + (this.ligacoes ? 'sim' : 'não'); this.desenhar(); break;
-                case 'svg-top': this.app.baixar('placa-componentes.svg', PF.svg(this.placa, { lado: 'componentes', ligacoes: this.ligacoes, titulo: 'Simulador de Circuitos' }), 'image/svg+xml'); break;
+                case 'svg-top': this.app.baixar('placa-componentes.svg', PF.svg(this.placa, { lado: 'componentes', ligacoes: this.ligacoes, valores: this.valores, titulo: 'Simulador de Circuitos' }), 'image/svg+xml'); break;
                 case 'svg-solda': this.app.baixar('placa-solda.svg', PF.svg(this.placa, { lado: 'solda', titulo: 'Simulador de Circuitos' }), 'image/svg+xml'); break;
                 case 'imprimir': this.imprimir(); break;
                 case 'gerber': this.app.jogo('imprimir'); this.app.baixar('placa-gerber.zip', PF.zip(PF.gerber(this.placa)), 'application/zip'); this.app.aviso('Gerber de uma face: cobre embaixo, serigrafia em cima, contorno e furação (mm).'); break;
                 case 'gabarito': this.abrirImpressao(PF.gabarito(), 'Gabarito dos módulos'); break;
-                case 'csv': this.app.baixar('lista-de-materiais.csv', '\ufeff' + PF.materiaisCSV(this.placa), 'text/csv'); break;
+                case 'csv': this.app.baixar('lista-de-materiais.csv', '\ufeff' + PF.materiaisCSV(this.placa, this.app.esforcos), 'text/csv'); break;
+                case 'valores': this.valores = !this.valores; b.textContent = 'Valores na placa: ' + (this.valores ? 'sim' : 'não (na legenda)'); this.desenhar(); break;
                 case 'fileiras': this.trocarFileiras(b.dataset.ref, +b.dataset.larg); break;
             }
         },
         imprimir() {
             this.app.jogo('imprimir');
-            const top = PF.svg(this.placa, { lado: 'componentes', ligacoes: this.ligacoes, titulo: 'Simulador de Circuitos' });
+            const top = PF.svg(this.placa, { lado: 'componentes', ligacoes: this.ligacoes, valores: this.valores, titulo: 'Simulador de Circuitos' });
             const sol = PF.svg(this.placa, { lado: 'solda', titulo: 'Simulador de Circuitos' });
             const bom = PF.listaMateriais(this.placa).map((b) => `<tr><td>${esc(b.ref)}</td><td>${esc(b.valor)}</td><td>${esc(b.enc)}</td><td>${esc(b.pos)}</td></tr>`).join('');
             const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Placa perfurada</title>
                 <style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;font-size:10pt;margin:0}svg{display:block}
                 h1{font-size:12pt;margin:0 0 3mm}.quebra{page-break-before:always}table{border-collapse:collapse;margin-top:4mm}td,th{border:1px solid #999;padding:1mm 2mm;font-size:9pt}</style></head>
                 <body><h1>${esc(this.placa.nome)} — lado dos componentes (top). Imprima em 100 %, sem "ajustar à página"</h1>${top}
+                ${PF.legendaHtml(this.placa, this.app.esforcos || {}, this.app.motor && this.app.motor.t)}
                 <table><tr><th>Ref.</th><th>Valor</th><th>Encapsulamento</th><th>Posição (coluna, linha)</th></tr>${bom}</table>
                 <div class="quebra"></div><h1>Lado da solda (espelhado)</h1>${sol}
                 <script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>`;

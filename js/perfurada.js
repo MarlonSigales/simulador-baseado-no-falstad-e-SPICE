@@ -327,12 +327,14 @@
             }
         });
         if (pontes.length) avisos.push('Faixas do barramento com a mesma rede: ligue-as com um fio no canto (tracejado azul).');
+        const nomesRede = {};
+        els.forEach((el) => { if (el.tipo === 'rotuloNo' && r.pinos[el.id] && el.props.nome) { const k = rede(r.pinos[el.id][0]); if (k !== 'GND') nomesRede[k] = String(el.props.nome).trim(); } });
         if (!tiras) {
             const pt = pecasSobreTrilhas({ trilhas: lig.trilhas, pecas });
             if (pt.size) avisos.push(`${pt.size} peça(s) com trilha passando por baixo (${[...pt].map((p) => p.ref).slice(0, 6).join(', ')}${pt.size > 6 ? '…' : ''}): a peça serve de ponte; desenho dela em cinza claro.`);
         }
         return { N, M, W: tam.w, H: tam.h, nome: tam.nome, tamanho: tam.id, tipo: tiras ? 'tiras' : 'ilhas', pecas, trilhas: lig.trilhas, jumpers: lig.jumpers, cortes: lig.cortes || [],
-            avisos, redes: lig.redes, faixas, barras: lig.barras || [], pontes, barramentos: usaBarr, rotFaixa };
+            avisos, redes: lig.redes, faixas, barras: lig.barras || [], pontes, barramentos: usaBarr, rotFaixa, nomesRede };
     }
 
     function ocupacao(pecas, N, exceto, M = N) {
@@ -343,6 +345,50 @@
             for (let x = pc.x + e.x0 - 1; x <= pc.x + e.x1 + 1; x++) for (let y = pc.y + e.y0 - 1; y <= pc.y + e.y1 + 1; y++) if (x >= 0 && y >= 0 && x < N && y < M) occ[x][y] = pc;
         });
         return occ;
+    }
+    /**
+     * Ocupação justa (para arrastar à mão): cada furo guarda o pino que está nele e os corpos que o cobrem
+     * (corpo real + 0,35 furo). Dois resistores de 1/4 W cabem em fileiras vizinhas (2,54 mm), como na prática.
+     */
+    const FOLGA_CORPO = 0.35;
+    function furosDoCorpo(peg, rot) {
+        const c = peg.corpo, out = [];
+        if (c.t === 'rect') {
+            const a = girarPad(c.x0, c.y0, rot), b = girarPad(c.x1, c.y1, rot);
+            const x0 = Math.min(a[0], b[0]) - FOLGA_CORPO, x1 = Math.max(a[0], b[0]) + FOLGA_CORPO, y0 = Math.min(a[1], b[1]) - FOLGA_CORPO, y1 = Math.max(a[1], b[1]) + FOLGA_CORPO;
+            for (let x = Math.ceil(x0); x <= Math.floor(x1); x++) for (let y = Math.ceil(y0); y <= Math.floor(y1); y++) out.push([x, y]);
+        } else {
+            const [cx, cy] = girarPad(c.cx, c.cy, rot), R = c.r + FOLGA_CORPO;
+            for (let x = Math.ceil(cx - R); x <= Math.floor(cx + R); x++) for (let y = Math.ceil(cy - R); y <= Math.floor(cy + R); y++) if (Math.hypot(x - cx, y - cy) <= R) out.push([x, y]);
+        }
+        return out;
+    }
+    function ocupacaoJusta(pecas, N, exceto, M = N) {
+        const pad = new Map(), corpo = new Map(), k = (x, y) => x + ',' + y;
+        pecas.forEach((pc) => {
+            if (pc === exceto || pc.x === null || pc.fora) return;
+            pc.peg.pads.forEach((p) => { const [dx, dy] = girarPad(p.dx, p.dy, pc.rot); pad.set(k(pc.x + dx, pc.y + dy), pc); });
+            if (!pc.peg.corpo.modulo) furosDoCorpo(pc.peg, pc.rot).forEach(([dx, dy]) => corpo.set(k(pc.x + dx, pc.y + dy), pc));
+            else { // módulo: só a área entre as barras de pinos é corpo (o módulo fica em cima de barras fêmea)
+                const e = extensao(pc.peg, pc.rot);
+                for (let x = pc.x + e.x0; x <= pc.x + e.x1; x++) for (let y = pc.y + e.y0; y <= pc.y + e.y1; y++) corpo.set(k(x, y), pc);
+            }
+        });
+        return { justa: true, pad, corpo, N, M, k };
+    }
+    function cabeJusto(pc, x, y, rot, occ) {
+        const { pad, corpo, N, M, k } = occ;
+        for (const p of pc.peg.pads) {
+            const [dx, dy] = girarPad(p.dx, p.dy, rot), px = x + dx, py = y + dy;
+            if (px < 0 || py < 0 || px >= N || py >= M) return false;
+            if (pad.has(k(px, py)) || corpo.has(k(px, py))) return false;
+        }
+        const meus = pc.peg.corpo.modulo ? (() => { const e = extensao(pc.peg, rot), o = []; for (let i = e.x0; i <= e.x1; i++) for (let j = e.y0; j <= e.y1; j++) o.push([i, j]); return o; })() : furosDoCorpo(pc.peg, rot);
+        for (const [dx, dy] of meus) {
+            const q = k(x + dx, y + dy);
+            if (pad.has(q) || corpo.has(q)) return false;
+        }
+        return true;
     }
     /** Lado do barramento em que cai um furo fora da matriz (−2 ou N+1/M+1 na linha da faixa), ou null. */
     function ladoFaixa(x, y, N, M) {
@@ -359,12 +405,13 @@
             let naFaixa = 0;
             for (const p of pc.peg.pads) {
                 const [dx, dy] = girarPad(p.dx, p.dy, rot), px = x + dx, py = y + dy;
-                if (px >= 0 && py >= 0 && px < N && py < M) { if (occ[px][py]) return false; continue; }
+                if (px >= 0 && py >= 0 && px < N && py < M) { if (occ.justa ? occ.pad.has(occ.k(px, py)) || occ.corpo.has(occ.k(px, py)) : occ[px][py]) return false; continue; }
                 if (!ladoFaixa(px, py, N, M)) return false;
                 naFaixa++;
             }
             return naFaixa > 0 && x + e.x0 >= -3 && y + e.y0 >= -3 && x + e.x1 <= N + 2 && y + e.y1 <= M + 2;
         }
+        if (occ && occ.justa) return cabeJusto(pc, x, y, rot, occ);
         if (x + e.x0 < 0 || y + e.y0 < 0 || x + e.x1 >= N || y + e.y1 >= M) return false;
         for (let i = x + e.x0; i <= x + e.x1; i++) for (let j = y + e.y0; j <= y + e.y1; j++) if (occ[i][j]) return false;
         return true;
@@ -403,6 +450,171 @@
             if (melhor) { pc.x = melhor.x; pc.y = melhor.y; pc.rot = melhor.rot; postos.push(pc); }
             else if (!pc.unido) { avisos.push(`${pc.ref} (${pc.peg.enc}) não coube na placa de ${N} × ${M} furos`); pc.fora = true; }
         });
+    }
+
+    // ------------------------------------------------------------ textos dentro das peças
+    /** Corpo da peça em mm (caixa alinhada; no círculo, o quadrado inscrito) e os furos dela (mm). */
+    function corpoMm(pc, X, Y) {
+        const c = pc.peg.corpo, pt = (dx, dy) => { const [a, b] = girarPad(dx, dy, pc.rot); return [X(pc.x + a), Y(pc.y + b)]; };
+        let r;
+        if (c.t === 'rect') {
+            const p0 = pt(c.x0, c.y0), p1 = pt(c.x1, c.y1);
+            r = { x0: Math.min(p0[0], p1[0]), x1: Math.max(p0[0], p1[0]), y0: Math.min(p0[1], p1[1]), y1: Math.max(p0[1], p1[1]) };
+        } else {
+            const [cx, cy] = pt(c.cx, c.cy), h = (c.r * PASSO) / Math.SQRT2;
+            r = { x0: cx - h, x1: cx + h, y0: cy - h, y1: cy + h, circ: { cx, cy, R: c.r * PASSO } };
+        }
+        r.furos = pc.peg.pads.map((p) => pt(p.dx, p.dy));
+        r.modulo = !!c.modulo;
+        return r;
+    }
+    const sobre = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+    const dentroDe = (r, B) => r.x0 >= B.x0 - 0.05 && r.x1 <= B.x1 + 0.05 && r.y0 >= B.y0 - 0.05 && r.y1 <= B.y1 + 0.05;
+    const caixaTexto = (x, y, txt, fs, rot) => { const w = String(txt).length * fs * 0.62, h = fs * 0.95; return rot ? { x0: x - h / 2, x1: x + h / 2, y0: y - w / 2, y1: y + w / 2 } : { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 }; };
+    const batePad = (r, B) => B.furos.some(([x, y]) => sobre(r, { x0: x - 0.75, x1: x + 0.75, y0: y - 0.75, y1: y + 0.75 }));
+    /** Texto curto junto de um furo, dentro do corpo: tenta os 4 lados do furo, do mais para dentro ao mais para fora. */
+    function textoJuntoDoFuro(B, x, y, txt, fs0) {
+        // corpo um pouco folgado para peças cujo furo fica na borda (diodo axial: furo fora do corpo → entra no corpo)
+        const ccx = (B.x0 + B.x1) / 2, ccy = (B.y0 + B.y1) / 2, BB = B.circ ? { x0: B.circ.cx - B.circ.R, x1: B.circ.cx + B.circ.R, y0: B.circ.cy - B.circ.R, y1: B.circ.cy + B.circ.R } : B;
+        const fora = x < BB.x0 || x > BB.x1 || y < BB.y0 || y > BB.y1;
+        for (let fs = fs0; fs >= 0.6; fs -= 0.1) {
+            const d = 0.85 + fs * 0.4;
+            let cand;
+            if (fora) { // furo fora do corpo: o texto entra no corpo, na direção do centro
+                const ux = Math.abs(ccx - x) > Math.abs(ccy - y) ? Math.sign(ccx - x) : 0, uy = ux ? 0 : Math.sign(ccy - y);
+                const px = ux > 0 ? BB.x0 : ux < 0 ? BB.x1 : x, py = uy > 0 ? BB.y0 : uy < 0 ? BB.y1 : y;
+                cand = [[ux ? px + ux * (fs * 0.6) : x, uy ? py + uy * (fs * 0.6) : y]];
+            } else {
+                // lados: primeiro os que se afastam do centro do corpo ao longo da fileira de furos, depois os perpendiculares
+                const lin = B.furos.length > 1 && Math.abs(B.furos[0][1] - B.furos[B.furos.length - 1][1]) < 0.1; // fileira horizontal
+                const per = lin ? [[x, y + d], [x, y - d]] : [[x + d, y], [x - d, y]];
+                const ao = lin ? [[x + Math.sign(x - ccx || 1) * d, y]] : [[x, y + Math.sign(y - ccy || 1) * d]];
+                cand = per.sort((a, b) => distBorda(B, b) - distBorda(B, a)).concat(ao);
+            }
+            for (const [tx, ty] of cand) {
+                const r = caixaTexto(tx, ty, txt, fs, false);
+                const area = B.circ ? { x0: B.circ.cx - B.circ.R * 0.92, x1: B.circ.cx + B.circ.R * 0.92, y0: B.circ.cy - B.circ.R * 0.92, y1: B.circ.cy + B.circ.R * 0.92 } : B;
+                if (dentroDe(r, area) && !batePad(r, B)) return { x: tx, y: ty, fs, r, rot: false };
+            }
+        }
+        return null;
+    }
+    function distBorda(B, [x, y]) { return Math.min(x - B.x0, B.x1 - x, y - B.y0, B.y1 - y); }
+    /** Referência dentro do corpo: maior letra que cabe sem cobrir furo nem os textos dos pinos; deitada se o corpo for alto. */
+    function refDentro(B, pc, internos) {
+        const txt = pc.ref, max = B.modulo ? 3 : 1.7;
+        // faixas livres do corpo: entre fileiras de furos (e o corpo inteiro)
+        const xs = [B.x0, B.x1].concat(B.furos.map((f) => f[0]).filter((x) => x > B.x0 && x < B.x1)).sort((a, b) => a - b);
+        const ys = [B.y0, B.y1].concat(B.furos.map((f) => f[1]).filter((y) => y > B.y0 && y < B.y1)).sort((a, b) => a - b);
+        const faixas = [{ x0: B.x0, x1: B.x1, y0: B.y0, y1: B.y1 }];
+        for (let i = 0; i + 1 < ys.length; i++) { const y0 = i ? ys[i] + 0.8 : ys[i], y1 = i + 2 < ys.length ? ys[i + 1] - 0.8 : ys[i + 1]; if (y1 - y0 > 0.5) faixas.push({ x0: B.x0, x1: B.x1, y0, y1 }); }
+        for (let i = 0; i + 1 < xs.length; i++) { const x0 = i ? xs[i] + 0.8 : xs[i], x1 = i + 2 < xs.length ? xs[i + 1] - 0.8 : xs[i + 1]; if (x1 - x0 > 0.5) faixas.push({ x0, x1, y0: B.y0, y1: B.y1 }); }
+        let melhor = null;
+        faixas.forEach((F) => {
+            const w = F.x1 - F.x0, h = F.y1 - F.y0;
+            [false, true].forEach((rot) => {
+                const lw = rot ? h : w, lh = rot ? w : h;
+                let fs = Math.min(max, lh * 0.8, (lw - 0.3) / (txt.length * 0.62));
+                for (; fs >= 0.85; fs -= 0.1) {
+                    const x = (F.x0 + F.x1) / 2, y = (F.y0 + F.y1) / 2, r = caixaTexto(x, y, txt, fs, rot);
+                    if (!dentroDe(r, B) || batePad(r, B) || internos.some((q) => sobre(r, q))) continue;
+                    // em pé só se ficar bem maior que deitado
+                    const nota = fs - (rot ? 0.15 : 0);
+                    if (!melhor || nota > melhor.nota) melhor = { x, y, fs, rot, nota, r };
+                    break;
+                }
+            });
+        });
+        return melhor;
+    }
+    /** Sinal de cada borne: +12V, −5V, GND, o nome do nó (rótulo) ou o nome do terminal. */
+    function sinalBorne(placa, pc, p) {
+        if (p.rede === 'GND' || p.rotulo === 'G') return 'GND';
+        const nomes = placa.nomesRede || {};
+        if (p.rede && nomes[p.rede]) return nomes[p.rede];
+        const el = pc.el, t = el.tipo;
+        if ((t === 'fonteV' || t === 'trilho') && el.props.forma === 'dc') {
+            const V = S.valor(el.props.V) || 0, outro = pc.peg.pads.find((q) => q !== p && (typeof q.pino === 'number' || q.pino === 'GND'));
+            if (p.rotulo === '+' || p.rotulo === '−') {
+                const v = p.rotulo === '+' ? V : -V;
+                if (outro && outro.rede === 'GND') return (v < 0 ? '−' : '+') + S.formatar(Math.abs(v), 'V').replace(' ', '');
+                return p.rotulo;
+            }
+        }
+        if ((t === 'fonteV' || t === 'trilho') && p.rotulo === '+') return 'SINAL';
+        if (p.livre === 'livre') return '';
+        return p.rotulo || '';
+    }
+
+    // ------------------------------------------------------------ legenda: valor, potência e tensão de cada peça
+    const fmtN = (x, u) => S.formatar(x, u).replace(' ', '\u00a0');
+    const SERIE_W = [[0.125, '1/8 W'], [0.25, '1/4 W'], [0.5, '1/2 W'], [1, '1 W'], [2, '2 W'], [3, '3 W'], [5, '5 W'], [10, '10 W'], [25, '25 W'], [50, '50 W']];
+    const SERIE_V = [6.3, 10, 16, 25, 35, 50, 63, 100, 160, 200, 250, 400, 450, 630, 1000];
+    const potComercial = (p) => (SERIE_W.find(([w]) => w >= p) || [0, `${Math.ceil(p)} W`])[1];
+    const tenComercial = (v) => { const x = SERIE_V.find((s) => s >= v); return x ? String(x).replace('.', ',') + ' V' : Math.ceil(v) + ' V'; };
+    const NOME_TIPO = { resistor: 'Resistor', potenciometro: 'Potenciômetro', capacitor: 'Capacitor', eletrolitico: 'Capacitor eletrolítico', indutor: 'Indutor', diodo: 'Diodo', zener: 'Zener', led: 'LED', npn: 'Transistor NPN', pnp: 'Transistor PNP', nmos: 'MOSFET N', pmos: 'MOSFET P', njfet: 'JFET N', pjfet: 'JFET P', fonteV: 'Fonte (borne)', trilho: 'Alimentação (borne)', fonteI: 'Fonte de corrente (borne)', lampada: 'Lâmpada', chave: 'Chave', chave2: 'Chave 1P2T', rele: 'Relé', ampop: 'Amp-op', caixa: 'CI / subcircuito', mcu: 'Microcontrolador', arduino: 'Arduino', borne: 'Borne', transformador: 'Transformador (borne)' };
+    /**
+     * Legenda das peças da placa, agrupando as iguais (mesmo tipo, valor e especificação).
+     * esf[id] = { vmax, imax, ppico, energia, t } medidos na simulação (app.esforcos); sem eles, só o valor.
+     * Especificação: resistor ≥ 2 × potência média (série 1/8, 1/4, 1/2, 1, 2... W); capacitor ≥ 1,5 × tensão máxima
+     * (6,3, 10, 16, 25, 35, 50, 63, 100... V); semicondutores: tensão e corrente com 50 % de folga.
+     */
+    function legenda(placa, esf = {}) {
+        const linhas = [];
+        placa.pecas.forEach((pc) => {
+            const el = pc.el, t = el.tipo, e = esf[el.id], p = el.props || {};
+            const med = e && e.t > 0;
+            const pmed = med ? e.energia / e.t : 0;
+            let pot = '—', ten = med ? fmtN(e.vmax, 'V') : '—', esp = '';
+            const potTxt = () => (med ? `${fmtN(pmed, 'W')} méd. (pico ${fmtN(e.ppico, 'W')})` : '—');
+            switch (t) {
+                case 'resistor': case 'potenciometro':
+                    pot = potTxt(); if (med) esp = `${potComercial(Math.max(2 * pmed, 0.0625))} (≥ 2 × média)`; break;
+                case 'capacitor': case 'eletrolitico':
+                    if (med) esp = `${tenComercial(Math.max(1.5 * e.vmax, 1))} (≥ 1,5 × máx.)`; break;
+                case 'indutor':
+                    pot = potTxt(); if (med) esp = `corrente ≥ ${fmtN(1.5 * e.imax, 'A')} (pico ${fmtN(e.imax, 'A')})`; break;
+                case 'led':
+                    pot = potTxt(); if (med) esp = `corrente ${fmtN(e.imax, 'A')} (LED comum: até 20 mA)`; break;
+                case 'diodo': case 'zener':
+                    pot = potTxt(); if (med) esp = t === 'zener' ? `P ≥ ${fmtN(2 * pmed, 'W')}` : `VRRM ≥ ${tenComercial(1.5 * e.vmax)} · I ≥ ${fmtN(1.5 * e.imax, 'A')}`; break;
+                case 'npn': case 'pnp': case 'nmos': case 'pmos': case 'njfet': case 'pjfet':
+                    if (med) esp = `${/mos/.test(t) ? 'VDS' : /jfet/.test(t) ? 'VDS' : 'VCEO'} ≥ ${fmtN(Math.ceil(1.5 * e.vmax), 'V')}`; break;
+                case 'fonteV': case 'trilho': case 'fonteI':
+                    pot = med ? `fornece ${fmtN(pmed, 'W')} méd. (pico ${fmtN(e.ppico, 'W')})` : '—';
+                    if (med) esp = `corrente máx. ${fmtN(e.imax, 'A')}`; break;
+                case 'lampada': pot = `${p.Pn} W nominal${med ? ` · ${fmtN(pmed, 'W')} média` : ''}`; ten = `${p.Vn} V nominal${med ? ` · ${fmtN(e.vmax, 'V')} máx.` : ''}`; break;
+                case 'mcu': case 'arduino': {
+                    const a = MCU().alimDe ? MCU().alimDe(el) : null;
+                    if (a) { ten = a.chip ? `${a.vcc}: ${P.fmtV(a.faixa[0])}–${P.fmtV(a.faixa[1])} V (máx. ${P.fmtV(a.max)} V)` : `${a.entrada}: ${P.fmtV(a.faixa[0])}–${P.fmtV(a.faixa[1])} V (máx. ${P.fmtV(a.lim[1])} V)`; }
+                    esp = pc.peg.enc || ''; break;
+                }
+                default:
+                    if (pc.peg.enc) esp = pc.peg.enc;
+            }
+            linhas.push({ tenN: med ? e.vmax : 0, potN: med ? pmed : 0, refs: [pc.ref], tipo: NOME_TIPO[t] || (C.DEFS[t] && C.DEFS[t].nome) || t, valor: String(pc.peg.valor || ''), pot, ten, esp, enc: pc.peg.enc || '', chave: [t, pc.peg.valor, esp].join('|') });
+        });
+        // agrupa as iguais: mostra o pior caso (maior tensão/potência medida) do grupo
+        const grupos = new Map();
+        linhas.forEach((l) => {
+            const g = grupos.get(l.chave);
+            if (!g) { grupos.set(l.chave, Object.assign({}, l)); return; }
+            g.refs.push(...l.refs);
+            if (l.tenN > g.tenN) { g.ten = l.ten; g.tenN = l.tenN; }
+            if (l.potN > g.potN) { g.pot = l.pot; g.potN = l.potN; }
+        });
+        const ordem = (r) => { const m = /^([A-Za-z]+)(\d*)/.exec(r) || []; return [m[1] || r, parseInt(m[2], 10) || 0]; };
+        return [...grupos.values()].map((g) => Object.assign(g, { refs: g.refs.sort((a, b) => { const x = ordem(a), y = ordem(b); return x[0] === y[0] ? x[1] - y[1] : x[0] < y[0] ? -1 : 1; }) }))
+            .sort((a, b) => { const x = ordem(a.refs[0]), y = ordem(b.refs[0]); return x[0] === y[0] ? x[1] - y[1] : x[0] < y[0] ? -1 : 1; });
+    }
+    /** Legenda em HTML (tabela) para a janela e a impressão. */
+    function legendaHtml(placa, esf, tSim) {
+        const L = legenda(placa, esf), e = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+        const algum = Object.values(esf || {}).some((x) => x.t > 0);
+        return `<table class="pf-legenda"><caption>Legenda das peças${algum ? ` — potência e tensão medidas na simulação${tSim ? ` (até t = ${e(S.formatar(tSim, 's'))})` : ''}` : ' — rode a simulação para medir potência e tensão'}</caption>
+<thead><tr><th>Ref.</th><th>Peça</th><th>Valor</th><th>Potência</th><th>Tensão máx.</th><th>Especificar</th></tr></thead><tbody>
+${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e(g.valor)}</td><td>${e(g.pot)}</td><td>${e(g.ten)}</td><td>${e(g.esp)}</td></tr>`).join('\n')}
+</tbody></table>`;
     }
 
     /**
@@ -713,25 +925,45 @@
                 g.push(`<circle cx="${cx}" cy="${cy}" r="${c.r * PASSO}" fill="${fundo}" stroke="${cor}" stroke-width="${w}">${dica}</circle>`);
             }
             if (pc.peg.faixa) { const [a, b] = [pt(pc.peg.pads[1].dx - 1.1, -0.45), pt(pc.peg.pads[1].dx - 1.1, 0.45)]; g.push(`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${cor}" stroke-width="0.5"/>`); }
+            const internos = []; // textos já postos dentro do corpo (mm)
+            const caixaCorpo = corpoMm(pc, X, Y);
+            const poucos = pc.peg.pads.length <= 3 || pc.peg.borne;
             pc.peg.pads.forEach((p, i) => {
                 const [x, y] = pt(p.dx, p.dy);
                 const quad = (p.num === 1 && pc.peg.pads.length > 3) || (i === 0 && pc.peg.pads.length > 3 && !p.num);
                 g.push(quad ? `<rect x="${(x - 0.8).toFixed(2)}" y="${(y - 0.8).toFixed(2)}" width="1.6" height="1.6" fill="none" stroke="${cor}" stroke-width="0.3"/>`
                     : `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="0.8" fill="none" stroke="${cor}" stroke-width="0.3"/>`);
                 g.push(`<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="0.35" fill="${p.rede ? '#000' : p.livre === 'livre' ? '#9aa' : '#c62828'}"><title>${esc(pc.ref)} ${esc(p.rotulo || p.num || '')}: ${esc(p.rede || p.livre || 'sem ligação')}</title></circle>`);
-                if (p.rotulo && pc.peg.pads.length <= 40) { // nome do pino: vai para o outro lado se for sair da placa
+                if (poucos) { // peças pequenas e bornes: +/−, A/K, E/B/C e o sinal do borne vão para dentro do corpo, junto do furo
+                    const txt = pc.peg.borne ? sinalBorne(placa, pc, p) : p.rotulo;
+                    if (!txt || (!pc.peg.borne && !/^[+−\-AKECBGDS]$/.test(txt))) return;
+                    const q = textoJuntoDoFuro(caixaCorpo, x, y, txt, pc.peg.borne ? 1.0 : 0.95);
+                    if (!q) return;
+                    internos.push(q.r);
+                    const forte = txt === '+' || txt === '−' || /^[+−]/.test(txt) || txt === 'GND';
+                    g.push(`<text x="${q.x.toFixed(2)}" y="${q.y.toFixed(2)}" font-size="${q.fs.toFixed(2)}" text-anchor="middle" dominant-baseline="central" fill="${ponte ? '#9e9e9e' : forte ? '#000' : '#444'}"${forte ? ' font-weight="bold"' : ''}${q.rot ? ` transform="rotate(-90 ${q.x.toFixed(2)} ${q.y.toFixed(2)})"` : ''} style="pointer-events:none">${esc(txt)}</text>`);
+                } else if (p.rotulo && pc.peg.pads.length <= 40) { // CI e módulo: nome do pino ao lado do furo (dentro do módulo)
                     const wl = String(p.rotulo).length * 0.5, esq = x + 0.95 + wl > W - 0.4, cima = y - 0.75 - 0.85 < 0.4;
                     g.push(`<text x="${(esq ? x - 0.95 : x + 0.95).toFixed(2)}" y="${(cima ? y + 1.55 : y - 0.75).toFixed(2)}" font-size="0.85" fill="#555"${esq ? ' text-anchor="end"' : ''}>${esc(p.rotulo)}</text>`);
                 }
             });
-            // referência (R1, U1…) e valor: perto da borda ou de outra peça, mudam de lado sozinhos
-            const cx = caixas.get(pc), valor = String(pc.peg.valor || '');
+            // referência (R1, U1…): dentro do corpo quando couber; senão ao lado, mudando de lado sozinha perto da borda.
+            // O valor vai para a legenda (não ocupa a placa e não atrapalha pôr peças lado a lado).
             const mr = (pc.el.perfRot || {});
-            const lr = lugar(pc, cx, pc.ref.length * 0.95 + 0.3, 1.3, ['acima', 'abaixo', 'direita', 'esquerda', 'dentro'], mr.ref);
-            g.push(`<text x="${lr.x.toFixed(2)}" y="${lr.y.toFixed(2)}" font-size="1.5" font-weight="bold" fill="${cor}" data-rotulo="ref" style="cursor:grab">${esc(pc.ref)}</text>`);
-            if (valor) {
-                const lv = lugar(pc, cx, valor.length * 0.66 + 0.3, 1.0, ['abaixo', 'acima', 'direita', 'esquerda', 'dentro'], mr.valor);
-                g.push(`<text x="${lv.x.toFixed(2)}" y="${lv.y.toFixed(2)}" font-size="1.15" fill="${ponte ? '#a0a0a0' : '#333'}" data-rotulo="valor" style="cursor:grab">${esc(valor)}</text>`);
+            const dentro = !mr.ref && refDentro(caixaCorpo, pc, internos, (xx, yy) => [xx, yy]);
+            if (dentro) {
+                g.push(`<text x="${dentro.x.toFixed(2)}" y="${dentro.y.toFixed(2)}" font-size="${dentro.fs.toFixed(2)}" font-weight="bold" text-anchor="middle" dominant-baseline="central" fill="${cor}"${dentro.rot ? ` transform="rotate(-90 ${dentro.x.toFixed(2)} ${dentro.y.toFixed(2)})"` : ''} data-dentro="1" style="pointer-events:none">${esc(pc.ref)}</text>`);
+            } else {
+                const cx = caixas.get(pc);
+                const lr = lugar(pc, cx, pc.ref.length * 0.95 + 0.3, 1.3, ['acima', 'abaixo', 'direita', 'esquerda', 'dentro'], mr.ref);
+                g.push(`<text x="${lr.x.toFixed(2)}" y="${lr.y.toFixed(2)}" font-size="1.5" font-weight="bold" fill="${cor}" data-rotulo="ref" style="cursor:grab">${esc(pc.ref)}</text>`);
+            }
+            if (opcoes.valores) { // opcional: valor também na placa
+                const valor = String(pc.peg.valor || '');
+                if (valor) {
+                    const lv = lugar(pc, caixas.get(pc), valor.length * 0.66 + 0.3, 1.0, ['abaixo', 'acima', 'direita', 'esquerda', 'dentro'], mr.valor);
+                    g.push(`<text x="${lv.x.toFixed(2)}" y="${lv.y.toFixed(2)}" font-size="1.15" fill="${ponte ? '#a0a0a0' : '#333'}" data-rotulo="valor" style="cursor:grab">${esc(valor)}</text>`);
+                }
             }
             g.push('</g>');
             L.push(g.join(''));
@@ -901,16 +1133,13 @@
     }
 
     /** Lista de materiais agrupada (mesmo valor e encapsulamento = uma linha), em CSV com ";" (Excel em português). */
-    function materiaisCSV(placa) {
-        const grupos = new Map();
-        listaMateriais(placa).forEach((b) => { const k = b.valor + '|' + b.enc; const g = grupos.get(k) || { valor: b.valor, enc: b.enc, refs: [] }; g.refs.push(b.ref); grupos.set(k, g); });
+    function materiaisCSV(placa, esf) {
         const q = (t) => '"' + String(t).replace(/"/g, '""') + '"';
-        const linhas = [['Quantidade', 'Valor', 'Encapsulamento', 'Referências'].map(q).join(';')];
-        [...grupos.values()].sort((a, b) => a.refs[0].localeCompare(b.refs[0], 'pt', { numeric: true }))
-            .forEach((g) => linhas.push([g.refs.length, q(g.valor), q(g.enc), q(g.refs.join(', '))].join(';')));
+        const linhas = [['Quantidade', 'Peça', 'Valor', 'Encapsulamento', 'Potência', 'Tensão máx.', 'Especificar', 'Referências'].map(q).join(';')];
+        legenda(placa, esf || {}).forEach((g) => linhas.push([g.refs.length, q(g.tipo), q(g.valor), q(g.enc), q(g.pot), q(g.ten), q(g.esp), q(g.refs.join(', '))].join(';')));
         const furos = placa.N * (placa.M || placa.N);
-        linhas.push([1, q(`placa perfurada ${placa.nome || '10 × 10 cm'}`), q(`${placa.N} × ${placa.M || placa.N} furos (${furos})`), q('')].join(';'));
-        if (placa.jumpers.length || (placa.pontes || []).length) linhas.push([placa.jumpers.length + (placa.pontes || []).length, q('fio jumper'), q('fio rígido 0,5 mm'), q('')].join(';'));
+        linhas.push([1, q('Placa perfurada'), q(placa.nome || '10 × 10 cm'), q(`${placa.N} × ${placa.M || placa.N} furos (${furos})`), q(''), q(''), q(''), q('')].join(';'));
+        if (placa.jumpers.length || (placa.pontes || []).length) linhas.push([placa.jumpers.length + (placa.pontes || []).length, q('Fio jumper'), q(''), q('fio rígido 0,5 mm'), q(''), q(''), q(''), q('')].join(';'));
         return linhas.join('\r\n') + '\r\n';
     }
 
@@ -937,7 +1166,7 @@
         Object.entries(CANTOS).forEach(([k, c]) => { const [cx, cy] = c.pos(N, M), d = Math.abs(cx - x) + Math.abs(cy + 1 - y); if (d <= 4 && (!melhor || d < melhor.d)) melhor = { k, d }; });
         return melhor && melhor.k;
     }
-    const API = { pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
+    const API = { ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
     if (nodeJS) module.exports = API;
     else raiz.Perfurada = API;
 })(typeof window !== 'undefined' ? window : globalThis);

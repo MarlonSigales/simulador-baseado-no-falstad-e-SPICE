@@ -282,3 +282,10 @@ button[data-acao="desfazer"]:disabled, button[data-acao="refazer"]:disabled { op
 }
 .dlg-primeiros { width: min(560px, 92vw); box-sizing: border-box; margin: auto; }
 .primeiros { padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.45rem; font-size: 0.92rem; line-height: 1.4; }
+
+/* legenda da placa perfurada */
+#pf-bom { overflow-x: auto; }
+.pf-legenda { font-size: .78rem; min-width: 520px; }
+.pf-legenda caption { caption-side: top; text-align: left; font-weight: 600; padding: 4px 0; }
+.pf-legenda td:first-child { font-weight: 600; white-space: nowrap; }
+.pf-sub { margin: 10px 0 4px; font-size: .9rem; }
