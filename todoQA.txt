@@ -210,6 +210,16 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    giram em volta do meio) e ganharam o botão "⇄ Inverter" separado. Placa perfurada (R): gira em volta do centro da peça
    (pinos + corpo), não do pino 1; se não couber, usa o furo vizinho mais perto. Meio passo de diferença quando o tamanho é ímpar.
 
+84 [resolvido 13/12/2026] Placa: mover peça não mexe mais no zoom. Causa: a área da placa crescia junto com o desenho (o zoom
+   mudava a altura e a "largura de 100 %" era recalculada a cada redesenho). Agora a área tem altura fixa (rola por dentro),
+   a largura de 100 % só muda quando a janela muda de tamanho e a rolagem é mantida ao redesenhar.
+85 [resolvido 13/12/2026] Trilha desenhada/arrastada à mão pode correr em paralelo a outra na fileira vizinha (2,54 mm); só não
+   pode usar furo de outra ligação. O roteamento automático continua deixando um furo de folga quando dá.
+
+=== QA (13/12/2026, 16ª rodada)
+- 87 de 87 testes (roteamento livre: trilha paralela na fileira vizinha vale; em cima da outra não). Playwright: zoom 300 %,
+  rolagem no meio, arrastar R1 → zoom, largura (2364 px) e rolagem iguais; sem erros.
+
 === QA (13/12/2026, 15ª rodada)
 - 87 de 87 testes (novo: resistor de 4 furos girado na placa: pino 1 de (10,10) para (12,8), centro parado). Playwright: npn,
   resistor, capacitor e fonte girados no esquema com o centro no lugar (até 8 px); R1 girado na placa com o centro em (22,17).

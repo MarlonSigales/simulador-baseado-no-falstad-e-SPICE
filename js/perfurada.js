@@ -1450,15 +1450,12 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         const N = placa.N, M = placa.M || N, ocup = new Map();
         placa.pecas.forEach((pc) => { if (pc.x === null || pc.fora) return; pc.peg.pads.forEach((p) => { const [dx, dy] = girarPad(p.dx, p.dy, pc.rot); ocup.set((pc.x + dx) + ',' + (pc.y + dy), p.rede || '#'); }); });
         placa.trilhas.forEach((t) => { if (t === ignorar || t.camada === 'top') return; celulas(t.pontos).forEach((c) => { const k = c.join(','); if (!ocup.has(k)) ocup.set(k, t.rede); }); });
-        const trOutra = new Set();
-        placa.trilhas.forEach((t) => { if (t === ignorar || t.camada === 'top' || t.rede === rede) return; celulas(t.pontos).forEach((c) => trOutra.add(c.join(','))); });
-        const cs = celulas(pontos);
-        return cs.every(([x, y], i) => {
+        // trilha à mão: pode correr em paralelo a outra (fileira vizinha, 2,54 mm); só não pode usar furo de outra ligação.
+        // (o roteamento automático continua preferindo deixar um furo de folga)
+        return celulas(pontos).every(([x, y]) => {
             if (x < 0 || y < 0 || x >= N || y >= M) return false;
             const d = ocup.get(x + ',' + y);
-            if (d !== undefined && d !== rede) return false;
-            // folga: no meio do caminho, não encostar em trilha de outra ligação
-            return i === 0 || i === cs.length - 1 || ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => trOutra.has((x + dx) + ',' + (y + dy)));
+            return d === undefined || d === rede;
         });
     }
     /** Canto mais perto de um furo (para encaixar o borne arrastado), até 4 furos de distância. */

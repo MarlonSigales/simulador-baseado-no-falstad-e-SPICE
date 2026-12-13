@@ -64,7 +64,7 @@
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="csv" title="Lista de materiais agrupada, abre no Excel/LibreOffice">⤓ Materiais (CSV)</button>
                         </div>
                         <div id="pf-fileiras"></div>
-                        <p class="muted">Arraste as peças na placa; as ligações (fios pelos furos) são refeitas sozinhas. Furo vermelho = pino sem ligação no esquema. O nome fica dentro da peça (com +/− e o sinal de cada borne) e o valor, a potência e a tensão ficam na legenda abaixo, para dar para pôr peças lado a lado. Trilhas embaixo (solda) nunca encostam em trilha de outra ligação; quando não há caminho com folga, a ligação vira <b style="color:#e65100">fio por cima</b> (laranja, lado dos componentes). Trilha pode passar por baixo de uma peça (ela serve de ponte): essa peça fica desenhada em <b style="color:#9e9e9e">cinza claro</b>. Tracejado vermelho = jumper reto.
+                        <p class="muted">Arraste as peças na placa; as ligações (fios pelos furos) são refeitas sozinhas. Furo vermelho = pino sem ligação no esquema. O nome fica dentro da peça (com +/− e o sinal de cada borne) e o valor, a potência e a tensão ficam na legenda abaixo, para dar para pôr peças lado a lado. As trilhas automáticas embaixo (solda) deixam um furo de folga da trilha de outra ligação (as feitas à mão podem correr em paralelo); quando não há caminho com folga, a ligação vira <b style="color:#e65100">fio por cima</b> (laranja, lado dos componentes). Trilha pode passar por baixo de uma peça (ela serve de ponte): essa peça fica desenhada em <b style="color:#9e9e9e">cinza claro</b>. Tracejado vermelho = jumper reto.
                             As fontes contínuas vão no borne do canto e alimentam as faixas de cobre (barramentos); a linha cheia do furo até a faixa é um fio curto.
                             ESP32, NodeMCU e Blue Pill: escolha a distância entre as fileiras abaixo ou dê duplo clique no módulo.</p>
                         <ul class="pf-avisos" id="pf-avisos"></ul>
@@ -161,8 +161,10 @@
             const pl = this.placa;
             // placa + camada por cima (linhas amarelas e trilha em desenho), que não inverte as cores no modo escuro
             const op = { lado: this.lado, ligacoes: this.ligacoes, valores: this.valores, selecionada: this.sel, titulo: 'Simulador de Circuitos', interativo: true, previa: this.previa, desenho: this.desenho && this.previaDesenho };
+            const tl = $('#pf-tela'), rol = [tl.scrollLeft, tl.scrollTop];
             $('#pf-tela').innerHTML = `<div class="pf-quadro" style="width:${this.larguraTela().toFixed(0)}px">` + PF.svg(pl, Object.assign({ semSobreposicao: true }, op))
                 .replace(/width="[\d.]+mm" height="[\d.]+mm"/, 'class="pf-principal" style="display:block;width:100%;height:auto"') + PF.sobreposicao(pl, op) + '</div>';
+            tl.scrollLeft = rol[0]; tl.scrollTop = rol[1]; // redesenhar não mexe na vista (zoom e rolagem)
             if (this.retJanela) $('#pf-tela').insertAdjacentHTML('beforeend', `<div class="pf-ret" style="left:${this.retJanela.x}px;top:${this.retJanela.y}px;width:${this.retJanela.w}px;height:${this.retJanela.h}px"></div>`);
             $('#pf-zoom-txt').textContent = Math.round(this.zoom * 100) + ' %';
             this.app.atualizarDesfazer();
@@ -173,8 +175,14 @@
         },
         /** Largura da placa na tela: cabe inteira (largura e altura) no zoom 100 %. */
         larguraTela() {
-            const t = $('#pf-tela'), w = Math.max(200, t.clientWidth - 8), h = t.clientHeight > 150 ? t.clientHeight - 8 : w * this.placa.H / this.placa.W;
-            return Math.min(w, h * this.placa.W / this.placa.H) * this.zoom;
+            // base (zoom 100 %) medida só quando a janela muda de tamanho: redesenhar (arrastar peça) não muda o zoom
+            const t = $('#pf-tela'), chave = t.clientWidth + 'x' + (this.zoom === 1 ? t.clientHeight : this.baseAlt) + 'x' + this.placa.W + 'x' + this.placa.H;
+            if (!this.base || this.baseChave !== chave) {
+                const w = Math.max(200, t.clientWidth - 8), alt = this.zoom === 1 ? t.clientHeight : this.baseAlt || t.clientHeight;
+                const h = alt > 150 ? alt - 8 : w * this.placa.H / this.placa.W;
+                this.base = Math.min(w, h * this.placa.W / this.placa.H); this.baseAlt = alt; this.baseChave = chave;
+            }
+            return this.base * this.zoom;
         },
         /** Módulos cuja distância entre fileiras muda conforme o fabricante (ESP32, NodeMCU, Blue Pill): escolha por clique. */
         mostrarFileiras() {

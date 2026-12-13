@@ -987,6 +987,11 @@ teste('Roteamento livre: sem trilhas automáticas, linhas amarelas (árvore de m
     ok(p.trilhas.length === 1 && p.trilhas[0].manual, 'trilha desenhada');
     ok(p.ratsnest.filter((r) => r.rede === redeR1).length === 1, 'falta 1 linha nessa rede');
     ok(PF.svg(p, {}).includes('#f5c400'), 'linhas amarelas no desenho');
+    // trilha à mão em paralelo, na fileira vizinha de uma trilha de outra ligação: vale
+    const t0 = p.trilhas[0].pontos, viz = t0.map(([x, y]) => [x + 1, y]), outraRede = p.ratsnest.find((r) => r.rede !== redeR1).rede;
+    const livreViz = PF.celulas(viz).every(([x, y]) => !p.pecas.some((q) => q.x !== null && q.peg.pads.some((pd) => { const [dx, dy] = PF.girarPad(pd.dx, pd.dy, q.rot); return q.x + dx === x && q.y + dy === y; })));
+    ok(livreViz, 'fileira vizinha sem pinos (cenário do teste)'); ok(PF.trilhaValida(p, outraRede, viz), 'paralela na fileira vizinha');
+    ok(!PF.trilhaValida(p, outraRede, t0), 'em cima da outra não');
     ok(PF.montar(els, lib(), { desacoplar: false }).ratsnest.length === 0, 'automático não tem linhas amarelas');
     // J: fio por cima (jumper desenhado) passa por cima de trilha de outra ligação; só as pontas precisam de furo livre
     const outra = p.ratsnest.find((r) => r.rede !== redeR1);
