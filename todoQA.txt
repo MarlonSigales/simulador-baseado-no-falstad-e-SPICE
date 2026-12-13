@@ -259,6 +259,16 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    cortar (tesoura; com trecho selecionado, apaga o trecho); C continua valendo. Janela "⌨ Atalhos" (botão no topo, na placa e
    tecla ?) com as teclas da placa e do esquema e uma explicação curta; as letras das ferramentas do esquema vêm do catálogo.
 
+95 [resolvido 13/12/2026] Ícones no lugar de emojis (preferência para todos os nossos apps): ícones SVG do Lucide (ISC), só os
+   usados, em js/icones.js (68 ícones; gerado por tests/gerar-icones.js). Tudo o que aparece na tela com emoji/símbolo do mapa
+   vira o ícone na hora (textos fixos, botões que mudam de nome, avisos, missões, celular); em title/aria-label/placeholder e
+   opções de lista o emoji só sai. Setas de texto (→, ↔) continuam. No desenho do esquema (canvas) o emoji foi tirado.
+   Feito também na Central de Aplicativos.
+
+=== QA (13/12/2026, 23ª rodada)
+- 90 de 90 testes. Playwright: nenhum emoji visível no início (87 ícones), na placa (93), nos atalhos (95) e no celular (92);
+  botão Congelar → ícone play + "Continuar"; Central: 0 emojis, 40 ícones; sem erros.
+
 === QA (13/12/2026, 22ª rodada)
 - 90 de 90 testes. Playwright: ? abre os atalhos do esquema; na placa T → lápis, clique-clique, Esc → para a trilha e volta a
   selecionar sem fechar a janela; Backspace → tesoura; Esc → selecionar; T, S → selecionar; ? abre na aba da placa; Esc em

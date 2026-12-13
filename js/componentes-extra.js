@@ -404,7 +404,7 @@
                 g.strokeStyle = '#e65100'; g.lineWidth = 1.5; g.setLineDash([7, 4]); g.strokeRect(x, y, w, h); g.setLineDash([]);
                 g.fillStyle = '#e65100'; g.fillRect(x + w - 5, y + h - 5, 7, 7); // alça de tamanho
                 g.font = 'bold 11px Segoe UI, Roboto, Arial'; g.textBaseline = 'bottom'; g.textAlign = 'left';
-                g.fillText('⇢ fora da placa: ' + (el.props.nome || ''), x + 2, y - 2);
+                g.fillText('fora da placa: ' + (el.props.nome || ''), x + 2, y - 2); // canvas: sem emoji
                 g.font = '9px Segoe UI, Roboto, Arial'; g.fillStyle = '#b35a1f'; g.textBaseline = 'top';
                 g.fillText('fios que cruzam a borda = borne', x + 4, y + 3);
                 g.restore();

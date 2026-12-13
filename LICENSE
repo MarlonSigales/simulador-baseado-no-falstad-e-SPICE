@@ -32,3 +32,6 @@ incluídas com crédito ao autor; elas e os modelos de fabricantes que o usuári
 termos de cada autor e fabricante (a licença MIT acima vale para o código do simulador). Os modelos de optoacopladores
 em modelos/optoacopladores.lib foram escritos para este app a partir dos parâmetros típicos das folhas de dados.
 
+Ícones: Lucide (https://lucide.dev), licença ISC. Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as
+part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022. Só os ícones usados estão em
+js/icones.js (gerado por tests/gerar-icones.js a partir do pacote lucide-static).

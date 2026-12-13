@@ -41,7 +41,7 @@ p + p { margin-top: 0.45rem; }
 .topbar-projeto { min-width: 0; flex: 1 1 auto; color: var(--suave); font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 0.9rem; border-left: 1px solid var(--borda); }
 .topbar-selo { font-size: 0.78rem; font-weight: 600; color: var(--verde-escuro); background: var(--verde-claro); border: 1px solid #cfe5dd; border-radius: 12px; padding: 1px 10px; white-space: nowrap; text-decoration: none; }
 .sidebar-toggle { display: none; border: 0; background: none; cursor: pointer; color: var(--teal); padding: 0.3rem 0.45rem; border-radius: 6px; }
-.sidebar-toggle::before { content: "☰"; font-size: 1.45rem; line-height: 1; }
+.sidebar-toggle .ic { width: 1.45rem; height: 1.45rem; }
 .sidebar-toggle:hover { background: var(--verde-claro); }
 
 /* ---------------- corpo: menu lateral + conteúdo ---------------- */

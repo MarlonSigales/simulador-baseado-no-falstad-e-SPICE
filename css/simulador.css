@@ -377,3 +377,12 @@ html[data-tema="escuro"] .pf-avisos li.pf-verif.erro { background: #3d2422; colo
 kbd { display: inline-block; min-width: 1.4em; padding: 1px 6px; border: 1px solid var(--borda); border-bottom-width: 2px; border-radius: 5px; background: var(--superficie, #f6f8f7); font: 600 .82rem Consolas, monospace; text-align: center; }
 #btn-atalhos { margin-left: auto; }
 #btn-atalhos + .tema-botao { margin-left: 6px; }
+
+/* ícones (Lucide, ver js/icones.js) no lugar de emojis */
+svg.ic { width: 1.1em; height: 1.1em; vertical-align: -0.18em; flex: none; stroke-width: 2; }
+button svg.ic, .btn svg.ic { margin-right: 0.15em; }
+button svg.ic:only-child { margin-right: 0; }
+h2 svg.ic, h3 svg.ic { vertical-align: -0.14em; color: var(--verde); }
+.sidebar-num svg.ic { width: 0.95em; height: 0.95em; margin: 0; }
+li > svg.ic[data-ic="triangle-alert"] { color: #c77700; }
+li > svg.ic[data-ic="check"] { color: #2e7d32; }
