@@ -837,6 +837,19 @@ teste('Fontes de mesma tensão viram um borne só; borne não entra em canto cuj
     const els = comIds(ex.els, ex.ligar), v = els.find((e) => e.tipo === 'fonteV' && e.props.forma !== 'dc');
     if (v) { v.perf = { canto: 'sd' }; const p2 = PF.montar(els, lib(), {}); const pv = p2.pecas.find((p) => p.el === v); ok(pv.canto !== 'sd' || p2.faixas.cima !== undefined, 'canto sd'); }
 });
+teste('Trilhas não encostam: embaixo, furo de trilha não fica ao lado de trilha de outra ligação (fora as pontas); o resto vira fio por cima', () => {
+    for (const ex of EXEMPLOS) {
+        const pl = PF.montar(comIds(ex.els, ex.ligar), lib(), { auto: true });
+        const dono = new Map(), pontas = new Set();
+        pl.trilhas.filter((t) => t.camada !== 'top').forEach((t) => { const cs = PF.celulas(t.pontos); cs.forEach((c) => dono.set(c.join(','), t.rede)); pontas.add(cs[0].join(',')); pontas.add(cs[cs.length - 1].join(',')); });
+        let enc = 0;
+        dono.forEach((r, k) => { if (pontas.has(k)) return; const [x, y] = k.split(',').map(Number); [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { const o = (x + dx) + ',' + (y + dy); if (dono.has(o) && dono.get(o) !== r && !pontas.has(o)) enc++; }); });
+        ok(enc === 0, `${ex.id}: ${enc} furos de trilha encostados em outra ligação`);
+        pl.trilhas.filter((t) => t.camada === 'top').forEach((t) => ok(t.pontos.length >= 2, 'fio por cima'));
+    }
+    const ex = EXEMPLOS.find((e) => e.id === 'emissor-comum'), g = PF.gerber(PF.montar(comIds(ex.els, ex.ligar), lib(), { auto: true }));
+    ok(g['placa-F_Cu.gtl'] && /M02\*/.test(g['placa-F_Cu.gtl']), 'cobre de cima no Gerber');
+});
 teste('Placa perfurada: nomes das peças ficam dentro da placa mesmo com a peça encostada na borda', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'led'), els = comIds(ex.els, ex.ligar);
     els.find((e) => e.tipo === 'resistor').perf = { x: 0, y: 0, rot: 0 };

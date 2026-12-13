@@ -299,17 +299,19 @@
         else {
             // se sobrou jumper: novas tentativas, primeiro priorizando as redes que falharam, depois em ordens sorteadas
             // (sorteio com semente fixa: o mesmo circuito dá sempre a mesma placa); fica a de menos jumpers e menos fio
-            const custo = (l) => l.jumpers.length * 1000 + l.trilhas.reduce((a, t) => a + comprimento(t.pontos), 0);
+            const custo = (l) => l.jumpers.length * 1000 + l.trilhas.filter((t) => t.camada === 'top').length * 120 + l.trilhas.reduce((a, t) => a + comprimento(t.pontos), 0);
             lig = rotear(pecas, N, M, [], faixas, opcoes.manuais, avisos);
             let prio = [], sem = 12345;
             const acaso = () => { sem = (sem * 1103515245 + 12345) % 2147483648; return sem / 2147483648; };
-            for (let k = 0; k < 24 && lig.jumpers.length; k++) {
-                if (k < 4) prio = [...new Set(lig.jumpers.map((j) => j.rede).concat(prio))];
+            for (let k = 0; k < 24 && (lig.jumpers.length || lig.trilhas.some((t) => t.camada === 'top')); k++) {
+                if (k < 4) prio = [...new Set(lig.jumpers.map((j) => j.rede).concat(lig.trilhas.filter((t) => t.camada === 'top').map((t) => t.rede), prio))];
                 else { prio = [...new Set(pecas.flatMap((pc) => pc.peg.pads.map((p) => p.rede)).filter(Boolean))]; for (let i = prio.length - 1; i > 0; i--) { const j = Math.floor(acaso() * (i + 1)); [prio[i], prio[j]] = [prio[j], prio[i]]; } }
                 const outra = rotear(pecas, N, M, prio, faixas, opcoes.manuais, null);
                 if (custo(outra) < custo(lig)) lig = outra;
             }
         }
+        const nTop = lig.trilhas.filter((t) => t.camada === 'top').length;
+        if (nTop) avisos.push(`${nTop} ligação(ões) sem caminho embaixo com folga: viram fio por cima, do lado dos componentes (laranja).`);
         if (tiras) avisos.push(`Stripboard: ${lig.cortes.length} corte(s) nas tiras (X vermelho) e ${lig.jumpers.length} fio(s) entre tiras (linha azul, do lado dos componentes).`);
         else if (lig.jumpers.length) avisos.push(`${lig.jumpers.length} ligação(ões) sem caminho na grade: ficam como jumper por cima (tracejado vermelho)`);
         // faixas com a mesma rede (ex.: terra à esquerda e embaixo) ligadas por um jumper no canto em que se encontram
@@ -424,6 +426,58 @@
             });
         });
         const trilhas = [], jumpers = [];
+        const trilhaEm = Array.from({ length: N }, () => new Array(M).fill(null)); // furos com trilha embaixo (rede)
+        const cima = Array.from({ length: N }, () => new Array(M).fill(null)); // furos sob fio por cima (rede)
+        const V4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        const dentro = (x, y) => x >= 0 && y >= 0 && x < N && y < M;
+        /** Furo vizinho a trilha de outra rede (encostaria nela)? */
+        const encosta = (x, y, nome) => V4.some(([dx, dy]) => { const a = x + dx, b = y + dy; return dentro(a, b) && trilhaEm[a][b] !== null && trilhaEm[a][b] !== nome; });
+        /** Quantos pinos de outra rede estão em volta (custo: a trilha prefere passar longe deles). */
+        const pinosPerto = (x, y, nome) => V4.reduce((n, [dx, dy]) => { const a = x + dx, b = y + dy; if (!dentro(a, b)) return n; const d = dono[a][b]; return n + (d !== null && d !== nome && trilhaEm[a][b] === null ? 1 : 0); }, 0);
+        /** Busca de menor custo (Dial: custos inteiros pequenos) da árvore até o pad mais barato que falta. */
+        function caminhoBaixo(nome, arvore, resta) {
+            const alvo = new Set(resta.map((p) => p.join(','))), dist = new Map(), ant = new Map(), baldes = [[]];
+            arvore.forEach((p) => { const k = p.join(','); dist.set(k, 0); ant.set(k, null); baldes[0].push(p); });
+            for (let c = 0; c < baldes.length; c++) {
+                const b = baldes[c];
+                if (!b) continue;
+                for (let i = 0; i < b.length; i++) {
+                    const [x, y] = b[i], k = x + ',' + y;
+                    if (dist.get(k) !== c) continue;
+                    if (alvo.has(k) && c > 0) { const cam = []; for (let q = k; q; q = ant.get(q)) cam.push(q.split(',').map(Number)); return cam.reverse(); }
+                    for (const [dx, dy] of V4) {
+                        const nx = x + dx, ny = y + dy, nk = nx + ',' + ny;
+                        if (!dentro(nx, ny)) continue;
+                        const d = dono[nx][ny];
+                        if (d !== null && d !== nome) continue;
+                        if (encosta(nx, ny, nome) && !alvo.has(nk)) continue; // folga entre trilhas de redes diferentes
+                        const nc = c + 1 + 3 * pinosPerto(nx, ny, nome);
+                        if (dist.has(nk) && dist.get(nk) <= nc) continue;
+                        dist.set(nk, nc); ant.set(nk, k);
+                        (baldes[nc] = baldes[nc] || []).push([nx, ny]);
+                    }
+                }
+            }
+            return null;
+        }
+        /** Fio por cima: passa sobre as trilhas de baixo, mas não sobre pino de outra rede nem sobre outro fio por cima. */
+        function caminhoCima(nome, arvore, resta) {
+            const alvo = new Set(resta.map((p) => p.join(','))), ant = new Map(), fila = [];
+            arvore.forEach((p) => { ant.set(p.join(','), null); fila.push(p); });
+            for (let i = 0; i < fila.length; i++) {
+                const [x, y] = fila[i];
+                for (const [dx, dy] of V4) {
+                    const nx = x + dx, ny = y + dy, k = nx + ',' + ny;
+                    if (!dentro(nx, ny) || ant.has(k)) continue;
+                    const d = dono[nx][ny], ehPino = d !== null && trilhaEm[nx][ny] === null;
+                    if ((ehPino && d !== nome) || (cima[nx][ny] !== null && cima[nx][ny] !== nome)) continue;
+                    ant.set(k, x + ',' + y);
+                    if (alvo.has(k)) { const cam = []; for (let q = k; q; q = ant.get(q)) cam.push(q.split(',').map(Number)); return cam.reverse(); }
+                    if (!ehPino) fila.push([nx, ny]);
+                }
+            }
+            return null;
+        }
         // trilhas arrastadas pelo usuário (manuais): entram primeiro, as outras redes desviam delas
         const celManual = {};
         Object.entries(manuais || {}).forEach(([rede, linhas]) => {
@@ -431,8 +485,8 @@
             const cs = linhas.flatMap((l) => celulas(l));
             const ok = cs.every(([x, y]) => x >= 0 && y >= 0 && x < N && y < M && (dono[x][y] === null || dono[x][y] === rede || dono[x][y] === '~' + rede));
             if (!ok) { if (avisos) avisos.push(`A trilha arrastada da rede ${rede} esbarrou em outra peça e foi refeita automaticamente.`); return; }
-            cs.forEach(([x, y]) => { if (dono[x][y] === null) dono[x][y] = rede; });
-            linhas.forEach((l) => trilhas.push({ rede, pontos: l, manual: true }));
+            cs.forEach(([x, y]) => { if (dono[x][y] === null) { dono[x][y] = rede; trilhaEm[x][y] = rede; } });
+            linhas.forEach((l) => trilhas.push({ rede, pontos: l, manual: true, camada: 'bottom' }));
             celManual[rede] = cs;
         });
         const ladosDe = (rede) => Object.keys(faixas).filter((l) => faixas[l] === rede);
@@ -454,25 +508,12 @@
             // pad que já está na borda junto da faixa: liga direto
             for (let i = resta.length - 1; i >= 0; i--) if (virtuais.has(resta[i].join(','))) { marcaBarra(resta[i]); resta.splice(i, 1); }
             while (resta.length) {
-                // busca em largura a partir da árvore até o pad mais próximo ainda não ligado
-                const alvo = new Set(resta.map((p) => p.join(',')));
-                const ant = new Map(), fila = [];
-                arvore.forEach((p) => { ant.set(p.join(','), null); fila.push(p); });
-                let achou = null;
-                for (let i = 0; i < fila.length && !achou; i++) {
-                    const [x, y] = fila[i];
-                    for (const [ddx, ddy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-                        const nx = x + ddx, ny = y + ddy, k = nx + ',' + ny;
-                        if (nx < 0 || ny < 0 || nx >= N || ny >= M || ant.has(k)) continue;
-                        const d = dono[nx][ny];
-                        if (d !== null && d !== nome) continue;
-                        ant.set(k, x + ',' + y);
-                        if (alvo.has(k)) { achou = k; break; }
-                        fila.push([nx, ny]);
-                    }
-                }
-                if (!achou) {
-                    // sem caminho: jumper do pad que falta até o ponto mais perto da árvore
+                // 1º embaixo (solda), com folga: a trilha não passa em furo vizinho de trilha de outra ligação e evita encostar em
+                // pino de outra ligação; 2º, se não der, um fio por cima (lado dos componentes), que pode cruzar as de baixo
+                let cam = caminhoBaixo(nome, arvore, resta), camada = 'bottom';
+                if (!cam) { cam = caminhoCima(nome, arvore, resta); camada = 'top'; }
+                if (!cam) {
+                    // nem por cima: jumper reto do pad que falta até o ponto mais perto da árvore
                     const p = resta.shift();
                     const q = arvore.reduce((m, a) => (Math.abs(a[0] - p[0]) + Math.abs(a[1] - p[1]) < Math.abs(m[0] - p[0]) + Math.abs(m[1] - p[1]) ? a : m), arvore[0]);
                     marcaBarra(q);
@@ -480,13 +521,12 @@
                     arvore.push(p);
                     continue;
                 }
-                const cam = [];
-                for (let k = achou; k; k = ant.get(k)) cam.push(k.split(',').map(Number));
-                cam.reverse();
                 marcaBarra(cam[0]);
-                cam.forEach(([x, y]) => { dono[x][y] = nome; const k = x + ',' + y; if (!naArvore.has(k)) { naArvore.add(k); arvore.push([x, y]); } });
-                trilhas.push({ rede: nome, pontos: simplificar(cam) });
-                const i = resta.findIndex((p) => p.join(',') === achou);
+                if (camada === 'bottom') cam.forEach(([x, y]) => { if (dono[x][y] === null) { dono[x][y] = nome; trilhaEm[x][y] = nome; } });
+                else cam.slice(1, -1).forEach(([x, y]) => { cima[x][y] = nome; });
+                cam.forEach(([x, y]) => { const k = x + ',' + y; if (!naArvore.has(k) && (camada === 'bottom' || k === cam[cam.length - 1].join(','))) { naArvore.add(k); arvore.push([x, y]); } });
+                trilhas.push({ rede: nome, pontos: simplificar(cam), camada });
+                const fim = cam[cam.length - 1].join(','), i = resta.findIndex((p) => p.join(',') === fim);
                 resta.splice(i, 1);
             }
         });
@@ -551,7 +591,13 @@
         }
         if (opcoes.ligacoes !== false) {
             const larg = solda ? 0.9 : 0.45, cor = solda ? '#222' : '#5b8f86';
-            placa.trilhas.forEach((t) => L.push(`<polyline points="${t.pontos.map(([x, y]) => `${X(x).toFixed(2)},${Y(y).toFixed(2)}`).join(' ')}" fill="none" stroke="${t.rede === 'GND' ? (solda ? '#000' : '#2f5d55') : cor}" stroke-width="${larg}" stroke-linecap="round" stroke-linejoin="round" ${solda || t.manual ? '' : 'stroke-dasharray="1.2 0.6"'}><title>${esc(t.rede)}${t.manual ? ' (posição escolhida por você)' : ''}</title></polyline>`));
+            // embaixo (solda): trilhas de solda; por cima (componentes): fios isolados, em laranja, que podem cruzar as de baixo
+            placa.trilhas.filter((t) => t.camada !== 'top').forEach((t) => L.push(`<polyline points="${t.pontos.map(([x, y]) => `${X(x).toFixed(2)},${Y(y).toFixed(2)}`).join(' ')}" fill="none" stroke="${t.rede === 'GND' ? (solda ? '#000' : '#2f5d55') : cor}" stroke-width="${larg}" stroke-linecap="round" stroke-linejoin="round" ${solda || t.manual ? '' : 'stroke-dasharray="1.2 0.6"'}><title>${esc(t.rede)} · embaixo (solda)${t.manual ? ' · posição escolhida por você' : ''}</title></polyline>`));
+            placa.trilhas.filter((t) => t.camada === 'top').forEach((t) => {
+                const pts = t.pontos.map(([x, y]) => `${X(x).toFixed(2)},${Y(y).toFixed(2)}`).join(' '), [a, b] = [t.pontos[0], t.pontos[t.pontos.length - 1]];
+                L.push(`<polyline points="${pts}" fill="none" stroke="#e65100" stroke-width="${solda ? 0.35 : 0.6}" stroke-linecap="round" stroke-linejoin="round" ${solda ? 'stroke-dasharray="0.8 0.6" opacity="0.6"' : ''}><title>${esc(t.rede)} · fio por cima (lado dos componentes)</title></polyline>`
+                    + `<circle cx="${X(a[0]).toFixed(2)}" cy="${Y(a[1]).toFixed(2)}" r="0.45" fill="#e65100"/><circle cx="${X(b[0]).toFixed(2)}" cy="${Y(b[1]).toFixed(2)}" r="0.45" fill="#e65100"/>`);
+            });
             (placa.barras || []).forEach((b) => { // fio do furo da borda até a faixa
                 const x = X(b.furo[0]), y = Y(b.furo[1]), lado = b.lado;
                 const [x2, y2] = lado === 'cima' ? [x, Y(-2)] : lado === 'baixo' ? [x, Y(M + 1)] : lado === 'esq' ? [X(-2), y] : [X(N + 1), y];
@@ -562,7 +608,7 @@
         // áreas para arrastar as trilhas (só na tela, não na impressão)
         if (opcoes.interativo && opcoes.ligacoes !== false) {
             placa.trilhas.forEach((t, ti) => t.pontos.forEach((q, i) => {
-                if (!i) return;
+                if (!i || t.camada === 'top') return;
                 const a = t.pontos[i - 1], hz = a[1] === q[1];
                 L.push(`<line x1="${X(a[0]).toFixed(2)}" y1="${Y(a[1]).toFixed(2)}" x2="${X(q[0]).toFixed(2)}" y2="${Y(q[1]).toFixed(2)}" stroke="rgba(0,0,0,0)" stroke-width="1.3" data-tr="${ti}" data-seg="${i}" style="cursor:${hz ? 'ns-resize' : 'ew-resize'}"><title>Arraste para mover a trilha (${esc(t.rede)})</title></line>`);
             }));
@@ -736,7 +782,7 @@
         const cu = cab('cobre de baixo (B.Cu)').concat(['%ADD10C,1.800*%', '%ADD11C,0.800*%', '%ADD12C,1.000*%']);
         cu.push('D10*'); furosPeca.forEach(([i, j]) => cu.push(`X${c(X(i))}Y${c(Y(j))}D03*`));
         cu.push('D11*');
-        placa.trilhas.forEach((t) => t.pontos.forEach(([i, j], k) => cu.push(`X${c(X(i))}Y${c(Y(j))}D0${k ? 1 : 2}*`)));
+        placa.trilhas.filter((t) => t.camada !== 'top').forEach((t) => t.pontos.forEach(([i, j], k) => cu.push(`X${c(X(i))}Y${c(Y(j))}D0${k ? 1 : 2}*`)));
         (placa.barras || []).forEach((b) => { const [i, j] = b.furo; const [i2, j2] = b.lado === 'cima' ? [i, -2] : b.lado === 'baixo' ? [i, placa.M + 1] : b.lado === 'esq' ? [-2, j] : [placa.N + 1, j]; cu.push(`X${c(X(i))}Y${c(Y(j))}D02*`, `X${c(X(i2))}Y${c(Y(j2))}D01*`); });
         if (placa.faixas) {
             cu.push('D12*');
@@ -761,7 +807,13 @@
         furosPeca.forEach(([i, j]) => drl.push(`X${fx(X(i))}Y${fx(Y(j))}`));
         if (placa.faixas) { drl.push('T2'); [[9.6, 5.9], [W - 9.6, 5.9], [9.6, H - 5.9], [W - 9.6, H - 5.9]].forEach(([x, y]) => drl.push(`X${fx(x)}Y${fx(H - y)}`)); }
         drl.push('M30');
-        return { 'placa-B_Cu.gbl': cu.join('\n') + '\n', 'placa-F_SilkS.gto': sk.join('\n') + '\n', 'placa-Edge_Cuts.gm1': ct.join('\n') + '\n', 'placa.drl': drl.join('\n') + '\n' };
+        // cobre de cima: os "fios por cima" (numa placa de duas faces viram trilhas do lado dos componentes)
+        const fcu = cab('cobre de cima (F.Cu)').concat(['%ADD10C,1.800*%', '%ADD11C,0.800*%', 'D10*']);
+        furosPeca.forEach(([i, j]) => fcu.push(`X${c(X(i))}Y${c(Y(j))}D03*`));
+        fcu.push('D11*');
+        placa.trilhas.filter((t) => t.camada === 'top').forEach((t) => t.pontos.forEach(([i, j], k) => fcu.push(`X${c(X(i))}Y${c(Y(j))}D0${k ? 1 : 2}*`)));
+        fcu.push('M02*');
+        return { 'placa-F_Cu.gtl': fcu.join('\n') + '\n', 'placa-B_Cu.gbl': cu.join('\n') + '\n', 'placa-F_SilkS.gto': sk.join('\n') + '\n', 'placa-Edge_Cuts.gm1': ct.join('\n') + '\n', 'placa.drl': drl.join('\n') + '\n' };
     }
 
     /** .zip sem compressão (método "store") com os arquivos de texto: { nome: texto } → Uint8Array. */
@@ -829,8 +881,17 @@
     function trilhaValida(placa, rede, pontos, ignorar) {
         const N = placa.N, M = placa.M || N, ocup = new Map();
         placa.pecas.forEach((pc) => { if (pc.x === null || pc.fora) return; pc.peg.pads.forEach((p) => { const [dx, dy] = girarPad(p.dx, p.dy, pc.rot); ocup.set((pc.x + dx) + ',' + (pc.y + dy), p.rede || '#'); }); });
-        placa.trilhas.forEach((t) => { if (t === ignorar) return; celulas(t.pontos).forEach((c) => { const k = c.join(','); if (!ocup.has(k)) ocup.set(k, t.rede); }); });
-        return celulas(pontos).every(([x, y]) => { if (x < 0 || y < 0 || x >= N || y >= M) return false; const d = ocup.get(x + ',' + y); return d === undefined || d === rede; });
+        placa.trilhas.forEach((t) => { if (t === ignorar || t.camada === 'top') return; celulas(t.pontos).forEach((c) => { const k = c.join(','); if (!ocup.has(k)) ocup.set(k, t.rede); }); });
+        const trOutra = new Set();
+        placa.trilhas.forEach((t) => { if (t === ignorar || t.camada === 'top' || t.rede === rede) return; celulas(t.pontos).forEach((c) => trOutra.add(c.join(','))); });
+        const cs = celulas(pontos);
+        return cs.every(([x, y], i) => {
+            if (x < 0 || y < 0 || x >= N || y >= M) return false;
+            const d = ocup.get(x + ',' + y);
+            if (d !== undefined && d !== rede) return false;
+            // folga: no meio do caminho, não encostar em trilha de outra ligação
+            return i === 0 || i === cs.length - 1 || ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => trOutra.has((x + dx) + ',' + (y + dy)));
+        });
     }
     /** Canto mais perto de um furo (para encaixar o borne arrastado), até 4 furos de distância. */
     function cantoPerto(placa, x, y) {

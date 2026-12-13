@@ -194,7 +194,7 @@ void loop() {
             document.querySelectorAll('[data-acao="refazer"], [data-pf="refazer"]').forEach((b) => { b.disabled = !this.refazer.length; b.title = `Refazer (Ctrl+Y) · ${this.refazer.length} passo(s)`; });
         },
         marcarZoomJanela(on) { document.querySelectorAll('[data-acao="zoom-janela"]').forEach((b) => b.classList.toggle('ativo', on)); this.ed.cv.style.cursor = on ? 'zoom-in' : ''; },
-        mudouTopologia() { this.opOverlay = null; this.reconstruir(); this.guardar(); this.atualizarDesfazer(); },
+        mudouTopologia() { this.versaoTopo = (this.versaoTopo || 0) + 1; this.opOverlay = null; this.reconstruir(); this.guardar(); this.atualizarDesfazer(); },
         mudouValor(el) { this.opOverlay = null; this.reconstruir(); this.guardar(); if (el && el.id === this.ed.sel) this.mostrarPropriedades(el); },
 
         /**

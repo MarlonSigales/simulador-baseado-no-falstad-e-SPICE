@@ -138,6 +138,17 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    arrastável pela alça (fechada, metade, quase toda) e a área do circuito encolhe junto; barra enxuta com "⋯"; botão "+" para
    pôr componentes; tocar num componente abre as propriedades; medalhas menores. Primeiros passos na 1ª visita (e em Ajuda).
 
+67 [resolvido 12/12/2026] Trilhas não encostam: embaixo (solda), uma trilha não passa em furo vizinho de trilha de outra ligação
+   (só nas pontas, junto do pino) e evita passar ao lado de pinos de outra ligação (busca de menor custo). Sem caminho com folga,
+   a ligação vira "fio por cima" (lado dos componentes), em laranja, que pode cruzar as de baixo; no lado da solda ele aparece
+   apagado. No Gerber, os fios por cima vão para o cobre de cima (F_Cu) e as trilhas para o de baixo (B_Cu).
+68 [resolvido 12/12/2026] Esquema: ponto (pino ou ponta) em cima de um fio sem estar ligado aparece com anel laranja; um clique liga
+   (o fio é dividido ali; entra no Ctrl+Z).
+
+=== QA (12/12/2026, 8ª rodada)
+- 79 de 79 testes (novo: nenhuma trilha de baixo encosta em outra ligação nos 10 exemplos; Gerber com F_Cu). Playwright: anel
+  laranja nos 2 pinos sobre fio, clique liga (3 fios), Ctrl+Z volta; amp-op inversor com 1 fio por cima em laranja; sem erros.
+
 === QA (12/12/2026, 7ª rodada)
 - 78 de 78 testes (novo: fontes de mesma tensão num borne, canto recusado). Playwright: borne arrastado ao canto superior direito
   encaixa; trilha arrastada com prévia; nome arrastado; celular 390 × 844 com gaveta (osciloscópio e propriedades), barra "⋯" e

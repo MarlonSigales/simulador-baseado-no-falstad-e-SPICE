@@ -127,6 +127,40 @@
             this.vista.z = z;
         }
 
+        /**
+         * Pinos/pontas que caem no meio de um fio (na mesma linha, entre as pontas) sem estarem ligados a ele.
+         * Devolve Map "x,y" → [x, y, fio].
+         */
+        pontosSobreFio() {
+            // guardado até a próxima mudança do circuito (o desenho chama isto a cada quadro)
+            const ver = this.app.versaoTopo + '|' + this.els.length;
+            if (this._sobre && this._sobreVer === ver && this._sobreEls === this.els && !this.arrasto) return this._sobre;
+            const fios = this.els.filter((e) => e.tipo === 'fio'), r = new Map();
+            this._sobre = r; this._sobreVer = ver; this._sobreEls = this.els;
+            if (!fios.length) return r;
+            const pontos = new Map();
+            this.els.forEach((el) => C.pinos(el, this.app.lib).forEach((p) => pontos.set(p[0] + ',' + p[1], p)));
+            pontos.forEach((p, k) => {
+                for (const f of fios) {
+                    const [[x1, y1], [x2, y2]] = f.p;
+                    if ((p[0] === x1 && p[1] === y1) || (p[0] === x2 && p[1] === y2)) continue;
+                    const cruz = (x2 - x1) * (p[1] - y1) - (y2 - y1) * (p[0] - x1);
+                    if (Math.abs(cruz) > 1e-6) continue;
+                    const t = ((p[0] - x1) * (x2 - x1) + (p[1] - y1) * (y2 - y1)) / ((x2 - x1) ** 2 + (y2 - y1) ** 2 || 1);
+                    if (t > 1e-9 && t < 1 - 1e-9) { r.set(k, [p[0], p[1], f]); break; }
+                }
+            });
+            return r;
+        }
+        /** Liga o ponto ao fio: o fio vira dois, com a ponta comum no ponto. */
+        ligarNoFio(x, y, fio) {
+            this.app.antes();
+            const [a, b] = fio.p;
+            fio.p = [a, [x, y]];
+            this.app.novo('fio', { p: [[x, y], b] });
+            this.app.mudouTopologia();
+            this.app.aviso('Ligado: o fio foi dividido nesse ponto.');
+        }
         baixo(ev) {
             this.cv.setPointerCapture(ev.pointerId);
             this.toques = this.toques || new Map();
@@ -141,6 +175,11 @@
             }
             const pt = this.mundo(ev), gp = this.grade(pt);
             const fer = this.ferramenta;
+            // clique num ponto (anel laranja) que está em cima de um fio sem estar ligado: liga
+            if (fer === 'selecionar' && ev.button === 0 && !ev.altKey) {
+                const tol = 7 / this.vista.z;
+                for (const [x, y, f] of this.pontosSobreFio().values()) if (Math.hypot(pt[0] - x, pt[1] - y) <= tol) { this.ligarNoFio(x, y, f); return; }
+            }
             // como no Falstad: botão direito/do meio ou Alt+arrastar movem a vista
             if (ev.button === 1 || ev.button === 2 || ev.altKey) { this.arrasto = { tipo: 'pan', x: ev.clientX, y: ev.clientY, ox: this.vista.ox, oy: this.vista.oy }; return; }
             if (fer !== 'selecionar') {
@@ -296,11 +335,14 @@
             }
             // nós com 3 ou mais ligações e pinos soltos
             g.fillStyle = '#1d2b2b';
+            const sobre = this.pontosSobreFio();
             Object.entries(contagem).forEach(([k, n]) => {
                 const [x, y] = k.split(',').map(Number);
                 if (n >= 3) { g.beginPath(); g.arc(x, y, 3.5, 0, 7); g.fill(); }
-                else if (n === 1) { g.save(); g.strokeStyle = '#b3261e'; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, 3, 0, 7); g.stroke(); g.restore(); }
+                else if (n === 1 && !sobre.has(k)) { g.save(); g.strokeStyle = '#b3261e'; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, 3, 0, 7); g.stroke(); g.restore(); }
             });
+            // ponto que está em cima de um fio mas não ligado a ele: anel laranja; clicar liga (divide o fio ali)
+            sobre.forEach(([x, y]) => { g.save(); g.strokeStyle = '#e65100'; g.lineWidth = 2; g.setLineDash([3, 2]); g.beginPath(); g.arc(x, y, 6, 0, 7); g.stroke(); g.restore(); });
             // tensões do ponto de operação do ngspice (Análises SPICE → Mostrar no desenho)
             const op = app.opOverlay;
             if (op && app.net) {

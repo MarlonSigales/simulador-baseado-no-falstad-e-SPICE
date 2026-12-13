@@ -55,7 +55,7 @@
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="csv" title="Lista de materiais agrupada, abre no Excel/LibreOffice">⤓ Materiais (CSV)</button>
                         </div>
                         <div id="pf-fileiras"></div>
-                        <p class="muted">Arraste as peças na placa; as ligações (fios pelos furos) são refeitas sozinhas. Furo vermelho = pino sem ligação no esquema. Tracejado vermelho = jumper por cima.
+                        <p class="muted">Arraste as peças na placa; as ligações (fios pelos furos) são refeitas sozinhas. Furo vermelho = pino sem ligação no esquema. Trilhas embaixo (solda) nunca encostam em trilha de outra ligação; quando não há caminho com folga, a ligação vira <b style="color:#e65100">fio por cima</b> (laranja, lado dos componentes). Tracejado vermelho = jumper reto.
                             As fontes contínuas vão no borne do canto e alimentam as faixas de cobre (barramentos); a linha cheia do furo até a faixa é um fio curto.
                             ESP32, NodeMCU e Blue Pill: escolha a distância entre as fileiras abaixo ou dê duplo clique no módulo.</p>
                         <ul class="pf-avisos" id="pf-avisos"></ul>
