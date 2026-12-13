@@ -285,7 +285,17 @@ button[data-acao="desfazer"]:disabled, button[data-acao="refazer"]:disabled { op
 
 /* legenda da placa perfurada */
 #pf-bom { overflow-x: auto; }
-.pf-legenda { font-size: .78rem; min-width: 520px; }
+.pf-legenda { font-size: .78rem; min-width: 760px; }
+.pf-fs { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0 6px; font-size: .85rem; }
+.pf-fs input { width: 64px; }
 .pf-legenda caption { caption-side: top; text-align: left; font-weight: 600; padding: 4px 0; }
 .pf-legenda td:first-child { font-weight: 600; white-space: nowrap; }
 .pf-sub { margin: 10px 0 4px; font-size: .9rem; }
+
+/* abas do cartão de ajuda (Como usar / Colaboradores) */
+.abas { display: flex; gap: 4px; border-bottom: 1px solid var(--borda, #d5e3df); margin-bottom: 10px; }
+.aba { background: none; border: 0; border-bottom: 3px solid transparent; padding: 6px 10px; cursor: pointer; font: inherit; color: inherit; opacity: .75; }
+.aba.ativa { border-bottom-color: #409580; opacity: 1; font-weight: 600; }
+.aba-painel[hidden] { display: none !important; }
+.lista-colab { padding-left: 18px; }
+.lista-colab li { margin: 4px 0; }

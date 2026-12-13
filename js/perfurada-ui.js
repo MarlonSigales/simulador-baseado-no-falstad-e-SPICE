@@ -13,7 +13,7 @@
     const PF = window.Perfurada;
 
     const UI = {
-        app: null, placa: null, sel: null, lado: 'componentes', ligacoes: true, op: { tamanho: '10x10', tipo: 'ilhas' }, zoom: 1, janela: false,
+        app: null, placa: null, sel: null, fs: 1.25, lado: 'componentes', ligacoes: true, op: { tamanho: '10x10', tipo: 'ilhas' }, zoom: 1, janela: false,
         montar(app) {
             this.app = app;
             const d = document.createElement('dialog');
@@ -45,6 +45,7 @@
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="nomes-auto" title="Volta os nomes arrastados para a posição automática">↺ Nomes automáticos</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="lado">↔ Ver lado da solda</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="ligacoes">Ligações: sim</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-pf="desacoplar" title="Par 10 µF eletrolítico + 10 nF cerâmico em cada alimentação, regulador, CI e microcontrolador">Desacoplamento: sim</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="valores" title="Os valores ficam na legenda; ligue para escrever também na placa">Valores na placa: não (na legenda)</button>
                         </div>
                         <div class="prop-botoes">
@@ -60,7 +61,9 @@
                             As fontes contínuas vão no borne do canto e alimentam as faixas de cobre (barramentos); a linha cheia do furo até a faixa é um fio curto.
                             ESP32, NodeMCU e Blue Pill: escolha a distância entre as fileiras abaixo ou dê duplo clique no módulo.</p>
                         <ul class="pf-avisos" id="pf-avisos"></ul>
-                        <h3>Legenda (valor, potência e tensão) e materiais</h3>
+                        <h3>Lista de materiais dimensionada</h3>
+                        <div class="pf-fs"><label>Fator de segurança: <input type="number" id="pf-fs" min="25" max="300" step="5" value="25"> % acima do calculado</label>
+                            <button type="button" class="btn btn-secondary btn-sm" data-pf="atualizar-lista" title="Atualiza com as medidas da simulação até agora">↻ Atualizar medidas</button></div>
                         <div id="pf-bom"></div>
                     </div>
                 </div>`;
@@ -83,6 +86,8 @@
             tela.addEventListener('wheel', (ev) => { if (!ev.ctrlKey && !ev.metaKey) return; ev.preventDefault(); this.mudarZoom(this.zoom * (ev.deltaY < 0 ? 1.2 : 1 / 1.2), ev); }, { passive: false });
             try { Object.assign(this.op, JSON.parse(localStorage.getItem('sim-perfurada') || '{}')); } catch (e) { /* sem armazenamento */ }
             $('#pf-tamanho').value = this.op.tamanho; $('#pf-tipo').value = this.op.tipo;
+            // fator de segurança da lista de materiais: no mínimo 25 % acima do calculado
+            $('#pf-fs').addEventListener('change', (ev) => { const v = Math.max(25, parseFloat(String(ev.target.value).replace(',', '.')) || 25); ev.target.value = v; this.fs = 1 + v / 100; this.desenhar(); });
             ['tamanho', 'tipo'].forEach((k) => $('#pf-' + k).addEventListener('change', (ev) => {
                 this.op[k] = ev.target.value;
                 try { localStorage.setItem('sim-perfurada', JSON.stringify(this.op)); } catch (e) { /* sem armazenamento */ }
@@ -92,6 +97,11 @@
             tela.addEventListener('pointerup', (ev) => this.cima(ev));
             // duplo clique num módulo de largura variável: passa para a próxima distância entre fileiras
             tela.addEventListener('dblclick', (ev) => { const g = ev.target.closest('[data-ref]'); const pc = g && this.placa.pecas.find((p) => p.ref === g.dataset.ref); if (pc && pc.peg.larguras) this.proximaFileira(pc); });
+        },
+        /** Posição de uma peça arrastada/girada: no próprio componente ou, se for capacitor de desacoplamento, no dono. */
+        guardarPos(pc, pos) {
+            if (pc.extra) { const d = pc.extra.dono; d.perfDesac = Object.assign({}, d.perfDesac, { [pc.extra.chave]: pos }); }
+            else pc.el.perf = pos;
         },
         abrir() {
             this.app.jogo('placa');
@@ -103,9 +113,12 @@
             const els = this.app.ed.els;
             if (auto) els.forEach((e) => { delete e.perf; });
             if (auto) this.app.perfTrilhas = null;
-            this.placa = PF.montar(els, this.app.lib, { auto, tamanho: this.op.tamanho, tipo: this.op.tipo, manuais: this.app.perfTrilhas || {} });
+            if (auto) els.forEach((e) => { delete e.perfDesac; });
+            this.placa = PF.montar(els, this.app.lib, { auto, tamanho: this.op.tamanho, tipo: this.op.tipo, manuais: this.app.perfTrilhas || {}, desacoplar: this.desacoplar !== false });
             // guarda as posições no circuito (vão junto no .json); borne no canto guarda o canto
-            this.placa.pecas.forEach((pc) => { if (pc.x !== null && !pc.fora) pc.el.perf = pc.canto ? { canto: pc.canto } : Object.assign({ x: pc.x, y: pc.y, rot: pc.rot }, pc.el.perf && pc.el.perf.semCanto ? { semCanto: true } : {}); });
+            // capacitores de desacoplamento: a posição fica no componente dono (eles não existem no esquema)
+            this.placa.pecas.forEach((pc) => { if (pc.extra && pc.x !== null) { const d = pc.extra.dono; d.perfDesac = Object.assign({}, d.perfDesac, { [pc.extra.chave]: { x: pc.x, y: pc.y, rot: pc.rot } }); } });
+            this.placa.pecas.forEach((pc) => { if (!pc.extra && pc.x !== null && !pc.fora) pc.el.perf = pc.canto ? { canto: pc.canto } : Object.assign({ x: pc.x, y: pc.y, rot: pc.rot }, pc.el.perf && pc.el.perf.semCanto ? { semCanto: true } : {}); });
             this.app.guardar();
             this.desenhar();
         },
@@ -118,7 +131,7 @@
             this.app.atualizarDesfazer();
             this.mostrarFileiras();
             $('#pf-avisos').innerHTML = pl.avisos.map((a) => `<li>⚠ ${esc(a)}</li>`).join('') || '<li class="ok-txt">✔ Todas as ligações cabem na grade.</li>';
-            $('#pf-bom').innerHTML = PF.legendaHtml(pl, this.app.esforcos || {}, this.app.motor && this.app.motor.t).replace('class="pf-legenda"', 'class="osc-tabela pf-legenda"') + `<h4 class="pf-sub">Posições</h4><table class="osc-tabela"><thead><tr><th>Ref.</th><th>Valor</th><th>Encapsulamento</th><th>Posição</th></tr></thead><tbody>
+            $('#pf-bom').innerHTML = PF.legendaHtml(pl, this.app.esforcos || {}, this.app.motor && this.app.motor.t, this.fs).replace('class="pf-legenda"', 'class="osc-tabela pf-legenda"') + `<h4 class="pf-sub">Posições</h4><table class="osc-tabela"><thead><tr><th>Ref.</th><th>Valor</th><th>Encapsulamento</th><th>Posição</th></tr></thead><tbody>
                 ${PF.listaMateriais(pl).map((b) => `<tr><td><b>${esc(b.ref)}</b></td><td>${esc(b.valor)}</td><td>${esc(b.enc)}</td><td>${esc(b.pos)}</td></tr>`).join('')}</tbody></table>`;
         },
         /** Módulos cuja distância entre fileiras muda conforme o fabricante (ESP32, NodeMCU, Blue Pill): escolha por clique. */
@@ -281,7 +294,7 @@
             if (a.canto) { if (a.canto === a.canto0) { this.desenhar(); return; } this.app.antes(a.snap); a.pc.el.perf = { canto: a.canto }; this.refazer(); this.app.aviso('Borne encaixado no ' + PF.CANTOS[a.canto].nome + '.'); return; }
             if (a.pc.x === a.x0 && a.pc.y === a.y0 && a.pc.rot === a.rot0) return;
             this.app.antes(a.snap); // Ctrl+Z volta a peça para onde estava
-            a.pc.el.perf = { x: a.pc.x, y: a.pc.y, rot: a.pc.rot };
+            this.guardarPos(a.pc, { x: a.pc.x, y: a.pc.y, rot: a.pc.rot });
             this.refazer();
         },
         /** Posição do ponteiro em mm da placa. */
@@ -323,7 +336,7 @@
             const occ = PF.ocupacaoJusta(this.placa.pecas, this.placa.N, pc, this.placa.M), rot = (pc.rot + 1) % 4;
             if (!PF.cabe(pc, pc.x, pc.y, rot, this.placa.N, occ, this.placa.M, this.placa.barramentos)) { this.app.aviso('Não cabe girada aí: arraste para um lugar livre e tente de novo.'); return; }
             this.app.antes();
-            pc.el.perf = { x: pc.x, y: pc.y, rot };
+            this.guardarPos(pc, { x: pc.x, y: pc.y, rot });
             this.refazer();
         },
         acao(a, b) {
@@ -346,7 +359,9 @@
                 case 'imprimir': this.imprimir(); break;
                 case 'gerber': this.app.jogo('imprimir'); this.app.baixar('placa-gerber.zip', PF.zip(PF.gerber(this.placa)), 'application/zip'); this.app.aviso('Gerber de uma face: cobre embaixo, serigrafia em cima, contorno e furação (mm).'); break;
                 case 'gabarito': this.abrirImpressao(PF.gabarito(), 'Gabarito dos módulos'); break;
-                case 'csv': this.app.baixar('lista-de-materiais.csv', '\ufeff' + PF.materiaisCSV(this.placa, this.app.esforcos), 'text/csv'); break;
+                case 'csv': this.app.baixar('lista-de-materiais.csv', '\ufeff' + PF.materiaisCSV(this.placa, this.app.esforcos, this.fs), 'text/csv'); break;
+                case 'atualizar-lista': this.desenhar(); break;
+                case 'desacoplar': this.desacoplar = this.desacoplar === false; b.textContent = 'Desacoplamento: ' + (this.desacoplar ? 'sim' : 'não'); this.refazer(); break;
                 case 'valores': this.valores = !this.valores; b.textContent = 'Valores na placa: ' + (this.valores ? 'sim' : 'não (na legenda)'); this.desenhar(); break;
                 case 'fileiras': this.trocarFileiras(b.dataset.ref, +b.dataset.larg); break;
             }
@@ -360,7 +375,7 @@
                 <style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;font-size:10pt;margin:0}svg{display:block}
                 h1{font-size:12pt;margin:0 0 3mm}.quebra{page-break-before:always}table{border-collapse:collapse;margin-top:4mm}td,th{border:1px solid #999;padding:1mm 2mm;font-size:9pt}</style></head>
                 <body><h1>${esc(this.placa.nome)} — lado dos componentes (top). Imprima em 100 %, sem "ajustar à página"</h1>${top}
-                ${PF.legendaHtml(this.placa, this.app.esforcos || {}, this.app.motor && this.app.motor.t)}
+                ${PF.legendaHtml(this.placa, this.app.esforcos || {}, this.app.motor && this.app.motor.t, this.fs)}
                 <table><tr><th>Ref.</th><th>Valor</th><th>Encapsulamento</th><th>Posição (coluna, linha)</th></tr>${bom}</table>
                 <div class="quebra"></div><h1>Lado da solda (espelhado)</h1>${sol}
                 <script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>`;

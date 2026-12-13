@@ -168,6 +168,25 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    resistor bloqueava 5 fileiras). Arrasto e giro usam o corpo real (+0,35 furo): dois resistores cabem em fileiras vizinhas.
    O posicionamento automático continua com folga, para sobrar caminho para as trilhas.
 
+74 [resolvido 13/12/2026] Lista de materiais dimensionada: tensão máx. (reversa no diodo), corrente RMS e de pico, potência média e
+   de pico e frequência (picos do sinal) medidas na simulação; "Comprar" = primeiro valor comercial ≥ medido × fator de segurança
+   (mínimo e padrão 25 %, campo na janela): resistor 1/8, 1/4, 1/2, 1, 2... W; capacitor 6,3, 10, 16, 25, 35, 50, 63, 100... V,
+   ripple do eletrolítico, baixa ESR acima de 10 kHz; indutor saturação e RMS; diodo VRRM, IF(AV), IFSM, rápido/Schottky pela
+   frequência; transistor VCEO/VDS, IC/ID, Pd, fT ≥ 10 × f; fonte e borne pela corrente. R, C e L com o valor E24 mais perto.
+   Na janela, impressão e CSV.
+75 [resolvido 13/12/2026] Aba "Colaboradores" no cartão de ajuda (Como usar | Colaboradores) e no rodapé: Marlon Soares Sigales
+   (autor) e Alexandre Filgueira (colaborador). Lista em js/colaboradores.js.
+76 [resolvido 13/12/2026] Placa: par de desacoplamento 10 µF eletrolítico + 10 nF cerâmico em cada fonte contínua, entrada e saída
+   de regulador (78xx, 79xx, LM317, 1117...), alimentação de CI (VCC/VDD/V+ e V− ao terra) e de microcontrolador (VIN da placa,
+   VCC do chip, 5V do Uno). Eletrolítico com + no lado mais alto (fonte negativa: + no terra). Peças CD1, CD2... só na placa e na
+   lista (tensão pelo fator de segurança); posição guardada no componente dono; botão "Desacoplamento" desliga.
+   Corrigido junto: o bloco Arduino Uno (.hex) ligava os pinos da placa pela posição e não pelo nome.
+
+=== QA (13/12/2026, 11ª rodada)
+- 84 de 84 testes (novos: 9 V × 1,25 → capacitor de 16 V, 110 mW × 1,25 → 1/4 W, fator < 25 % vira 25 %, E24; desacoplamento
+  em pisca (6), amp-op simétrico (V+ e V− ao terra, + no terra na fonte negativa), Uno, e desligável). Playwright: aba
+  Colaboradores; retificador D1 VRRM 30 V e 60 Hz; emissor comum 1 kHz em Q1 e R; CD1 arrastado fica na posição ao reabrir; sem erros.
+
 === QA (13/12/2026, 10ª rodada)
 - 83 de 83 testes (novo: resistores em fileiras vizinhas, nome dentro, +/− e ±12V/GND no borne, legenda agrupada com 1/8 W e
   10 V, CSV). Playwright: R4 arrastado com o mouse para logo abaixo de R2 no emissor comum; legenda com valores medidos no

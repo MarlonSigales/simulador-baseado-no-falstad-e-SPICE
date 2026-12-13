@@ -8,8 +8,8 @@
     <meta name="description" content="Simulador de circuitos em tempo real no navegador, com a usabilidade do simulador do Prof. Falstad e modelos SPICE (.model e .subckt) para os componentes.">
     <link rel="icon" type="image/png" href="img/icone-instagri.png">
     <link rel="apple-touch-icon" href="img/icone-instagri-180.png">
-    <link rel="stylesheet" href="css/style.css?v=20261213a">
-    <link rel="stylesheet" href="css/simulador.css?v=20261213a">
+    <link rel="stylesheet" href="css/style.css?v=20261213c">
+    <link rel="stylesheet" href="css/simulador.css?v=20261213c">
 </head>
 <body>
     <header class="topbar">
@@ -131,7 +131,19 @@
                                 <p class="muted bib-dica">Componente sem modelo? Ponha uma <b>Caixa SPICE</b>, digite os nomes dos pinos e depois escolha o <code>.subckt</code>: os pinos passam a ser os do modelo.</p>
                             </section>
 
-                            <section class="card">
+                            <section class="card" id="painel-ajuda">
+                                <div class="abas" role="tablist" aria-label="Ajuda e colaboradores">
+                                    <button type="button" role="tab" class="aba ativa" aria-selected="true" data-aba="como-usar">Como usar</button>
+                                    <button type="button" role="tab" class="aba" aria-selected="false" data-aba="colaboradores">👥 Colaboradores</button>
+                                </div>
+                                <div class="aba-painel" data-painel="colaboradores" role="tabpanel" hidden>
+                                    <h2>Colaboradores</h2>
+                                    <ul class="lista-colab" id="lista-colaboradores"></ul>
+                                    <p class="muted">Créditos: modelos SPICE de Alexander Bordodynov (<a href="http://ltwiki.org/index.php?title=Components_Library_and_Circuits" target="_blank" rel="noopener">LTwiki</a>);
+                                        usabilidade inspirada no simulador de Paul Falstad (<a href="https://www.falstad.com/circuit/" target="_blank" rel="noopener">falstad.com/circuit</a>);
+                                        bibliotecas de terceiros listadas no arquivo LICENSE.</p>
+                                </div>
+                                <div class="aba-painel" data-painel="como-usar" role="tabpanel">
                                 <h2>Como usar</h2>
                                 <p><button type="button" class="btn btn-secondary btn-sm" onclick="PrimeirosPassos(true)">👋 Ver os primeiros passos</button></p>
                                 <ul class="como-usar">
@@ -167,6 +179,7 @@
                                         <tr><td><kbd>Shift</kbd>+clique</td><td>somar à seleção</td><td>roda no potenciômetro</td><td>gira o cursor</td></tr>
                                     </table>
                                 </details>
+                                </div>
                             </section>
                         </div>
                     </div>
@@ -186,6 +199,7 @@
                     </p>
                     <p class="footer-credits">
                         <strong>Desenvolvedor:</strong> Marlon Soares Sigales<br>
+                        <strong>Colaboradores:</strong> <span id="rodape-colaboradores">Alexandre Filgueira</span><br>
                         <strong>Engenharia Agrícola · Centro de Engenharias · UFPel</strong>
                     </p>
                     <p class="footer-credits">
@@ -239,28 +253,29 @@
         <div class="fw-botoes"><button type="button" class="btn btn-secondary btn-sm" data-acao="firmware-abrir-ino" title="Abre um sketch .ino/.c do Arduino IDE no editor">📂 Abrir .ino</button><input type="file" id="fw-arquivo" accept=".ino,.c,.cpp,.h,.txt" hidden><button type="button" class="btn btn-primary btn-sm" data-acao="firmware-carregar">▶ Carregar no microcontrolador</button><button type="button" class="btn btn-secondary btn-sm" data-acao="firmware-fechar">Fechar</button></div>
     </dialog>
 
-    <script src="js/spice.js?v=20261213a"></script>
-    <script src="js/motor.js?v=20261213a"></script>
-    <script src="js/componentes-extra.js?v=20261213a"></script>
-    <script src="js/componentes.js?v=20261213a"></script>
-    <script src="vendor/jscpp/jscpp.min.js?v=20261213a"></script>
-    <script src="vendor/avr8js/avr8js.min.js?v=20261213a"></script>
-    <script src="js/placas.js?v=20261213a"></script>
-    <script src="js/mcu.js?v=20261213a"></script>
-    <script src="js/biblioteca.js?v=20261213a"></script>
-    <script src="js/circuito.js?v=20261213a"></script>
-    <script src="js/modelos-embutidos.js?v=20261213a"></script>
-    <script src="vendor/lz-string/lz-string.min.js?v=20261213a"></script>
-    <script src="js/importar-falstad.js?v=20261213a"></script>
-    <script src="js/exemplos.js?v=20261213a"></script>
-    <script src="js/editor.js?v=20261213a"></script>
-    <script src="js/analises.js?v=20261213a"></script>
-    <script src="js/analises-ui.js?v=20261213a"></script>
-    <script src="js/perfurada.js?v=20261213a"></script>
-    <script src="js/perfurada-ui.js?v=20261213a"></script>
-    <script src="js/compilador-ino.js?v=20261213a"></script>
-    <script src="js/gamificacao.js?v=20261213a"></script>
-    <script src="js/movel.js?v=20261213a"></script>
-    <script src="js/app.js?v=20261213a"></script>
+    <script src="js/spice.js?v=20261213c"></script>
+    <script src="js/motor.js?v=20261213c"></script>
+    <script src="js/componentes-extra.js?v=20261213c"></script>
+    <script src="js/componentes.js?v=20261213c"></script>
+    <script src="vendor/jscpp/jscpp.min.js?v=20261213c"></script>
+    <script src="vendor/avr8js/avr8js.min.js?v=20261213c"></script>
+    <script src="js/placas.js?v=20261213c"></script>
+    <script src="js/mcu.js?v=20261213c"></script>
+    <script src="js/biblioteca.js?v=20261213c"></script>
+    <script src="js/circuito.js?v=20261213c"></script>
+    <script src="js/modelos-embutidos.js?v=20261213c"></script>
+    <script src="vendor/lz-string/lz-string.min.js?v=20261213c"></script>
+    <script src="js/importar-falstad.js?v=20261213c"></script>
+    <script src="js/exemplos.js?v=20261213c"></script>
+    <script src="js/editor.js?v=20261213c"></script>
+    <script src="js/analises.js?v=20261213c"></script>
+    <script src="js/analises-ui.js?v=20261213c"></script>
+    <script src="js/perfurada.js?v=20261213c"></script>
+    <script src="js/perfurada-ui.js?v=20261213c"></script>
+    <script src="js/compilador-ino.js?v=20261213c"></script>
+    <script src="js/gamificacao.js?v=20261213c"></script>
+    <script src="js/colaboradores.js?v=20261213c"></script>
+    <script src="js/movel.js?v=20261213c"></script>
+    <script src="js/app.js?v=20261213c"></script>
 </body>
 </html>

@@ -257,18 +257,18 @@ void loop() {
                 if (!d || !nos || !nos.length || ['fio', 'terra', 'rotuloNo', 'texto', 'voltimetro', 'amperimetro', 'osciloscopio'].includes(el.tipo)) return;
                 const soma = this.net.correnteDe && this.net.correnteDe[el.id], pn = this.net.primDe[el.id];
                 const prims = soma ? soma.slice() : pn ? [pn] : [];
-                const e = { vmax: 0, imax: 0, ppico: 0, energia: 0, t: 0, bipolo: !!d.bipolo };
+                const e = { vmax: 0, vrev: 0, imax: 0, i2: 0, iabs: 0, ppico: 0, energia: 0, t: 0, picos: 0, t1: 0, tn: 0, swing: 0, est: 0, ext: undefined, topo: 0, bipolo: !!d.bipolo };
                 this.esforcos[el.id] = e;
                 const pp = this.net.papeis && this.net.papeis[el.id];
                 const pot = !d.bipolo && pp ? Object.values(pp).filter((nm) => { const q = this.motor && this.motor.prim(nm); return q && q.tipo === 'R'; }) : null;
-                this.esfLista.push({ e, nos, prims, inv: !!d.tensaoInvertida, pot: pot && pot.length ? pot : null });
+                this.esfLista.push({ e, nos, prims, inv: !!d.tensaoInvertida, pot: pot && pot.length ? pot : null, tr: /^(npn|pnp|nmos|pmos|njfet|pjfet)$/.test(el.tipo) });
             });
         },
         medirEsforcos(m) {
             const dt = m.dtUlt || 0;
             if (!this.esfLista || !(dt > 0)) return;
             // os primeiros passos depois de montar o circuito ainda estão acomodando (diodos partindo do zero): não contam
-            if ((this.esfPassos = (this.esfPassos || 0) + 1) <= 4) return;
+            if ((this.esfPassos = (this.esfPassos || 0) + 1) <= 20) return;
             for (const x of this.esfLista) {
                 const e = x.e;
                 let lo = Infinity, hi = -Infinity;
@@ -276,13 +276,23 @@ void loop() {
                 for (const n of x.nos) { const v = m.v(n); if (v < lo) lo = v; if (v > hi) hi = v; }
                 if (hi - lo > e.vmax) e.vmax = hi - lo;
                 e.t += dt;
-                if (!x.prims.length || !(e.bipolo || x.nos.length === 1)) { if (x.pot) this.potenciaPot(m, x, dt); continue; }
+                // tensão "principal": entre os 2 primeiros pinos (C–E / D–S nos transistores); frequência pelos ciclos em volta da média
+                const v = x.nos.length === 1 ? m.v(x.nos[0]) : x.tr ? m.v(x.nos[0]) - m.v(x.nos[2]) : m.v(x.nos[0]) - m.v(x.nos[1]);
+                if (-v > e.vrev) e.vrev = -v;
+                // frequência: picos (máximos locais) com histerese de 30 % da última oscilação; f = (picos − 1) / (t_último − t_primeiro)
+                const h = Math.max(2e-4, 0.3 * e.swing);
+                if (e.est >= 0) {
+                    if (v > e.ext || e.est === 0 && e.picos === 0 && e.ext === undefined) { e.ext = v; e.est = 1; }
+                    else if (e.ext - v > h) { e.picos++; if (e.picos === 1) e.t1 = e.t; else e.tn = e.t; e.topo = e.ext; e.ext = v; e.est = -1; }
+                } else if (v < e.ext) e.ext = v;
+                else if (v - e.ext > h) { e.swing = e.topo - e.ext; e.ext = v; e.est = 1; }
+                if (!x.prims.length || !(e.bipolo || x.nos.length === 1 || x.tr)) { if (x.pot) this.potenciaPot(m, x, dt); continue; }
                 let i = 0;
                 for (const nm of x.prims) { const q = m.prim(nm); if (q) i += q.i || 0; }
-                const v = x.nos.length === 1 ? m.v(x.nos[0]) : m.v(x.nos[0]) - m.v(x.nos[1]), p = (x.inv ? -v : v) * i;
+                const p = x.tr ? Math.abs(v * i) : (x.inv ? -v : v) * i;
                 if (Math.abs(i) > e.imax) e.imax = Math.abs(i);
                 if (Math.abs(p) > e.ppico) e.ppico = Math.abs(p);
-                e.energia += Math.abs(p) * dt;
+                e.energia += Math.abs(p) * dt; e.i2 += i * i * dt; e.iabs += Math.abs(i) * dt;
             }
         },
         /** Potenciômetro: soma da potência nas duas metades (prims R do papel). */
@@ -292,7 +302,7 @@ void loop() {
             const e = x.e;
             if (p > e.ppico) e.ppico = p;
             if (i > e.imax) e.imax = i;
-            e.energia += p * dt;
+            e.energia += p * dt; e.i2 += i * i * dt; e.iabs += i * dt;
         },
         /** Tensões nos pinos e corrente do elemento, para desenhar. */
         info(el) {

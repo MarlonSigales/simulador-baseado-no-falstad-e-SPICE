@@ -49,7 +49,9 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
   (KRE/KF301 de 5,08 mm, 2,54, 7,62...), que encaixam nos cantos ou ficam sobre os barramentos laterais; fontes de mesma tensão
   num borne só; nomes que se reorganizam sozinhos e podem ser arrastados; trilhas que podem ser arrastadas e que nunca encostam em outra
   ligação (sem caminho com folga, a ligação vira fio por cima, em laranja); trilha pode passar por baixo de uma peça, que fica em cinza claro. O nome fica dentro da peça (com +/− e o sinal de cada borne)
-  e uma legenda traz valor, potência e tensão máxima medidas na simulação e o que especificar (ex.: resistor 1/4 W, capacitor 16 V). Imprime em 1:1 o lado dos componentes (top),
+  e a lista de materiais vem dimensionada pela simulação (tensão, corrente, potência e frequência), com o valor comercial para
+  comprar pelo menos 25 % acima (R, C e L na série E24). Cada alimentação, regulador, CI e microcontrolador ganha um par de
+  desacoplamento (10 µF eletrolítico + 10 nF cerâmico). Imprime em 1:1 o lado dos componentes (top),
   o lado da solda espelhado e a lista de materiais; baixa os dois lados em SVG. As posições ficam salvas no circuito.
 - **Alta frequência (até 100 MHz):** passo de tempo `auto` (1/50 do período do sinal mais rápido), velocidades de 10 µs a 1 ns
   simulados por segundo, osciloscópio a partir de 1 ns/div e matriz fatorada uma vez só nos circuitos lineares. Exemplo:
@@ -133,3 +135,8 @@ ARQUITETURA.md           arquitetura e próximas etapas (ngspice e microcontrola
 ```
 
 © 2026 Marlon Soares Sigales. Licença MIT: livre, citando o autor (ver LICENSE).
+
+## Colaboradores
+
+- Marlon Soares Sigales — autor e desenvolvedor (Engenharia Agrícola, CEng/UFPel)
+- Alexandre Filgueira — colaborador
