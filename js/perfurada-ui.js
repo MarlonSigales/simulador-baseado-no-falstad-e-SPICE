@@ -36,6 +36,7 @@
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="refazer" title="Refazer (Ctrl+Y)">↷</button>
                             <span class="muted" id="pf-zoom-txt">100 %</span>
                         </div>
+                        <div class="pf-modo-selo" aria-live="polite">Ferramenta: <b id="pf-modo-txt">↖ Mover</b></div>
                         <div class="pf-tela" id="pf-tela"></div>
                     </div>
                     <div class="pf-lado">
@@ -47,6 +48,11 @@
                             <button type="button" class="btn btn-primary btn-sm" data-pf="auto" title="Recoloca todas as peças">⟳ Posicionar de novo</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="girar" title="Gira a peça selecionada (tecla R)">⟲ Girar (R)</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="livre" title="Tira as trilhas automáticas: as ligações que faltam aparecem em linhas amarelas e você desenha clicando de pino em pino (J troca entre trilha por baixo e fio por cima)">✎ Roteamento livre: não</button>
+                            <span class="pf-modos" role="group" aria-label="Ferramenta da placa">
+                                <button type="button" class="btn btn-secondary btn-sm pf-modo" data-pf="modo-mover" title="Mover peças e selecionar trechos (V)">↖ Mover</button>
+                                <button type="button" class="btn btn-secondary btn-sm pf-modo" data-pf="modo-trilha" title="Desenhar trilha (T): clique no pino, clique fixa ponto, duplo clique/botão direito para, roda ou J troca de face">✏ Trilha</button>
+                                <button type="button" class="btn btn-secondary btn-sm pf-modo" data-pf="modo-cortar" title="Cortar (C): clique num trecho de trilha para apagá-lo">✂ Cortar</button>
+                            </span>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="livre-limpar" title="Apaga as trilhas desenhadas no roteamento livre" hidden>🗑 Apagar trilhas desenhadas</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="trilhas-auto" title="Desfaz as trilhas que você arrastou e refaz todas automaticamente">↺ Trilhas automáticas</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="nomes-auto" title="Volta os nomes arrastados para a posição automática">↺ Nomes automáticos</button>
@@ -80,6 +86,10 @@
                 if (ev.target.closest('input,textarea,select')) return;
                 const k = ev.key, ctrl = ev.ctrlKey || ev.metaKey;
                 if (ctrl && (k === 'z' || k === 'Z' || k === 'y')) { ev.preventDefault(); this.app.acao(k === 'y' || ev.shiftKey ? 'refazer' : 'desfazer'); return; }
+                if (!this.desenho && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { // ferramentas: V mover, T trilha, C cortar
+                    const m = { v: 'mover', V: 'mover', t: 'trilha', T: 'trilha', c: 'cortar', C: 'cortar' }[k];
+                    if (m) { ev.preventDefault(); this.mudarModo(m); return; }
+                }
                 if (!this.desenho && this.trechoSel && (k === 'Delete' || k === 'Backspace')) { ev.preventDefault(); const t = this.trechoSel; this.trechoSel = null; this.apagarTrecho(t.tr, t.seg); return; }
                 if (!this.desenho && this.trechoSel && k === 'Escape') { ev.preventDefault(); this.trechoSel = null; this.desenhar(); return; }
                 if (this.desenho) { // desenhando trilha: Esc cancela, Backspace volta um ponto, Enter termina aqui
@@ -158,6 +168,7 @@
             if (auto) els.forEach((e) => { delete e.perfDesac; });
             if (auto) this.app.perfLivres = null;
             this.livre = !!this.app.perfLivre;
+            if (!this.livre) this.modo = 'mover'; else if (!this.modo) this.modo = 'trilha';
             this.placa = PF.montar(els, this.app.lib, { auto, tamanho: this.op.tamanho, tipo: this.op.tipo, livre: this.livre, manuais: (this.livre ? this.app.perfLivres : this.app.perfTrilhas) || {}, desacoplar: this.desacoplar !== false });
             const bl = document.querySelector('[data-pf="livre"]'); if (bl) { bl.textContent = '✎ Roteamento livre: ' + (this.livre ? 'sim' : 'não'); bl.classList.toggle('ativo', this.livre); }
             const bx = document.querySelector('[data-pf="livre-limpar"]'); if (bx) bx.hidden = !this.livre;
@@ -176,6 +187,7 @@
             $('#pf-tela').innerHTML = `<div class="pf-quadro" style="width:${this.larguraTela().toFixed(0)}px">` + PF.svg(pl, Object.assign({ semSobreposicao: true }, op))
                 .replace(/width="[\d.]+mm" height="[\d.]+mm"/, 'class="pf-principal" style="display:block;width:100%;height:auto"') + PF.sobreposicao(pl, op) + '</div>';
             tl.scrollLeft = rol[0]; tl.scrollTop = rol[1]; // redesenhar não mexe na vista (zoom e rolagem)
+            this.marcarModo();
             if (this.retJanela) $('#pf-tela').insertAdjacentHTML('beforeend', `<div class="pf-ret" style="left:${this.retJanela.x}px;top:${this.retJanela.y}px;width:${this.retJanela.w}px;height:${this.retJanela.h}px"></div>`);
             $('#pf-zoom-txt').textContent = Math.round(this.zoom * 100) + ' %';
             this.app.atualizarDesfazer();
@@ -184,6 +196,27 @@
             $('#pf-avisos').innerHTML = pl.avisos.map((a) => (/^✔/.test(a) ? `<li class="pf-verif ok">${esc(a)}</li>` : /^⚠ Verificação/.test(a) ? `<li class="pf-verif erro">${esc(a)}</li>` : `<li>⚠ ${esc(a)}</li>`)).join('');
             $('#pf-bom').innerHTML = PF.legendaHtml(pl, this.app.esforcos || {}, this.app.motor && this.app.motor.t, this.fs).replace('class="pf-legenda"', 'class="osc-tabela pf-legenda"') + `<h4 class="pf-sub">Posições</h4><table class="osc-tabela"><thead><tr><th>Ref.</th><th>Valor</th><th>Encapsulamento</th><th>Posição</th></tr></thead><tbody>
                 ${PF.listaMateriais(pl).map((b) => `<tr><td><b>${esc(b.ref)}</b></td><td>${esc(b.valor)}</td><td>${esc(b.enc)}</td><td>${esc(b.pos)}</td></tr>`).join('')}</tbody></table>`;
+        },
+        /**
+         * Ferramenta da placa: mover (↖), trilha (✏) ou cortar (✂). Trilha e cortar ligam o roteamento livre. O cursor
+         * vira o ícone da ferramenta e o botão dela fica marcado, para saber sempre o que está ativo.
+         */
+        mudarModo(m) {
+            if (m !== 'mover' && !this.app.perfLivre) {
+                this.app.antes(); this.app.perfLivre = true; this.refazer();
+                this.app.aviso('Roteamento livre ligado (as trilhas desenhadas à mão valem; as que faltam aparecem em amarelo).');
+            }
+            if (this.desenho && m !== 'trilha') { this.desenho = null; this.previaDesenho = null; }
+            this.modo = m; this.trechoSel = null;
+            this.marcarModo(); this.desenhar();
+        },
+        marcarModo() {
+            const m = this.livre ? this.modo || 'mover' : 'mover';
+            document.querySelectorAll('.pf-modo').forEach((b) => { const sim = b.dataset.pf === 'modo-' + m; b.classList.toggle('ativo', sim); b.setAttribute('aria-pressed', sim); });
+            const t = $('#pf-tela');
+            if (t) { t.classList.remove('modo-mover', 'modo-trilha', 'modo-cortar'); t.classList.add('modo-' + m); }
+            const e = $('#pf-modo-txt');
+            if (e) e.textContent = { mover: '↖ Mover', trilha: '✏ Trilha' + (this.desenho && this.desenho.cima ? ' (por cima)' : ''), cortar: '✂ Cortar' }[m];
         },
         /** Largura da placa na tela: cabe inteira (largura e altura) no zoom 100 %. */
         larguraTela() {
@@ -260,19 +293,27 @@
             if (ev.button === 2) return; // botão direito: menu de contexto (apaga trilha no roteamento livre)
             if (this.livre && this.placa.tipo !== 'tiras') {
                 if (this.desenho) { this.cliqueDesenho(ev); return; }
-                // clique (sem arrastar) num pino ou numa trilha começa uma trilha; arrastar a peça continua valendo
                 const f = this.furoDe(ev), rede = this.redeEm(f), trEl = ev.target.closest('[data-tr]');
+                if (this.modo === 'cortar') { // ✂: clique num trecho apaga só ele
+                    if (trEl) this.apagarTrecho(+trEl.dataset.tr, +trEl.dataset.seg);
+                    else this.app.aviso('✂ Cortar: clique em cima de um trecho de trilha desenhada para apagá-lo.');
+                    return;
+                }
+                if (this.modo === 'trilha') { // ✏: clique num pino ou trilha já começa a desenhar (não arrasta peça)
+                    if (rede) { this.talvezDesenho = { x: ev.clientX, y: ev.clientY, furo: f, rede }; this.talvezDesenho.forcar = true; tela.setPointerCapture(ev.pointerId); this.cima(); }
+                    else this.app.aviso('✏ Trilha: comece clicando num pino ou numa trilha (a ponta de uma linha amarela).');
+                    return;
+                }
                 if (trEl) { // trilha: 1º clique seleciona o trecho (Delete apaga); clique de novo nele começa uma trilha dali
                     const sel = { tr: +trEl.dataset.tr, seg: +trEl.dataset.seg };
                     const ja = this.trechoSel && this.trechoSel.tr === sel.tr && this.trechoSel.seg === sel.seg;
                     tela.setPointerCapture(ev.pointerId);
-                    if (ja && rede) { this.talvezDesenho = { x: ev.clientX, y: ev.clientY, furo: f, rede }; this.trechoSel = null; return; }
+                    if (ja) return;
                     this.trechoSel = sel; this.desenhar();
-                    this.app.aviso('Trecho selecionado: Delete apaga só ele; clique de novo nele para puxar uma trilha dali; Esc desmarca.');
+                    this.app.aviso('Trecho selecionado: Delete apaga só ele; Esc desmarca. Para desenhar, use ✏ Trilha (T).');
                     return;
                 }
                 if (this.trechoSel) { this.trechoSel = null; this.desenhar(); }
-                if (rede) this.talvezDesenho = { x: ev.clientX, y: ev.clientY, furo: f, rede };
             }
             // trilha: arrastar desloca o trecho (para cima/baixo ou para os lados)
             const tr = ev.target.closest('[data-tr]');
@@ -549,9 +590,14 @@
                 }
                 case 'nova-aba': this.abrirNovaAba(); break;
                 case 'livre':
-                    this.app.antes(); this.app.perfLivre = !this.app.perfLivre; this.desenho = null; this.refazer();
+                    this.app.antes(); this.app.perfLivre = !this.app.perfLivre; this.desenho = null;
+                    this.modo = this.app.perfLivre ? 'trilha' : 'mover';
+                    this.refazer();
                     this.app.aviso(this.app.perfLivre ? 'Roteamento livre: linhas amarelas = ligações que faltam. Clique num pino e vá clicando até a próxima ilha; botão direito numa trilha apaga.' : 'Roteamento automático de volta.');
                     break;
+                case 'modo-mover': this.mudarModo('mover'); break;
+                case 'modo-trilha': this.mudarModo('trilha'); break;
+                case 'modo-cortar': this.mudarModo('cortar'); break;
                 case 'livre-limpar': this.app.antes(); this.app.perfLivres = null; this.desenho = null; this.refazer(); break;
                 case 'auto': this.app.antes(); this.refazer(true); break;
                 case 'trilhas-auto': this.app.antes(); this.app.perfTrilhas = null; this.refazer(); break;

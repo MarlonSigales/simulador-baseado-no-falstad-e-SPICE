@@ -215,10 +215,41 @@ void loop() {
                 el.p = [na, [na[0] + (rb[0] - ra[0]), na[1] + (rb[1] - ra[1])]];
                 return;
             }
-            const [x0, y0, w0, h0] = this.ed.caixa(el), cx0 = x0 + w0 / 2, cy0 = y0 + h0 / 2;
+            const [cx0, cy0] = this.centroGuardado(el);
             el.rot = ((el.rot || 0) + 1) % 4;
-            const [x1, y1, w1, h1] = this.ed.caixa(el), cx1 = x1 + w1 / 2, cy1 = y1 + h1 / 2;
-            el.pos = [el.pos[0] + g(cx0 - cx1), el.pos[1] + g(cy0 - cy1)];
+            this.recentrar(el, cx0, cy0);
+        },
+        /**
+         * Centro "verdadeiro" do componente: o do giro/espelho anterior, se ele não foi mexido desde então (o arredondamento
+         * para a grade não acumula: 4 giros voltam ao mesmo lugar); senão, o centro da caixa.
+         */
+        centroGuardado(el) {
+            const m = this._centros && this._centros[el.id];
+            if (m && m.pos[0] === el.pos[0] && m.pos[1] === el.pos[1] && m.rot === (el.rot || 0) && m.esp === !!el.esp) return m.c;
+            const [x, y, w, h] = this.ed.caixa(el);
+            return [x + w / 2, y + h / 2];
+        },
+        recentrar(el, cx, cy) {
+            const G = C.GRADE, [x1, y1, w1, h1] = this.ed.caixa(el);
+            el.pos = [el.pos[0] + Math.round((cx - (x1 + w1 / 2)) / G) * G, el.pos[1] + Math.round((cy - (y1 + h1 / 2)) / G) * G];
+            (this._centros = this._centros || {})[el.id] = { c: [cx, cy], pos: el.pos.slice(), rot: el.rot || 0, esp: !!el.esp };
+        },
+        /**
+         * Espelha em volta do centro: X troca esquerda/direita, Y troca cima/baixo. Dois terminais: as pontas refletem
+         * em volta do meio. Demais: el.esp (espelho no desenho e nos pinos); o Y é o X mais meia volta.
+         */
+        espelhar(el, vertical) {
+            const d = C.DEFS[el.tipo];
+            if (d.bipolo) {
+                const [a, b] = el.p, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+                el.p = el.p.map(([x, y]) => (vertical ? [x, 2 * my - y] : [2 * mx - x, y]));
+                return;
+            }
+            const [cx0, cy0] = this.centroGuardado(el);
+            el.esp = !el.esp;
+            if (vertical) el.rot = ((el.rot || 0) + 2) % 4;
+            if (!el.esp) delete el.esp;
+            this.recentrar(el, cx0, cy0);
         },
         mudouTopologia() { this.versaoTopo = (this.versaoTopo || 0) + 1; this.opOverlay = null; this.reconstruir(); this.guardar(); this.atualizarDesfazer(); },
         mudouValor(el) { this.opOverlay = null; this.reconstruir(); this.guardar(); if (el && el.id === this.ed.sel) this.mostrarPropriedades(el); },
@@ -668,7 +699,8 @@ void loop() {
                 case 'salvar': this.jogo('salvar'); this.baixar(`circuito-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(this.dados(), null, 1), 'application/json'); break;
                 case 'abrir': $('#abrir-json').click(); break;
                 case 'exportar-spice': this.baixar('circuito.cir', Circ.exportarSpice(this.ed.els, this.lib, { passo: String(this.dt), tempo: String(Math.max(this.dt * 2000, 0.02)) }), 'text/plain'); break;
-                case 'girar': if (sel) { this.antes(); this.girarNoCentro(sel); this.mudouTopologia(); } break;
+                case 'girar': { const g = this.ed.selecionados(); if (g.length) { this.antes(); g.forEach((e) => this.girarNoCentro(e)); this.mudouTopologia(); } break; }
+                case 'espelhar-x': case 'espelhar-y': { const g = this.ed.selecionados(); if (g.length) { this.antes(); g.forEach((e) => this.espelhar(e, a === 'espelhar-y')); this.mudouTopologia(); } break; }
                 case 'inverter': if (sel && C.DEFS[sel.tipo].bipolo) { this.antes(); sel.p.reverse(); this.mudouTopologia(); } break;
                 case 'excluir': this.excluirSelecao(); break;
                 case 'copiar': this.copiar(); break;
@@ -867,7 +899,7 @@ void loop() {
                 <div class="prop-botoes">
                     <button type="button" class="btn btn-secondary btn-sm" data-acao="osc-v">📈 No osciloscópio (V)</button>
                     ${d.bipolo ? '<button type="button" class="btn btn-secondary btn-sm" data-acao="osc-i">📈 (I)</button><button type="button" class="btn btn-secondary btn-sm" data-acao="osc-p">📈 (P)</button>' : ''}
-                    <button type="button" class="btn btn-secondary btn-sm" data-acao="girar" title="Shift+R: gira 90° em volta do centro">⟳ Girar</button>${d.bipolo ? '<button type="button" class="btn btn-secondary btn-sm" data-acao="inverter" title="Troca as pontas (polaridade)">⇄ Inverter</button>' : ''}
+                    <button type="button" class="btn btn-secondary btn-sm" data-acao="girar" title="R ou Tab (com o componente selecionado): gira 90° em volta do centro">⟳ Girar</button><button type="button" class="btn btn-secondary btn-sm" data-acao="espelhar-x" title="X: espelha (esquerda ↔ direita)">⇋ Espelhar X</button><button type="button" class="btn btn-secondary btn-sm" data-acao="espelhar-y" title="Y: espelha (cima ↔ baixo)">⇵ Espelhar Y</button>${d.bipolo ? '<button type="button" class="btn btn-secondary btn-sm" data-acao="inverter" title="Troca as pontas (polaridade)">⇄ Inverter</button>' : ''}
                     <button type="button" class="btn btn-secondary btn-sm btn-perigo" data-acao="excluir" title="Delete">🗑 Excluir</button>
                 </div>`;
             if (naJanela) this.secaoModelo(el, box);
@@ -1238,7 +1270,12 @@ void loop() {
                 if (k === '/') { ev.preventDefault(); $('#bib-busca').focus(); return; }
                 if (k === 'f') { this.enquadrar(); return; }
                 if (k === 'Z' && ev.shiftKey) { this.acao('zoom-janela'); return; }
-                if (k === 'R' && ev.shiftKey && this.ed.selecionado()) { ev.preventDefault(); this.acao('girar'); return; }
+                // com componente selecionado: R ou Tab gira, X e Y espelham (sem seleção as letras continuam escolhendo ferramentas)
+                if (this.ed.selecionados().length && !ev.altKey) {
+                    if (k === 'r' || k === 'R' || k === 'Tab') { ev.preventDefault(); this.acao('girar'); return; }
+                    if (k === 'x' || k === 'X') { ev.preventDefault(); this.acao('espelhar-x'); return; }
+                    if (k === 'y' || k === 'Y') { ev.preventDefault(); this.acao('espelhar-y'); return; }
+                }
                 const t = Object.entries(C.DEFS).find(([, d]) => d.tecla === k); // diferencia maiúscula: l = LED, L = indutor
                 if (t) this.escolherFerramenta(t[0]);
             });

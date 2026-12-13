@@ -13,7 +13,7 @@
         const { DEFS, GRUPOS, S, bipolo, linha, terminal, rotulo, comGiro, caixaGirada, pinosPorOffsets, num, NI, rede, nm, fmt, RMIN, ativoInf } = X;
         const COR_TXT = '#1d2b2b';
         const fonteTxt = (g, peso = '', tam = 12) => { g.font = `${peso} ${tam}px Segoe UI, Roboto, Arial`.trim(); };
-        const deEm = (g, el, f) => { g.save(); g.rotate(-(el.rot || 0) * Math.PI / 2); f(); g.restore(); }; // texto sempre de pé
+        const deEm = (g, el, f) => { g.save(); g.rotate(-(el.rot || 0) * Math.PI / 2 * (el.esp ? -1 : 1)); f(); g.restore(); }; // texto sempre de pé
 
         GRUPOS.splice(GRUPOS.findIndex((x) => x.id === 'integrados'), 0, { id: 'logica', nome: 'Lógica digital' });
 

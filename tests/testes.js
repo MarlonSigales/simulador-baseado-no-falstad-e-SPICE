@@ -1041,6 +1041,15 @@ teste('Placa perfurada: nenhum curto — pinos de MCU/Arduino só se juntam se e
     ok(PF.verificar(p).curtos.length > 0 || a.peg.pads[0].rede === b.peg.pads[0].rede, 'acusa curto');
     ok(PF.verificar(PF.montar(els, lib(), { livre: true })).abertas.length > 0, 'acusa ligação aberta');
 });
+teste('Espelhar no esquema: pinos refletidos em volta do centro (X: esquerda↔direita; Y: cima↔baixo); 2× volta ao original', () => {
+    const el = { tipo: 'npn', pos: [160, 160], rot: 0, props: Object.assign({}, Comp.DEFS.npn.props) };
+    const p0 = Comp.pinos(el), espX = Object.assign({}, el, { esp: true });
+    const p1 = Comp.pinos(espX);
+    ok(p0.every((p, i) => p[1] === p1[i][1] && p[0] - 160 === -(p1[i][0] - 160)), 'X reflete na vertical que passa pela âncora: ' + JSON.stringify(p1));
+    const espY = Object.assign({}, el, { esp: true, rot: 2 }), p2 = Comp.pinos(espY);
+    ok(p0.every((p, i) => p[0] === p2[i][0] && p[1] - 160 === -(p2[i][1] - 160)), 'Y = espelho + meia volta: ' + JSON.stringify(p2));
+    ok(Comp.girarEl([16, -32], { rot: 1, esp: true })[0] === 32, 'espelho antes do giro');
+});
 teste('Placa perfurada: peça com trilha passando por baixo (ponte) é desenhada em cinza claro', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'emissor-comum'), els = comIds(ex.els, ex.ligar), p = PF.montar(els, lib(), {});
     const pt = PF.pecasSobreTrilhas(p);

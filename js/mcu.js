@@ -53,7 +53,7 @@
     }
     function desenhar(g, el, info, nomes, titulo, estado) {
         const gm = geometria(nomes), a = alimDe(el), n = nomes.length;
-        g.save(); g.translate(el.pos[0], el.pos[1]); g.rotate((el.rot || 0) * Math.PI / 2);
+        g.save(); g.translate(el.pos[0], el.pos[1]); g.rotate((el.rot || 0) * Math.PI / 2); if (el.esp) g.scale(-1, 1);
         gm.offs.forEach((o, i) => {
             g.strokeStyle = info.cor(info.v[i]); g.lineWidth = 3; g.beginPath(); g.moveTo(o[0], o[1]);
             if (i < n) g.lineTo(o[0] < 0 ? -gm.w / 2 : gm.w / 2, o[1]); else g.lineTo(o[0], o[1] < 0 ? -gm.h / 2 : gm.h / 2);
@@ -371,7 +371,7 @@ void loop() {
     }
     function desenharPlaca(g, el, info, pl, estado) {
         const gm = geometriaPlaca(pl);
-        g.save(); g.translate(el.pos[0], el.pos[1]); g.rotate((el.rot || 0) * Math.PI / 2);
+        g.save(); g.translate(el.pos[0], el.pos[1]); g.rotate((el.rot || 0) * Math.PI / 2); if (el.esp) g.scale(-1, 1);
         gm.offs.forEach((o, i) => { g.strokeStyle = info.cor(info.v[i]); g.lineWidth = 3; g.beginPath(); g.moveTo(o[0], o[1]); g.lineTo(o[0] < 0 ? -gm.w / 2 : gm.w / 2, o[1]); g.stroke(); });
         g.fillStyle = pl.dip ? '#1f2a2b' : '#123c3e'; g.strokeStyle = '#085357'; g.lineWidth = 2;
         g.fillRect(-gm.w / 2, -gm.h / 2, gm.w, gm.h); g.strokeRect(-gm.w / 2, -gm.h / 2, gm.w, gm.h);
@@ -499,7 +499,7 @@ void loop() {
         nomesPinosDe: (el) => { const pl = placaDe(el); return pl ? P.pinosFisicos(pl).map((q) => q.rotulo) : nomesMCU(el).concat(['VCC', 'GND']); },
         pinos: (el) => {
             const pl = placaDe(el), offs = pl ? geometriaPlaca(pl).offs : geometria(nomesMCU(el)).offs;
-            return offs.map((o) => { const [dx, dy] = C.girar(o, el.rot || 0); return [el.pos[0] + dx, el.pos[1] + dy]; });
+            return offs.map((o) => { const [dx, dy] = C.girarEl(o, el); return [el.pos[0] + dx, el.pos[1] + dy]; });
         },
         caixa: (el) => {
             const pl = placaDe(el), gm = pl ? geometriaPlaca(pl) : geometria(nomesMCU(el));
@@ -517,7 +517,7 @@ void loop() {
         props: { hex: '', nomeHex: '', ino: '', alim: 'pinos', VDD: '5', clock: '16meg', Rout: '0', Rpu: '35k' },
         campos: [{ k: 'hex', r: 'Programa (.hex do Arduino IDE)', tipo: 'hex' }, CAMPO_ALIM, { k: 'clock', r: 'Clock', u: 'Hz' }].concat(CAMPOS_ELETRICOS.filter((c) => c.k !== 'VDD')),
         nomesPinosDe: () => NOMES_UNO.concat(['VCC', 'GND']),
-        pinos: (el) => geometria(NOMES_UNO).offs.map((o) => { const [dx, dy] = C.girar(o, el.rot || 0); return [el.pos[0] + dx, el.pos[1] + dy]; }),
+        pinos: (el) => geometria(NOMES_UNO).offs.map((o) => { const [dx, dy] = C.girarEl(o, el); return [el.pos[0] + dx, el.pos[1] + dy]; }),
         caixa: (el) => { const gm = geometria(NOMES_UNO); return C.caixaGirada(el, -gm.w / 2 - 16, -gm.h / 2 - 16, gm.w + 32, gm.h + 32); },
         desenhar(g, el, info) { desenhar(g, el, info, NOMES_UNO, 'Arduino Uno · ' + (el.props.nomeHex || 'sem .hex'), info.mcu); },
         prims(el, n, ctx) { primsPinos(el, n, ctx, NOMES_UNO); },

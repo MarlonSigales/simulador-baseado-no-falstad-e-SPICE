@@ -40,7 +40,24 @@
         for (let i = 0; i < ((rot % 4) + 4) % 4; i++) [dx, dy] = [-dy, dx];
         return [dx, dy];
     }
-    function pinosPorOffsets(el, offs) { return offs.map((o) => { const [dx, dy] = girar(o, el.rot || 0); return [el.pos[0] + dx, el.pos[1] + dy]; }); }
+    /** Espelho (el.esp: troca esquerda/direita no desenho do componente) e depois o giro. */
+    function girarEl(o, el) { return girar(el.esp ? [-o[0], o[1]] : o, el.rot || 0); }
+    /** Ângulo que desfaz o giro (texto sempre de pé), já considerando o espelho. */
+    function desGiro(el) { return -(el.rot || 0) * Math.PI / 2 * (el.esp ? -1 : 1); }
+    function pinosPorOffsets(el, offs) { return offs.map((o) => { const [dx, dy] = girarEl(o, el); return [el.pos[0] + dx, el.pos[1] + dy]; }); }
+    // texto num desenho espelhado continua legível (não sai de trás para frente)
+    if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype._fillTextOriginal) {
+        const P = CanvasRenderingContext2D.prototype, orig = P.fillText;
+        P._fillTextOriginal = orig;
+        P.fillText = function (t, x, y, mw) {
+            const m = this.getTransform ? this.getTransform() : null;
+            if (!m || m.a * m.d - m.b * m.c >= 0) return mw === undefined ? orig.call(this, t, x, y) : orig.call(this, t, x, y, mw);
+            this.save(); this.translate(x, y); this.scale(-1, 1);
+            const al = this.textAlign; this.textAlign = al === 'left' || al === 'start' ? 'right' : al === 'right' || al === 'end' ? 'left' : al;
+            if (mw === undefined) orig.call(this, t, 0, 0); else orig.call(this, t, 0, 0, mw);
+            this.restore();
+        };
+    }
 
     // ------------------------------------------------------------ desenho
     /** Desenha um bipolo: terminais coloridos pela tensão e o corpo no meio. corpo(g, comprimento, info) em coordenadas locais. */
@@ -304,7 +321,7 @@
                 comGiro(g, el, () => {
                     terminal(g, 0, 0, 0, -16, info.cor(info.v[0]));
                     g.fillStyle = '#1d2b2b'; g.beginPath(); g.arc(0, -16, 3, 0, 7); g.fill();
-                    g.translate(0, -28); g.rotate(-(el.rot || 0) * Math.PI / 2);
+                    g.translate(0, -28); g.rotate(desGiro(el));
                     g.font = 'bold 12px Segoe UI, Roboto, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
                     g.fillText(textoFonte(el.props), 0, 0);
                 });
@@ -581,7 +598,7 @@
             g.lineWidth = 1.6;
             linha(g, -27, -16, -19, -16);                       // −
             linha(g, -27, 16, -19, 16); linha(g, -23, 12, -23, 20); // +
-            g.save(); g.rotate(-(el.rot || 0) * Math.PI / 2);
+            g.save(); g.rotate(desGiro(el));
             g.fillStyle = '#085357'; g.font = 'bold 9px Segoe UI, Roboto, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
             const t = el.props.titulo || el.props.modelo || '';
             if (t && !(el.rot % 2)) { g.font = 'bold 8px Segoe UI, Roboto, Arial'; g.fillText(t, 2, 0, 46); } // cabe dentro do triângulo
@@ -593,9 +610,9 @@
         });
     }
 
-    function comGiro(g, el, f) { g.save(); g.translate(el.pos[0], el.pos[1]); g.rotate((el.rot || 0) * Math.PI / 2); f(); g.restore(); }
+    function comGiro(g, el, f) { g.save(); g.translate(el.pos[0], el.pos[1]); g.rotate((el.rot || 0) * Math.PI / 2); if (el.esp) g.scale(-1, 1); f(); g.restore(); }
     function caixaGirada(el, x, y, w, h) {
-        const cs = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map((p) => girar(p, el.rot || 0));
+        const cs = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map((p) => girarEl(p, el));
         const xs = cs.map((p) => p[0]), ys = cs.map((p) => p[1]);
         const x0 = Math.min(...xs), y0 = Math.min(...ys);
         return [el.pos[0] + x0, el.pos[1] + y0, Math.max(...xs) - x0, Math.max(...ys) - y0];
@@ -623,7 +640,7 @@
                     const ang = Math.atan2(by - ay, bx - ax);
                     g.save(); g.translate(bx, by); g.rotate(ang); g.beginPath(); g.moveTo(0, 0); g.lineTo(-8, -4); g.lineTo(-8, 4); g.closePath(); g.fill(); g.restore();
                     g.font = '10px Segoe UI, Roboto, Arial'; g.textAlign = 'left'; g.textBaseline = 'middle';
-                    if (el.props.modelo) { g.save(); g.rotate(-(el.rot || 0) * Math.PI / 2); g.fillText(el.props.modelo, 22, 0); g.restore(); }
+                    if (el.props.modelo) { g.save(); g.rotate(desGiro(el)); g.fillText(el.props.modelo, 22, 0); g.restore(); }
                 });
             },
             prims(el, n, ctx) { ctx.add({ tipo: 'Q', nos: n, modelo: comAjustes(ctx.modelo(el.props.modelo, [tipo]) || MODELOS_PADRAO[tipo], el.props.ajustes, el) }); },
@@ -651,7 +668,7 @@
                     g.beginPath(); g.moveTo(16, 11); g.lineTo(16, 0); g.lineTo(-3, 0); g.stroke();
                     g.fillStyle = '#1d2b2b';
                     g.save(); g.translate(pmos ? 10 : 0, 0); g.rotate(pmos ? 0 : Math.PI); g.beginPath(); g.moveTo(0, 0); g.lineTo(7, -4); g.lineTo(7, 4); g.closePath(); g.fill(); g.restore();
-                    if (el.props.modelo) { g.save(); g.rotate(-(el.rot || 0) * Math.PI / 2); g.font = '10px Segoe UI, Roboto, Arial'; g.textBaseline = 'middle'; g.fillText(el.props.modelo, 22, 0); g.restore(); }
+                    if (el.props.modelo) { g.save(); g.rotate(desGiro(el)); g.font = '10px Segoe UI, Roboto, Arial'; g.textBaseline = 'middle'; g.fillText(el.props.modelo, 22, 0); g.restore(); }
                 });
             },
             prims(el, n, ctx) { ctx.add({ tipo: 'M', nos: n, modelo: comAjustes(ctx.modelo(el.props.modelo, [tipo]) || MODELOS_PADRAO[tipo], el.props.ajustes, el) }); },
@@ -686,7 +703,7 @@
                     g.fillStyle = '#1d2b2b';
                     // seta na porta: para dentro (canal N) ou para fora (canal P)
                     g.save(); g.translate(p ? -18 : -10, 8); g.rotate(p ? Math.PI : 0); g.beginPath(); g.moveTo(0, 0); g.lineTo(-7, -4); g.lineTo(-7, 4); g.closePath(); g.fill(); g.restore();
-                    if (el.props.modelo) { g.save(); g.rotate(-(el.rot || 0) * Math.PI / 2); g.font = '10px Segoe UI, Roboto, Arial'; g.textBaseline = 'middle'; g.fillText(el.props.modelo, 22, 0); g.restore(); }
+                    if (el.props.modelo) { g.save(); g.rotate(desGiro(el)); g.font = '10px Segoe UI, Roboto, Arial'; g.textBaseline = 'middle'; g.fillText(el.props.modelo, 22, 0); g.restore(); }
                 });
             },
             prims(el, n, ctx) { ctx.add({ tipo: 'J', nos: n, modelo: comAjustes(ctx.modelo(el.props.modelo, [tipo]) || MODELOS_PADRAO[tipo], el.props.ajustes, el) }); },
@@ -714,7 +731,7 @@
         return d.bipolo ? el.p : d.pinos ? d.pinos.call(d, el, lib) : [];
     }
 
-    const API = { DEFS, GRUPOS, GRADE, MODELOS_PADRAO, CORES_LED, LED_COR, RMIN, pinos, girar, rotulo, caixaGirada, num, lerAjustes, comAjustes };
+    const API = { DEFS, GRUPOS, GRADE, MODELOS_PADRAO, CORES_LED, LED_COR, RMIN, pinos, girar, girarEl, desGiro, rotulo, caixaGirada, num, lerAjustes, comAjustes };
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
     else raiz.Componentes = API;
 })(typeof window !== 'undefined' ? window : globalThis);

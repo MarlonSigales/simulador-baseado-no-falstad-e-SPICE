@@ -234,6 +234,20 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    ligados por trilha/fio/jumper/faixa). Resultado no topo dos avisos, verde ✔ ou vermelho ⚠ com onde está o problema.
    Todos os exemplos passam (ilhas e tiras) e o teste confere que ela acusa curto e ligação aberta.
 
+90 [resolvido 13/12/2026] (Allan) Placa: ferramentas ↖ Mover (V), ✏ Trilha (T) e ✂ Cortar (C), com o botão ativo marcado, o
+   texto "Ferramenta: …" acima da placa e o cursor virando lápis ou tesoura. Trilha: clique no pino já começa a desenhar (não
+   arrasta peça); Cortar: clique num trecho apaga só ele; Mover: arrasta peças e seleciona trechos (Delete). Trilha e Cortar
+   ligam o roteamento livre sozinhos.
+91 [resolvido 13/12/2026] (Allan) Esquema: com componente selecionado, R ou Tab gira, X espelha (esquerda↔direita) e Y espelha
+   (cima↔baixo); botões ⇋ Espelhar X e ⇵ Espelhar Y nas propriedades; vale para vários selecionados. Espelho em el.esp (pinos,
+   caixa e desenho; o texto continua legível). Sem seleção, as letras seguem escolhendo ferramentas (r resistor, x caixa SPICE).
+   Giro/espelho em volta do centro sem acumular arredondamento (4 giros = mesmo lugar).
+
+=== QA (13/12/2026, 19ª rodada)
+- 89 de 89 testes (novo: espelho X/Y nos pinos e espelho antes do giro). Playwright: X, Y, R, Tab, X no transistor sem trocar
+  de ferramenta e sem sair andando; placa: T = ✏ Trilha (cursor lápis), clique no pino desenha e fecha no outro pino;
+  C = ✂ Cortar apaga o trecho; V volta a Mover; sem erros.
+
 === QA (13/12/2026, 18ª rodada)
 - 88 de 88 testes. Playwright: verificação verde no emissor comum e vermelha no livre (7 abertas); CD 8 giros volta ao lugar;
   clique no pino + clique diagonal + duplo clique = trilha parada no meio da placa; roda troca para por cima; botão direito
