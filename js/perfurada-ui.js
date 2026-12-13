@@ -21,6 +21,7 @@
             d.innerHTML = `
                 <div class="fw-topo"><h2>🟫 Placa perfurada (furos de 2,54 mm)</h2>
                     <span class="pf-topo-botoes">
+                        <button type="button" class="btn btn-secondary btn-sm" data-pf="atalhos" title="Lista de teclas de atalho (?)">⌨ Atalhos</button>
                         <button type="button" class="btn btn-secondary btn-sm" data-pf="tela-cheia" title="Tela cheia (F11 do navegador também serve)">⛶ Tela cheia</button>
                         <button type="button" class="btn btn-secondary btn-sm" data-pf="nova-aba" title="Abre a placa sozinha em outra aba; as mudanças valem nas duas">↗ Abrir em nova aba</button>
                         <button type="button" class="link-botao" data-pf="fechar" aria-label="Fechar">✕</button>
@@ -49,9 +50,9 @@
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="face" title="Passa a peça selecionada para a face de baixo (lado da solda) e de volta; na face de baixo ela fica azul (F)">⇅ Face (F)</button><button type="button" class="btn btn-secondary btn-sm" data-pf="girar" title="Gira a peça selecionada (tecla R)">⟲ Girar (R)</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="livre" title="Tira as trilhas automáticas: as ligações que faltam aparecem em linhas amarelas e você desenha clicando de pino em pino (J troca entre trilha por baixo e fio por cima)">✎ Roteamento livre: não</button>
                             <span class="pf-modos" role="group" aria-label="Ferramenta da placa">
-                                <button type="button" class="btn btn-secondary btn-sm pf-modo" data-pf="modo-mover" title="Mover peças e selecionar trechos (V)">↖ Mover</button>
+                                <button type="button" class="btn btn-secondary btn-sm pf-modo" data-pf="modo-mover" title="Selecionar e mover peças e trechos (S, M ou V; Esc volta para cá)">↖ Selecionar</button>
                                 <button type="button" class="btn btn-secondary btn-sm pf-modo" data-pf="modo-trilha" title="Desenhar trilha (T): clique no pino, clique fixa ponto, duplo clique/botão direito para, roda ou J troca de face">✏ Trilha</button>
-                                <button type="button" class="btn btn-secondary btn-sm pf-modo" data-pf="modo-cortar" title="Cortar (C): clique num trecho de trilha para apagá-lo">✂ Cortar</button>
+                                <button type="button" class="btn btn-secondary btn-sm pf-modo" data-pf="modo-cortar" title="Cortar (Backspace ou C): clique num trecho de trilha para apagá-lo">✂ Cortar</button>
                             </span>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="livre-limpar" title="Apaga as trilhas desenhadas no roteamento livre" hidden>🗑 Apagar trilhas desenhadas</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="trilhas-auto" title="Desfaz as trilhas que você arrastou e refaz todas automaticamente">↺ Trilhas automáticas</button>
@@ -83,17 +84,23 @@
             document.body.appendChild(d);
             d.addEventListener('click', (ev) => { const b = ev.target.closest('[data-pf]'); if (b) this.acao(b.dataset.pf, b); });
             d.addEventListener('keydown', (ev) => {
+                this.engolirEsc = false; // vale só para o Esc desta tecla
                 if (ev.target.closest('input,textarea,select')) return;
                 const k = ev.key, ctrl = ev.ctrlKey || ev.metaKey;
                 if (ctrl && (k === 'z' || k === 'Z' || k === 'y')) { ev.preventDefault(); this.app.acao(k === 'y' || ev.shiftKey ? 'refazer' : 'desfazer'); return; }
-                if (!this.desenho && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { // ferramentas: V mover, T trilha, C cortar
-                    const m = { v: 'mover', V: 'mover', t: 'trilha', T: 'trilha', c: 'cortar', C: 'cortar' }[k];
+                if (k === '?' || (k === 'F1')) { ev.preventDefault(); if (window.Atalhos) window.Atalhos.abrir('placa'); return; }
+                if (!this.desenho && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { // ferramentas: S/M/V selecionar e mover, T trilha, C cortar
+                    const m = { s: 'mover', S: 'mover', m: 'mover', M: 'mover', v: 'mover', V: 'mover', t: 'trilha', T: 'trilha', c: 'cortar', C: 'cortar' }[k];
                     if (m) { ev.preventDefault(); this.mudarModo(m); return; }
                 }
                 if (!this.desenho && this.trechoSel && (k === 'Delete' || k === 'Backspace')) { ev.preventDefault(); const t = this.trechoSel; this.trechoSel = null; this.apagarTrecho(t.tr, t.seg); return; }
-                if (!this.desenho && this.trechoSel && k === 'Escape') { ev.preventDefault(); this.trechoSel = null; this.desenhar(); return; }
-                if (this.desenho) { // desenhando trilha: Esc cancela, Backspace volta um ponto, Enter termina aqui
-                    if (k === 'Escape') { ev.preventDefault(); this.desenho = null; this.desenhar(); return; }
+                if (!this.desenho && this.trechoSel && k === 'Escape') { ev.preventDefault(); this.engolirEsc = true; this.trechoSel = null; this.desenhar(); return; }
+                // Backspace sem nada selecionado: tesoura (✂ Cortar)
+                if (!this.desenho && k === 'Backspace' && this.livre) { ev.preventDefault(); this.mudarModo('cortar'); return; }
+                // Esc fora do desenho: volta para selecionar/mover (só fecha a janela se já estiver em selecionar)
+                if (!this.desenho && k === 'Escape' && this.livre && this.modo && this.modo !== 'mover') { ev.preventDefault(); this.engolirEsc = true; this.mudarModo('mover'); return; }
+                if (this.desenho) { // desenhando trilha: Esc para (fica o que já foi fixado) e volta para selecionar; Backspace volta um ponto; Enter termina
+                    if (k === 'Escape') { ev.preventDefault(); this.engolirEsc = true; this.terminarDesenho(); this.mudarModo('mover'); return; }
                     if (k === 'Backspace') {
                         ev.preventDefault();
                         const d = this.desenho;
@@ -114,6 +121,8 @@
                 else if (k === 'Z' && ev.shiftKey) this.acao('zoom-janela');
                 else if (k === 'Escape' && this.janela) { ev.preventDefault(); this.janela = false; this.marcarJanela(); }
             });
+            // o Esc usado para sair de uma ferramenta não fecha a janela da placa
+            d.addEventListener('cancel', (ev) => { if (this.engolirEsc || this.janela) { ev.preventDefault(); this.engolirEsc = false; } });
             const tela = $('#pf-tela');
             d.addEventListener('change', (ev) => { const c = ev.target.dataset && ev.target.dataset.pfBorne; if (c) this.trocarBorne(c, ev.target.value); });
             tela.addEventListener('pointerdown', (ev) => this.baixo(ev));
@@ -221,7 +230,7 @@
             const t = $('#pf-tela');
             if (t) { t.classList.remove('modo-mover', 'modo-trilha', 'modo-cortar'); t.classList.add('modo-' + m); }
             const e = $('#pf-modo-txt');
-            if (e) e.textContent = { mover: '↖ Mover', trilha: '✏ Trilha' + (this.desenho && this.desenho.cima ? ' (por cima)' : ''), cortar: '✂ Cortar' }[m];
+            if (e) e.textContent = { mover: '↖ Selecionar / mover', trilha: '✏ Trilha' + (this.desenho && this.desenho.cima ? ' (por cima)' : ''), cortar: '✂ Cortar' }[m];
         },
         /** Largura da placa na tela: cabe inteira (largura e altura) no zoom 100 %. */
         larguraTela() {
@@ -624,6 +633,7 @@
                     this.app.aviso(this.app.perfLivre ? 'Roteamento livre: linhas amarelas = ligações que faltam. Clique num pino e vá clicando até a próxima ilha; botão direito numa trilha apaga.' : 'Roteamento automático de volta.');
                     break;
                 case 'face': this.virarFace(); break;
+                case 'atalhos': if (window.Atalhos) window.Atalhos.abrir('placa'); break;
                 case 'modo-mover': this.mudarModo('mover'); break;
                 case 'modo-trilha': this.mudarModo('trilha'); break;
                 case 'modo-cortar': this.mudarModo('cortar'); break;

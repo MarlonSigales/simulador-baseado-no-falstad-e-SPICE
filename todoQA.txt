@@ -254,6 +254,16 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    (só pinos não podem coincidir), a face acompanha mover/girar e fica guardada; lista de materiais indica "face de baixo";
    Gerber ganha a serigrafia de baixo (placa-B_SilkS.gbo).
 
+94 [resolvido 13/12/2026] (Allan) Atalhos da placa: S, M ou V = selecionar/mover (padrão); T = trilha (lápis); Esc volta para
+   selecionar (desenhando: para a trilha onde está e volta; já em selecionar, fecha a janela); Backspace sem nada selecionado =
+   cortar (tesoura; com trecho selecionado, apaga o trecho); C continua valendo. Janela "⌨ Atalhos" (botão no topo, na placa e
+   tecla ?) com as teclas da placa e do esquema e uma explicação curta; as letras das ferramentas do esquema vêm do catálogo.
+
+=== QA (13/12/2026, 22ª rodada)
+- 90 de 90 testes. Playwright: ? abre os atalhos do esquema; na placa T → lápis, clique-clique, Esc → para a trilha e volta a
+  selecionar sem fechar a janela; Backspace → tesoura; Esc → selecionar; T, S → selecionar; ? abre na aba da placa; Esc em
+  selecionar fecha a placa; sem erros.
+
 === QA (13/12/2026, 21ª rodada)
 - 90 de 90 testes (novo: face de baixo — pegada espelhada, azul, corpo cruzando por baixo do corpo de cima vale, pino em pino
   não, B_SilkS no Gerber). Playwright: Q1 com F fica azul com E-B-C espelhado, gira e reabre na face de baixo, F volta; sem erros.

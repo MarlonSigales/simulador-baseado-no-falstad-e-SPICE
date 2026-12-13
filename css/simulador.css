@@ -364,3 +364,16 @@ html[data-tema="escuro"] .pf-avisos li.pf-verif.erro { background: #3d2422; colo
 .pf-modo-selo { font-size: .85rem; margin: 2px 0 4px; color: var(--suave); }
 .pf-tela.modo-trilha, .pf-tela.modo-trilha * { cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2228%22%20height%3D%2228%22%20viewBox%3D%220%200%2028%2028%22%3E%3Cpath%20d%3D%22M3%2025l2-7L19%204l5%205-14%2014z%22%20fill%3D%22%23ffd166%22%20stroke%3D%22%23222%22%20stroke-width%3D%221.5%22/%3E%3Cpath%20d%3D%22M3%2025l2-7%205%205z%22%20fill%3D%22%23f4d3a1%22%20stroke%3D%22%23222%22%20stroke-width%3D%221.2%22/%3E%3Cpath%20d%3D%22M3%2025l1-3%202%202z%22%20fill%3D%22%23222%22/%3E%3Cpath%20d%3D%22M17%206l5%205%22%20stroke%3D%22%23222%22%20stroke-width%3D%221.5%22/%3E%3C/svg%3E") 3 25, crosshair !important; }
 .pf-tela.modo-cortar, .pf-tela.modo-cortar * { cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2228%22%20height%3D%2228%22%20viewBox%3D%220%200%2028%2028%22%3E%3Ccircle%20cx%3D%227%22%20cy%3D%2221%22%20r%3D%224%22%20fill%3D%22%23fff%22%20stroke%3D%22%23b3261e%22%20stroke-width%3D%222%22/%3E%3Ccircle%20cx%3D%2221%22%20cy%3D%2221%22%20r%3D%224%22%20fill%3D%22%23fff%22%20stroke%3D%22%23b3261e%22%20stroke-width%3D%222%22/%3E%3Cpath%20d%3D%22M9.5%2018L20%203M18.5%2018L8%203%22%20stroke%3D%22%23222%22%20stroke-width%3D%222%22/%3E%3C/svg%3E") 14 4, pointer !important; }
+
+/* janela de atalhos */
+.dlg-atalhos { width: min(760px, 94vw); max-height: 88vh; overflow: auto; margin: auto; padding: 14px 20px 18px; border: 1px solid var(--borda); border-radius: 12px; background: var(--superficie, #fff); color: var(--texto); }
+.dlg-atalhos::backdrop { background: rgba(0,0,0,.35); }
+.dlg-atalhos .fw-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.atalhos-tab td:first-child { width: 230px; }
+.atalhos-tab { width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: .9rem; }
+.atalhos-tab td { padding: 4px 6px; border-bottom: 1px solid var(--borda); vertical-align: top; }
+.atalhos-tab td:first-child { white-space: nowrap; width: 1%; }
+.dlg-atalhos h3 { font-size: .95rem; margin: 12px 0 4px; }
+kbd { display: inline-block; min-width: 1.4em; padding: 1px 6px; border: 1px solid var(--borda); border-bottom-width: 2px; border-radius: 5px; background: var(--superficie, #f6f8f7); font: 600 .82rem Consolas, monospace; text-align: center; }
+#btn-atalhos { margin-left: auto; }
+#btn-atalhos + .tema-botao { margin-left: 6px; }

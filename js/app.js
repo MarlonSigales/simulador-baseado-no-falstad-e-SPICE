@@ -1268,6 +1268,7 @@ void loop() {
                 if (k === '-') { this.ed.zoom(0.8); return; }
                 if (k === '0') { this.ed.zoom(1 / this.ed.vista.z); return; }
                 if (k === '/') { ev.preventDefault(); $('#bib-busca').focus(); return; }
+                if (k === '?' || k === 'F1') { ev.preventDefault(); if (window.Atalhos) window.Atalhos.abrir('esquema'); return; }
                 if (k === 'f') { this.enquadrar(); return; }
                 if (k === 'Z' && ev.shiftKey) { this.acao('zoom-janela'); return; }
                 // com componente selecionado: R ou Tab gira, X e Y espelham (sem seleção as letras continuam escolhendo ferramentas)
