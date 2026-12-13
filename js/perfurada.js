@@ -582,6 +582,20 @@
         }
         return true;
     }
+    /**
+     * Pivô do giro na placa: o meio da caixa dos pinos, ajustado para que as duas coordenadas tenham a mesma fração
+     * (as duas inteiras ou as duas ".5"). Girar 90° em volta de um ponto assim leva furo em furo, sem arredondar: uma peça de
+     * 2 pinos vizinhos (capacitor, LED) passa pelas 4 posições de um quadrado de 2 × 2 furos, como a chave S1.
+     */
+    function pivoGiro(peg, x, y, rot) {
+        const ps = peg.pads.map((p) => girarPad(p.dx, p.dy, rot)), xs = ps.map((p) => p[0]), ys = ps.map((p) => p[1]);
+        let px = x + (Math.min(...xs) + Math.max(...xs)) / 2, py = y + (Math.min(...ys) + Math.max(...ys)) / 2;
+        const fx = Math.abs(px % 1), fy = Math.abs(py % 1);
+        if (fx > 0.25 && fy < 0.25) py += 0.5; else if (fy > 0.25 && fx < 0.25) px += 0.5;
+        return [px, py];
+    }
+    /** Nova posição do pino de referência depois de girar 90° (mesmo sentido do girarPad) em volta do pivô. */
+    function girarEmVolta(x, y, [px, py]) { const [a, b] = girarPad(x - px, y - py, 1); return [Math.round(px + a), Math.round(py + b)]; }
     /** Centro da peça (em furos, relativo ao pino de referência) já girada: meio da caixa de pinos + corpo. */
     function centroPeca(peg, rot) {
         const pts = peg.pads.map((p) => girarPad(p.dx, p.dy, rot)), c = peg.corpo;
@@ -1533,7 +1547,7 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         Object.entries(CANTOS).forEach(([k, c]) => { const [cx, cy] = c.pos(N, M), d = Math.abs(cx - x) + Math.abs(cy + 1 - y); if (d <= 4 && (!melhor || d < melhor.d)) melhor = { k, d }; });
         return melhor && melhor.k;
     }
-    const API = { verificar, centroPeca, fioCimaValido, sobreposicao, e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
+    const API = { pivoGiro, girarEmVolta, verificar, centroPeca, fioCimaValido, sobreposicao, e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
     if (nodeJS) module.exports = API;
     else raiz.Perfurada = API;
 })(typeof window !== 'undefined' ? window : globalThis);

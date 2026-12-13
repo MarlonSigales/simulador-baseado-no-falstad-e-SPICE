@@ -1004,14 +1004,27 @@ teste('Roteamento livre: sem trilhas automáticas, linhas amarelas (árvore de m
         ok(PF.fioCimaValido(pf, outra.rede, [outra.a, outra.b]) && !PF.fioCimaValido(pf, outra.rede, [cam[1]]), 'ponta não pode cair em trilha de outra ligação');
     }
 });
-teste('Girar em volta do centro: na placa o centro da peça fica no lugar (não gira em volta do pino 1)', () => {
-    const els = comIds([{ tipo: 'resistor', p: [[100, 100], [200, 100]], props: { R: '1k' } }]);
-    const p = PF.montar(els, lib(), { desacoplar: false }), pc = p.pecas[0];
-    const cen = (x, y, r) => { const c = PF.centroPeca(pc.peg, r); return [x + c[0], y + c[1]]; };
-    const antes = cen(10, 10, 0), c1 = PF.centroPeca(pc.peg, 1), nx = Math.round(10 + PF.centroPeca(pc.peg, 0)[0] - c1[0]), ny = Math.round(10 + PF.centroPeca(pc.peg, 0)[1] - c1[1]);
-    const depois = cen(nx, ny, 1);
-    ok(Math.abs(antes[0] - depois[0]) <= 0.5 && Math.abs(antes[1] - depois[1]) <= 0.5, `centro ${antes} → ${depois}`);
-    ok(nx === 12 && ny === 8, 'resistor de 4 furos: o pino 1 vai de (10,10) para (12,8): ' + nx + ',' + ny);
+teste('Girar na placa: todas as peças giram em volta do meio dos pinos, exato, e 4 giros voltam ao lugar; 2 pinos vizinhos ficam num quadrado 2 × 2', () => {
+    let testadas = 0;
+    Object.keys(Comp.DEFS).forEach((tipo) => {
+        const d = Comp.DEFS[tipo], el = d.bipolo ? { tipo, id: 'A', p: [[0, 0], [64, 0]], props: Object.assign({}, d.props) } : { tipo, id: 'A', pos: [0, 0], rot: 0, props: Object.assign({}, d.props) };
+        let peg; try { peg = PF.pegada(el, lib()); } catch (e) { peg = null; }
+        if (!peg || !peg.pads || !peg.pads.length || peg.corpo && peg.corpo.modulo) return;
+        testadas++;
+        let x = 10, y = 10, rot = 0, pivo = PF.pivoGiro(peg, x, y, rot);
+        const furos = new Set(), pinos = (x, y, r) => peg.pads.map((p) => { const [a, b] = PF.girarPad(p.dx, p.dy, r); return [x + a, y + b]; });
+        const meio = (ps) => [ps.reduce((s, p) => s + p[0], 0) / ps.length, ps.reduce((s, p) => s + p[1], 0) / ps.length];
+        const m0 = meio(pinos(x, y, 0));
+        for (let i = 0; i < 4; i++) {
+            [x, y] = PF.girarEmVolta(x, y, pivo); rot = (rot + 1) % 4;
+            const m = meio(pinos(x, y, rot));
+            ok(Math.hypot(m[0] - m0[0], m[1] - m0[1]) <= 1.0001, `${tipo}: o meio dos pinos fica no lugar (até 1 furo no giro em quadrado) — giro ${i + 1}`);
+            pinos(x, y, rot).forEach((p) => furos.add(p.join(',')));
+        }
+        ok(x === 10 && y === 10 && rot === 0, `${tipo}: 4 giros voltam ao lugar`);
+        if (peg.pads.length === 2 && Math.abs(peg.pads[0].dx - peg.pads[1].dx) + Math.abs(peg.pads[0].dy - peg.pads[1].dy) === 1) ok(furos.size === 4, `${tipo}: quadrado 2 × 2 (${furos.size} furos)`);
+    });
+    ok(testadas > 20, 'peças testadas: ' + testadas);
 });
 teste('Placa perfurada: nenhum curto — pinos de MCU/Arduino só se juntam se estiverem ligados no esquema; nenhum furo com duas ligações', () => {
     EXEMPLOS.forEach((ex) => {

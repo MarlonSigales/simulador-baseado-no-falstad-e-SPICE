@@ -243,6 +243,16 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    caixa e desenho; o texto continua legível). Sem seleção, as letras seguem escolhendo ferramentas (r resistor, x caixa SPICE).
    Giro/espelho em volta do centro sem acumular arredondamento (4 giros = mesmo lugar).
 
+92 [resolvido 13/12/2026] (Allan) Giro na placa como o da chave S1 para todas as peças: pivô no meio dos pinos ajustado para um
+   furo ou para o meio de 4 furos (as duas coordenadas com a mesma fração), então girar leva furo em furo, sem arredondar.
+   Capacitor, LED e outras peças de 2 pinos vizinhos passam pelas 4 posições de um quadrado de 2 × 2 (gira numa ponta, depois
+   na outra); peças com pino central (resistor, transistor) giram em volta dele. Teste com todas as pegadas do catálogo:
+   4 giros voltam ao lugar e o meio dos pinos fica no lugar (até 1 furo no giro em quadrado).
+
+=== QA (13/12/2026, 20ª rodada)
+- 89 de 89 testes (giro testado em todas as peças com pegada). Playwright: eletrolítico CD1 e LED1 do pisca girados 4× na
+  placa passam pelo quadrado 2 × 2 e voltam ao lugar; cerâmico CD2 (pinos a 2 furos) gira em volta do furo do meio; sem erros.
+
 === QA (13/12/2026, 19ª rodada)
 - 89 de 89 testes (novo: espelho X/Y nos pinos e espelho antes do giro). Playwright: X, Y, R, Tab, X no transistor sem trocar
   de ferramenta e sem sair andando; placa: T = ✏ Trilha (cursor lápis), clique no pino desenha e fecha no outro pino;

@@ -564,18 +564,18 @@
             if (!pc) return;
             if (pc.canto) { this.app.aviso('No canto o borne fica em pé; arraste-o para fora do canto para girar.'); return; }
             const occ = PF.ocupacaoJusta(this.placa.pecas, this.placa.N, pc, this.placa.M), rot = (pc.rot + 1) % 4;
-            // gira em volta do centro da peça (pinos + corpo), não do pino 1; se não couber ali, tenta o furo vizinho mais perto
-            // centro "verdadeiro" guardado do giro anterior: peça de tamanho par (ex.: capacitor de 2 pinos) não sai andando
+            // gira em volta do meio dos pinos (pivô num furo ou no meio de 4 furos): exato, sem arredondar; o pivô fica guardado
+            // entre giros, então 4 giros voltam ao lugar (2 pinos: as 4 posições de um quadrado de 2 × 2, como a chave S1).
+            // Se não couber ali, tenta o furo vizinho mais perto.
             const g0 = this.giroCentro, mesmo = g0 && g0.ref === pc.ref && g0.x === pc.x && g0.y === pc.y && g0.rot === pc.rot;
-            const c0 = PF.centroPeca(pc.peg, pc.rot), c1 = PF.centroPeca(pc.peg, rot);
-            const centro = mesmo ? g0.centro : [pc.x + c0[0], pc.y + c0[1]];
-            const bx = centro[0] - c1[0], by = centro[1] - c1[1], cands = [];
+            const pivo = mesmo ? g0.pivo : PF.pivoGiro(pc.peg, pc.x, pc.y, pc.rot);
+            const [bx, by] = PF.girarEmVolta(pc.x, pc.y, pivo), cands = [];
             for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) cands.push([Math.round(bx) + dx, Math.round(by) + dy]);
             cands.sort((a, b) => Math.hypot(a[0] - bx, a[1] - by) - Math.hypot(b[0] - bx, b[1] - by));
             const ok = cands.find(([x, y]) => PF.cabe(pc, x, y, rot, this.placa.N, occ, this.placa.M, this.placa.barramentos));
             if (!ok) { this.app.aviso('Não cabe girada aí: arraste para um lugar livre e tente de novo.'); return; }
             this.app.antes();
-            this.giroCentro = { ref: pc.ref, x: ok[0], y: ok[1], rot, centro };
+            this.giroCentro = ok[0] === bx && ok[1] === by ? { ref: pc.ref, x: ok[0], y: ok[1], rot, pivo } : null;
             this.guardarPos(pc, { x: ok[0], y: ok[1], rot });
             this.refazer();
         },
