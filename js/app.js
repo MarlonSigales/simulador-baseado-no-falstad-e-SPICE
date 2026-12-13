@@ -75,6 +75,13 @@ void loop() {
             // link no estilo do Falstad: ...index.html?ctz=... ou ?cct=... abre o circuito direto
             if (/[?&](ctz|cct)=/.test(location.search)) setTimeout(() => this.importarFalstad(location.href), 50);
             this.ligarMenuMovel();
+            this.ligarAbas();
+            // aba só da placa (botão "Abrir em nova aba" da placa perfurada): abre a janela da placa ocupando a tela
+            if (/[?&]placa=1/.test(location.search) && window.PerfuradaUI) {
+                document.body.classList.add('so-placa');
+                document.title = 'Placa perfurada — Simulador de Circuitos';
+                setTimeout(() => window.PerfuradaUI.abrir(), 50);
+            }
             let ant = performance.now();
             const quadro = (agora) => {
                 const dtReal = Math.min(0.1, (agora - ant) / 1000); ant = agora;
@@ -161,7 +168,7 @@ void loop() {
          * tamanho (40 MB no total) além do número de passos (200); estados repetidos não são guardados.
          */
         /** Estado guardado pelo Ctrl+Z: componentes e as trilhas arrastadas da placa perfurada. */
-        estadoDesfazer() { return this.perfTrilhas ? JSON.stringify({ e: this.ed.els, t: this.perfTrilhas }) : JSON.stringify(this.ed.els); },
+        estadoDesfazer() { return this.perfTrilhas || this.perfLivres || this.perfLivre ? JSON.stringify({ e: this.ed.els, t: this.perfTrilhas, l: this.perfLivres, lv: !!this.perfLivre }) : JSON.stringify(this.ed.els); },
         antes(snapshot) {
             const s = snapshot || this.estadoDesfazer();
             if (this.desfazer.length && this.desfazer[this.desfazer.length - 1] === s) return;
@@ -179,7 +186,7 @@ void loop() {
             outra.push(atual);
             const selAntes = [...this.ed.sels];
             const est = JSON.parse(alvo);
-            if (Array.isArray(est)) { this.ed.els = est; this.perfTrilhas = null; } else { this.ed.els = est.e; this.perfTrilhas = est.t || null; }
+            if (Array.isArray(est)) { this.ed.els = est; this.perfTrilhas = null; this.perfLivres = null; this.perfLivre = false; } else { this.ed.els = est.e; this.perfTrilhas = est.t || null; this.perfLivres = est.l || null; this.perfLivre = !!est.lv; }
             // mantém a seleção dos que ainda existem (útil ao desfazer em sistemas grandes)
             this.ed.selecionarSo(null);
             selAntes.forEach((id) => { if (this.ed.el(id)) this.ed.sels.add(id); });
@@ -1103,9 +1110,32 @@ void loop() {
         },
 
         // ------------------------------------------------------------ arquivos
-        dados() { return { formato: 'simulador-falstad-spice', versao: 1, els: this.ed.els.map((e) => { const c = Object.assign({}, e); delete c._fase; return c; }), dt: this.dt, dtAuto: !!this.dtAuto, perfTrilhas: this.perfTrilhas || undefined, velocidade: this.velocidade, osc: this.osc.map((o) => ({ el: o.el, g: o.g, escala: o.escala, pos: o.pos })), oscN: this.oscN, oscTdiv: this.oscTdiv, oscTrig: this.oscTrig, oscNivel: this.oscNivel }; },
+        dados() { return { formato: 'simulador-falstad-spice', versao: 1, els: this.ed.els.map((e) => { const c = Object.assign({}, e); delete c._fase; return c; }), dt: this.dt, dtAuto: !!this.dtAuto, perfTrilhas: this.perfTrilhas || undefined, perfLivres: this.perfLivres || undefined, perfLivre: this.perfLivre || undefined, velocidade: this.velocidade, osc: this.osc.map((o) => ({ el: o.el, g: o.g, escala: o.escala, pos: o.pos })), oscN: this.oscN, oscTdiv: this.oscTdiv, oscTrig: this.oscTrig, oscNivel: this.oscNivel }; },
+        /** Grava já (sem esperar) e avisa as outras abas abertas (placa em nova aba). */
+        salvarAgora() { clearTimeout(this._g); salvarLS(CHAVE_CIRCUITO, this.dados()); this.avisarAbas(); },
+        /** Sincroniza o circuito entre abas (ex.: a placa aberta numa aba nova): quem muda manda, as outras aplicam. */
+        ligarAbas() {
+            if (typeof BroadcastChannel === 'undefined') return;
+            this.idAba = Math.random().toString(36).slice(2);
+            this.canal = new BroadcastChannel('simfs-circuito');
+            this.canal.onmessage = (ev) => {
+                const m = ev.data;
+                if (!m || m.de === this.idAba || !m.dados) return;
+                const atual = JSON.stringify(this.dados().els), novo = JSON.stringify(m.dados.els);
+                if (atual === novo && JSON.stringify(this.perfLivres || null) === JSON.stringify(m.dados.perfLivres || null) && JSON.stringify(this.perfTrilhas || null) === JSON.stringify(m.dados.perfTrilhas || null) && !!this.perfLivre === !!m.dados.perfLivre) return;
+                this.deOutraAba = true;
+                try {
+                    this.ed.els = m.dados.els.filter((e) => C.DEFS[e.tipo]);
+                    this.perfTrilhas = m.dados.perfTrilhas || null; this.perfLivres = m.dados.perfLivres || null; this.perfLivre = !!m.dados.perfLivre;
+                    this.mudouTopologia();
+                    const dl = document.getElementById('dlg-perfurada');
+                    if (window.PerfuradaUI && dl && dl.open) window.PerfuradaUI.refazer();
+                } finally { this.deOutraAba = false; }
+            };
+        },
+        avisarAbas() { if (this.canal && !this.deOutraAba) { try { this.canal.postMessage({ de: this.idAba, dados: this.dados() }); } catch (e) { /* dados grandes demais */ } } },
         guardar() {
-            clearTimeout(this._g); this._g = setTimeout(() => salvarLS(CHAVE_CIRCUITO, this.dados()), 300);
+            clearTimeout(this._g); this._g = setTimeout(() => { salvarLS(CHAVE_CIRCUITO, this.dados()); this.avisarAbas(); }, 300);
             if (this.pastaProjeto) { clearTimeout(this._gp); this._gp = setTimeout(() => this.salvarNaPasta(false), 2000); } // pasta do projeto: 2 s depois da última mudança
         },
         abrirDados(d, silencioso) {
@@ -1116,6 +1146,7 @@ void loop() {
             this.dt = d.dt > 0 ? d.dt : 10e-6;
             this.dtAuto = !!d.dtAuto;
             this.perfTrilhas = d.perfTrilhas || null;
+            this.perfLivres = d.perfLivres || null; this.perfLivre = !!d.perfLivre;
             this.velocidade = VELOCIDADES.some(([v]) => v === d.velocidade) ? d.velocidade : '0.01';
             this.oscN = d.oscN || 5;
             if (this.dtAuto) this.dt = this.passoSugerido();

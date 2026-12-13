@@ -188,6 +188,24 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    (GND, nome do nó ou peça.pino). A simulação não muda. Seleciona-se pela borda (o de dentro continua clicável); a alça no
    canto de baixo à direita muda o tamanho. Na lista de materiais o borne é dimensionado pela corrente das peças de fora.
 
+78 [resolvido 13/12/2026] Roteamento livre (pedido de usuário): botão "✎ Roteamento livre" tira as trilhas automáticas (elas
+   continuam guardadas para quando desligar); ligações que faltam em linhas finas amarelas (ratsnest = árvore de menor
+   distância entre as ilhas de cada rede; ilha = pinos + trilhas desenhadas que se tocam + faixa do barramento). Clique num pino
+   ou trilha (sem arrastar) começa a trilha; cada clique faz uma curva (caminho em L como os fios do esquema); termina ao clicar
+   em pino/trilha da mesma ligação ou no furo da borda junto da faixa; Enter termina, Backspace volta, Esc/botão direito
+   cancela; botão direito numa trilha desenhada apaga; Ctrl+Z vale. Prévia verde/vermelha com a mesma folga das automáticas.
+79 [resolvido 13/12/2026] Modo escuro (🌙/☀️ no topo; segue o sistema na 1ª vez; guardado). Esquema e placa invertem as cores;
+   linhas amarelas numa camada por cima, sem inverter.
+80 [resolvido 13/12/2026] Placa perfurada abre ocupando a tela; botões "⛶ Tela cheia" e "↗ Abrir em nova aba" (index.html?placa=1;
+   abas sincronizadas por BroadcastChannel).
+81 [resolvido 13/12/2026] Colaborador Alan Junio da Silva Borela; colaboradores saíram do rodapé (ficam na aba e no README).
+
+=== QA (13/12/2026, 13ª rodada)
+- 86 de 86 testes (novo: roteamento livre sem trilhas automáticas, rede de 3 pinos com 2 linhas, trilha desenhada deixa 1,
+  amarelo no desenho, automático sem linhas). Playwright: modo escuro; emissor comum no livre com 18 linhas; clique-clique-clique
+  desenha a trilha (17 linhas); botão direito apaga; Ctrl+Z volta; nova aba abre a placa no livre com a trilha; apagar na aba 2
+  reflete na aba 1; sem erros.
+
 === QA (13/12/2026, 12ª rodada)
 - 85 de 85 testes (novo: lâmpada dentro da caixa sai da placa, borne de 2 vias com LP1.1 e GND, 0,42 A × 1,25 → borne de
   800 mA, simulação mantém a lâmpada, borda/meio/canto). Playwright: caixa desenhada com o mouse em volta do LED do exemplo

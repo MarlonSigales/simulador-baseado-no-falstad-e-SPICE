@@ -965,6 +965,30 @@ teste('Caixa "fora da placa": o que está dentro sai da placa e as ligações qu
     const D = Comp.DEFS.externo, cx = els.find((e) => e.tipo === 'externo');
     ok(D.acerta(cx, [352, 120], 6) && !D.acerta(cx, [400, 140], 6) && D.acerta(cx, [464, 224], 6) === 'canto', 'borda/meio/canto');
 });
+teste('Roteamento livre: sem trilhas automáticas, linhas amarelas (árvore de menor distância) e trilha desenhada liga as ilhas', () => {
+    const els = comIds([
+        { tipo: 'resistor', p: [[100, 100], [200, 100]], props: { R: '1k' } },
+        { tipo: 'resistor', p: [[200, 100], [300, 100]], props: { R: '1k' } },
+        { tipo: 'resistor', p: [[200, 100], [200, 200]], props: { R: '1k' } },
+        { tipo: 'fonteV', p: [[100, 100], [100, 200]], props: { forma: 'seno', V: '1' } },
+        { tipo: 'fio', p: [[100, 200], [300, 200]], props: {} },
+        { tipo: 'fio', p: [[300, 100], [300, 200]], props: {} },
+        { tipo: 'fio', p: [[200, 200], [300, 200]], props: {} }
+    ]);
+    let p = PF.montar(els, lib(), { livre: true, desacoplar: false });
+    ok(p.livre && p.trilhas.length === 0, 'sem trilhas automáticas');
+    const redeR1 = p.pecas.find((q) => q.ref === 'R1').peg.pads[1].rede, nR1 = p.ratsnest.filter((r) => r.rede === redeR1).length;
+    ok(nR1 === 2, 'rede de 3 pinos: 2 linhas (árvore): ' + nR1);
+    ok(p.ratsnest.every((r) => r.a && r.b), 'linhas com pontas');
+    // desenha uma trilha entre os dois pinos mais perto dessa rede: a rede passa a ter 1 linha
+    const r0 = p.ratsnest.find((r) => r.rede === redeR1), cam = PF.simplificar([r0.a, [r0.b[0], r0.a[1]], r0.b]);
+    ok(PF.trilhaValida(p, redeR1, cam), 'caminho livre');
+    p = PF.montar(els, lib(), { livre: true, desacoplar: false, manuais: { [redeR1]: [cam] } });
+    ok(p.trilhas.length === 1 && p.trilhas[0].manual, 'trilha desenhada');
+    ok(p.ratsnest.filter((r) => r.rede === redeR1).length === 1, 'falta 1 linha nessa rede');
+    ok(PF.svg(p, {}).includes('#f5c400'), 'linhas amarelas no desenho');
+    ok(PF.montar(els, lib(), { desacoplar: false }).ratsnest.length === 0, 'automático não tem linhas amarelas');
+});
 teste('Placa perfurada: peça com trilha passando por baixo (ponte) é desenhada em cinza claro', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'emissor-comum'), els = comIds(ex.els, ex.ligar), p = PF.montar(els, lib(), {});
     const pt = PF.pecasSobreTrilhas(p);

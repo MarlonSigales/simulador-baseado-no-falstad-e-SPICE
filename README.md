@@ -52,7 +52,11 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
   e a lista de materiais vem dimensionada pela simulação (tensão, corrente, potência e frequência), com o valor comercial para
   comprar pelo menos 25 % acima (R, C e L na série E24). Cada alimentação, regulador, CI e microcontrolador ganha um par de
   desacoplamento (10 µF eletrolítico + 10 nF cerâmico). A caixa **Fora da placa** (⬚) marca no esquema o que é saída ligada
-  de fora (motor, lâmpada, sensor): essas peças não vão para a placa e só os fios que cruzam a borda viram um borne. Imprime em 1:1 o lado dos componentes (top),
+  de fora (motor, lâmpada, sensor): essas peças não vão para a placa e só os fios que cruzam a borda viram um borne.
+  **Roteamento livre** (✎): tira as trilhas automáticas e mostra as ligações que faltam em linhas finas amarelas (ratsnest,
+  menor distância entre as ilhas); clique num pino e vá clicando até a próxima ilha (botão direito apaga a trilha).
+  A janela da placa ocupa a tela, tem **tela cheia** e **abre em nova aba** (as mudanças passam de uma aba para a outra).
+- **Modo escuro** (🌙 no topo), guardado no navegador. Imprime em 1:1 o lado dos componentes (top),
   o lado da solda espelhado e a lista de materiais; baixa os dois lados em SVG. As posições ficam salvas no circuito.
 - **Alta frequência (até 100 MHz):** passo de tempo `auto` (1/50 do período do sinal mais rápido), velocidades de 10 µs a 1 ns
   simulados por segundo, osciloscópio a partir de 1 ns/div e matriz fatorada uma vez só nos circuitos lineares. Exemplo:
@@ -141,3 +145,4 @@ ARQUITETURA.md           arquitetura e próximas etapas (ngspice e microcontrola
 
 - Marlon Soares Sigales — autor e desenvolvedor (Engenharia Agrícola, CEng/UFPel)
 - Alexandre Filgueira — colaborador
+- Alan Junio da Silva Borela — colaborador

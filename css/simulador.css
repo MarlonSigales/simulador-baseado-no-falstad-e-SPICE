@@ -299,3 +299,54 @@ button[data-acao="desfazer"]:disabled, button[data-acao="refazer"]:disabled { op
 .aba-painel[hidden] { display: none !important; }
 .lista-colab { padding-left: 18px; }
 .lista-colab li { margin: 4px 0; }
+
+/* ---------------- modo escuro ---------------- */
+.tema-botao { margin-left: auto; border: 1px solid var(--borda); background: transparent; border-radius: 8px; padding: 2px 8px; cursor: pointer; font-size: 1.05rem; line-height: 1.6; }
+.tema-botao:hover { background: var(--verde-claro); }
+html[data-tema="escuro"] {
+  color-scheme: dark;
+  --teal: #7fd1c4;
+  --teal-claro: #9fe0d5;
+  --verde: #4fb79b;
+  --verde-escuro: #8fd8c3;
+  --limao: #a8e156;
+  --verde-claro: #1f3533;
+  --fundo: #111a1a;
+  --borda: #2f4442;
+  --texto: #dce8e5;
+  --suave: #9db3ae;
+  --perigo: #ff8a80;
+  --amarelo: #f0c040;
+  --superficie: #182424;
+  --superficie-2: #1d2c2b;
+}
+html[data-tema="escuro"] body { background: var(--fundo); color: var(--texto); }
+html[data-tema="escuro"] :is(.topbar, .card, .btn-secondary, .fluxo-passo, .medalha-pop, .footer-logos, .sim-campo select, .sim-campo input[type=text],
+  .osc-tabela select, .osc-tabela input, .campo input[type=text], .campo select, .bib-busca, .bib-det textarea, body.movel .folha, .sidebar, dialog,
+  input, select, textarea) { background: var(--superficie); color: var(--texto); border-color: var(--borda); }
+html[data-tema="escuro"] :is(.proximo-passo, .medalha.ganha, .app-item.app-item-destaque, .nao-ideal, .sim-tela-card:fullscreen, .barra-xp) { background: var(--superficie-2); }
+html[data-tema="escuro"] .pf-tela { background: #0d1515; }
+html[data-tema="escuro"] :is(.sim-avisos li, .pf-avisos li, .etiqueta-aviso) { background: #3a3218; color: #f3d98b; }
+html[data-tema="escuro"] .sim-avisos li.erro { background: #3d2422; color: #ffb4ab; }
+html[data-tema="escuro"] :is(table, th, td) { border-color: var(--borda); }
+html[data-tema="escuro"] th { background: var(--superficie-2); color: var(--texto); }
+html[data-tema="escuro"] .footer-logos img, html[data-tema="escuro"] .topbar-marca img { background: #fff; border-radius: 6px; padding: 2px; }
+/* desenhos: o esquema e a placa invertem as cores (os tons ficam parecidos); o osciloscópio já é escuro */
+html[data-tema="escuro"] #tela, html[data-tema="escuro"] #pf-tela svg.pf-principal { filter: invert(0.9) hue-rotate(180deg); }
+html[data-tema="escuro"] .sim-tela { background: #0f1717; }
+/* placa sozinha numa aba (botão "Abrir em nova aba") */
+body.so-placa .app-corpo, body.so-placa .topbar { visibility: hidden; }
+/* janela da placa ocupa a tela */
+#dlg-perfurada { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; margin: 0; border-radius: 0; }
+@media (min-width: 901px) {
+  #dlg-perfurada .pf-grade { height: calc(100vh - 70px); align-items: stretch; }
+  #dlg-perfurada .pf-coluna { height: 100%; }
+  #dlg-perfurada .pf-tela { flex: 1; min-height: 0; max-height: none; }
+  #dlg-perfurada .pf-lado { max-height: 100%; overflow: auto; }
+}
+#dlg-perfurada:fullscreen { padding: 12px; }
+.pf-topo-botoes { display: flex; gap: 6px; align-items: center; margin-left: auto; }
+[data-pf].ativo { outline: 2px solid var(--verde); }
+
+.pf-quadro { position: relative; margin: auto; }
+.pf-sobre { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

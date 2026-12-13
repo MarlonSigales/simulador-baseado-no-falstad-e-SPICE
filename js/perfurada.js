@@ -429,7 +429,10 @@
         // se sobrou jumper, tenta de novo roteando primeiro as redes que falharam (até 4 vezes) e fica com o melhor resultado
         let lig;
         if (tiras) lig = rotearTiras(pecas, N, M);
-        else {
+        else if (opcoes.livre) { // roteamento livre: só as trilhas desenhadas à mão; o que falta aparece em linhas amarelas
+            lig = rotear(pecas, N, M, [], faixas, opcoes.manuais, avisos, true);
+            avisos.push(lig.ratsnest.length ? `Roteamento livre: ${lig.ratsnest.length} ligação(ões) por fazer (linhas amarelas). Clique num pino ou trilha e vá clicando até a próxima ilha.` : 'Roteamento livre: todas as ligações feitas.');
+        } else {
             // se sobrou jumper: novas tentativas, primeiro priorizando as redes que falharam, depois em ordens sorteadas
             // (sorteio com semente fixa: o mesmo circuito dá sempre a mesma placa); fica a de menos jumpers e menos fio
             const custo = (l) => l.jumpers.length * 1000 + l.trilhas.filter((t) => t.camada === 'top').length * 120 + l.trilhas.reduce((a, t) => a + comprimento(t.pontos), 0);
@@ -467,7 +470,7 @@
             if (pt.size) avisos.push(`${pt.size} peça(s) com trilha passando por baixo (${[...pt].map((p) => p.ref).slice(0, 6).join(', ')}${pt.size > 6 ? '…' : ''}): a peça serve de ponte; desenho dela em cinza claro.`);
         }
         return { N, M, W: tam.w, H: tam.h, nome: tam.nome, tamanho: tam.id, tipo: tiras ? 'tiras' : 'ilhas', pecas, trilhas: lig.trilhas, jumpers: lig.jumpers, cortes: lig.cortes || [],
-            avisos, redes: lig.redes, faixas, barras: lig.barras || [], pontes, barramentos: usaBarr, rotFaixa, nomesRede };
+            avisos, redes: lig.redes, faixas, barras: lig.barras || [], pontes, barramentos: usaBarr, rotFaixa, nomesRede, ratsnest: lig.ratsnest || [], livre: !!opcoes.livre && !tiras };
     }
 
     function ocupacao(pecas, N, exceto, M = N) {
@@ -855,7 +858,7 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         }
         return out;
     }
-    function rotear(pecas, N, M, prioridade = [], faixas = {}, manuais = {}, avisos = null) {
+    function rotear(pecas, N, M, prioridade = [], faixas = {}, manuais = {}, avisos = null, livre = false) {
         const barras = [];
         const dono = Array.from({ length: N }, () => new Array(M).fill(null));
         const padsPorRede = {};
@@ -927,12 +930,13 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
             if (!padsPorRede[rede] || !Array.isArray(linhas)) return;
             const cs = linhas.flatMap((l) => celulas(l));
             const ok = cs.every(([x, y]) => x >= 0 && y >= 0 && x < N && y < M && (dono[x][y] === null || dono[x][y] === rede || dono[x][y] === '~' + rede));
-            if (!ok) { if (avisos) avisos.push(`A trilha arrastada da rede ${rede} esbarrou em outra peça e foi refeita automaticamente.`); return; }
+            if (!ok) { if (avisos) avisos.push(livre ? `A trilha desenhada da rede ${rede} ficou em cima de outra peça e saiu: desenhe de novo.` : `A trilha arrastada da rede ${rede} esbarrou em outra peça e foi refeita automaticamente.`); return; }
             cs.forEach(([x, y]) => { if (dono[x][y] === null) { dono[x][y] = rede; trilhaEm[x][y] = rede; } });
             linhas.forEach((l) => trilhas.push({ rede, pontos: l, manual: true, camada: 'bottom' }));
             celManual[rede] = cs;
         });
         const ladosDe = (rede) => Object.keys(faixas).filter((l) => faixas[l] === rede);
+        if (livre) return Object.assign({ trilhas, jumpers, barras, redes: Object.keys(padsPorRede) }, ratsnest(padsPorRede, manuais, ladosDe, N, M, barras));
         const ordem = Object.entries(padsPorRede).filter(([nome, ps]) => ps.length > 1 || (ps.length && ladosDe(nome).length))
             .sort((a, b) => { const pa = prioridade.indexOf(a[0]), pb = prioridade.indexOf(b[0]); if (pa !== pb) return (pa < 0 ? 1e9 : pa) - (pb < 0 ? 1e9 : pb); return (a[0] === 'GND') - (b[0] === 'GND') || caixaDe(a[1]) - caixaDe(b[1]); });
         ordem.forEach(([nome, ps]) => {
@@ -974,6 +978,54 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
             }
         });
         return { trilhas, jumpers, barras, redes: Object.keys(padsPorRede) };
+    }
+    /**
+     * Linhas de ligação (ratsnest) do roteamento livre. Em cada rede, ilhas = grupos já ligados (pinos + trilhas desenhadas que
+     * se tocam + faixa de barramento, se a rede tiver uma); as linhas são a árvore de menor distância entre as ilhas.
+     * Trilha (ou pino) na borda da matriz junto da faixa da rede liga na faixa (fio curto, como no automático).
+     */
+    function ratsnest(padsPorRede, manuais, ladosDe, N, M, barras) {
+        const linhas = [];
+        Object.entries(padsPorRede).forEach(([rede, pads]) => {
+            const lados = ladosDe(rede), polis = (manuais && Array.isArray(manuais[rede]) ? manuais[rede] : []).map((l) => celulas(l));
+            if (pads.length + polis.length + lados.length < 2) return;
+            // itens: pads, trilhas, faixas
+            const itens = pads.map((p) => ({ pts: [p] })).concat(polis.map((cs) => ({ pts: cs })), lados.map((l) => ({ faixa: l, pts: [] })));
+            const pai = itens.map((_, i) => i), raiz = (i) => (pai[i] === i ? i : (pai[i] = raiz(pai[i]))), une = (a, b) => { pai[raiz(a)] = raiz(b); };
+            const chave = (p) => p[0] + ',' + p[1];
+            const naBorda = (p, l) => (l === 'esq' ? p[0] === 0 : l === 'dir' ? p[0] === N - 1 : l === 'cima' ? p[1] === 0 : p[1] === M - 1);
+            const ondeEsta = new Map();
+            itens.forEach((it, i) => it.pts.forEach((p) => { const k = chave(p); if (ondeEsta.has(k)) une(i, ondeEsta.get(k)); else ondeEsta.set(k, i); }));
+            itens.forEach((it, i) => {
+                if (it.faixa) return;
+                lados.forEach((l, j) => {
+                    const fx = pads.length + polis.length + j, p = it.pts.find((q) => naBorda(q, l));
+                    if (p && raiz(i) !== raiz(fx)) { une(i, fx); barras.push({ rede, lado: l, furo: p }); }
+                });
+            });
+            // ilhas
+            const ilhas = new Map();
+            itens.forEach((it, i) => { const r = raiz(i); if (!ilhas.has(r)) ilhas.set(r, { pts: [], faixas: [] }); const g = ilhas.get(r); g.pts.push(...it.pts); if (it.faixa) g.faixas.push(it.faixa); });
+            const gs = [...ilhas.values()];
+            if (gs.length < 2) return;
+            // distância entre duas ilhas (pontos mais perto; faixa = a linha fora da borda da matriz)
+            const naFaixa = (p, l) => (l === 'esq' ? [-1, p[1]] : l === 'dir' ? [N, p[1]] : l === 'cima' ? [p[0], -1] : [p[0], M]);
+            const perto = (a, b) => {
+                let m = { d: Infinity };
+                a.pts.forEach((p) => {
+                    b.pts.forEach((q) => { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < m.d) m = { d, a: p, b: q }; });
+                    b.faixas.forEach((l) => { const q = naFaixa(p, l), d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < m.d) m = { d, a: p, b: q }; });
+                });
+                a.faixas.forEach((l) => b.pts.forEach((q) => { const p = naFaixa(q, l), d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < m.d) m = { d, a: p, b: q }; }));
+                return m;
+            };
+            const arestas = [];
+            for (let i = 0; i < gs.length; i++) for (let j = i + 1; j < gs.length; j++) { const m = perto(gs[i], gs[j]); if (m.a) arestas.push(Object.assign(m, { i, j })); }
+            arestas.sort((x, y) => x.d - y.d);
+            const pg = gs.map((_, i) => i), rg = (i) => (pg[i] === i ? i : (pg[i] = rg(pg[i])));
+            arestas.forEach((e) => { if (rg(e.i) !== rg(e.j)) { pg[rg(e.i)] = rg(e.j); linhas.push({ rede, a: e.a, b: e.b }); } });
+        });
+        return { ratsnest: linhas };
     }
     function caixaDe(ps) { const xs = ps.map((p) => p[0]), ys = ps.map((p) => p[1]); return Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys); }
     /** Tira os pontos do meio dos trechos retos. */
@@ -1166,9 +1218,28 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
             g.push('</g>');
             L.push(g.join(''));
         });
+        // roteamento livre: linhas finas amarelas (ratsnest) por cima de tudo, e a trilha que está sendo desenhada
+        // (na tela vão numa camada separada: opcoes.semSobreposicao)
+        if (!opcoes.semSobreposicao) L.push(sobreposicaoCorpo(placa, opcoes, X, Y));
         L.push(`<text x="${W - 1.5}" y="${H - 1.2}" font-size="${W < 60 ? 1 : 1.4}" text-anchor="end" fill="#666">${esc(opcoes.titulo || '')} · ${solda ? 'solda (espelhado)' : 'componentes'} · ${N} × ${M} furos · ${W} × ${H} mm · imprima em 100 %</text>`);
         L.push('</svg>');
         return L.join('\n');
+    }
+    function sobreposicaoCorpo(placa, opcoes, X, Y) {
+        const L = [];
+        if (opcoes.ligacoes !== false) (placa.ratsnest || []).forEach((r) => L.push(`<line x1="${X(r.a[0]).toFixed(2)}" y1="${Y(r.a[1]).toFixed(2)}" x2="${X(r.b[0]).toFixed(2)}" y2="${Y(r.b[1]).toFixed(2)}" stroke="#f5c400" stroke-width="0.22" stroke-linecap="round" opacity="0.95" pointer-events="none"><title>falta ligar (${esc(r.rede)})</title></line>`));
+        if (opcoes.desenho) {
+            const d = opcoes.desenho;
+            L.push(`<polyline points="${d.pontos.map(([x, y]) => `${X(x).toFixed(2)},${Y(y).toFixed(2)}`).join(' ')}" fill="none" stroke="${d.ok ? '#2e7d32' : '#c62828'}" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" opacity="0.85" pointer-events="none"/>`);
+            d.pontos.forEach(([x, y]) => L.push(`<circle cx="${X(x).toFixed(2)}" cy="${Y(y).toFixed(2)}" r="0.35" fill="${d.ok ? '#2e7d32' : '#c62828'}" pointer-events="none"/>`));
+        }
+        return L.join('');
+    }
+    /** Camada transparente só com as linhas amarelas e a trilha em desenho (fica por cima da placa na tela). */
+    function sobreposicao(placa, opcoes = {}) {
+        const N = placa.N, W = placa.W || PLACA_MM, H = placa.H || PLACA_MM, { mx, my } = margens(placa), solda = opcoes.lado === 'solda';
+        const X = (i) => mx + (solda ? N - 1 - i : i) * PASSO, Y = (j) => my + j * PASSO;
+        return `<svg xmlns="http://www.w3.org/2000/svg" class="pf-sobre" viewBox="0 0 ${W} ${H}">${sobreposicaoCorpo(placa, opcoes, X, Y)}</svg>`;
     }
 
     /** Lista de materiais. */
@@ -1364,7 +1435,7 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         Object.entries(CANTOS).forEach(([k, c]) => { const [cx, cy] = c.pos(N, M), d = Math.abs(cx - x) + Math.abs(cy + 1 - y); if (d <= 4 && (!melhor || d < melhor.d)) melhor = { k, d }; });
         return melhor && melhor.k;
     }
-    const API = { e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
+    const API = { sobreposicao, e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
     if (nodeJS) module.exports = API;
     else raiz.Perfurada = API;
 })(typeof window !== 'undefined' ? window : globalThis);
