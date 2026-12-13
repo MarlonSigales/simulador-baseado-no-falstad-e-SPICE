@@ -46,7 +46,7 @@
                         </div>
                         <div class="prop-botoes">
                             <button type="button" class="btn btn-primary btn-sm" data-pf="auto" title="Recoloca todas as peças">⟳ Posicionar de novo</button>
-                            <button type="button" class="btn btn-secondary btn-sm" data-pf="girar" title="Gira a peça selecionada (tecla R)">⟲ Girar (R)</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-pf="face" title="Passa a peça selecionada para a face de baixo (lado da solda) e de volta; na face de baixo ela fica azul (F)">⇅ Face (F)</button><button type="button" class="btn btn-secondary btn-sm" data-pf="girar" title="Gira a peça selecionada (tecla R)">⟲ Girar (R)</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="livre" title="Tira as trilhas automáticas: as ligações que faltam aparecem em linhas amarelas e você desenha clicando de pino em pino (J troca entre trilha por baixo e fio por cima)">✎ Roteamento livre: não</button>
                             <span class="pf-modos" role="group" aria-label="Ferramenta da placa">
                                 <button type="button" class="btn btn-secondary btn-sm pf-modo" data-pf="modo-mover" title="Mover peças e selecionar trechos (V)">↖ Mover</button>
@@ -107,6 +107,7 @@
                     if (k === 'j' || k === 'J') { ev.preventDefault(); this.trocarCamada(); return; }
                 }
                 if ((k === 'r' || k === 'R') && this.sel) { ev.preventDefault(); this.girar(); return; }
+                if ((k === 'f' || k === 'F') && this.sel && !ev.ctrlKey && !ev.metaKey) { ev.preventDefault(); this.virarFace(); return; }
                 if (k === '+' || k === '=') this.mudarZoom(this.zoom * 1.25);
                 else if (k === '-') this.mudarZoom(this.zoom / 1.25);
                 else if (k === 'f' || k === '0') this.mudarZoom(1);
@@ -152,6 +153,9 @@
         },
         /** Posição de uma peça arrastada/girada: no próprio componente ou, se for capacitor de desacoplamento, no dono. */
         guardarPos(pc, pos) {
+            // a face (de cima/de baixo) acompanha a peça quando ela é movida ou girada
+            const face = pos.face !== undefined ? pos.face : pc.face;
+            pos = Object.assign({}, pos); if (face === 'baixo') pos.face = 'baixo'; else delete pos.face;
             if (pc.extra) { const d = pc.extra.dono; d.perfDesac = Object.assign({}, d.perfDesac, { [pc.extra.chave]: pos }); }
             else pc.el.perf = pos;
         },
@@ -174,8 +178,9 @@
             const bx = document.querySelector('[data-pf="livre-limpar"]'); if (bx) bx.hidden = !this.livre;
             // guarda as posições no circuito (vão junto no .json); borne no canto guarda o canto
             // capacitores de desacoplamento: a posição fica no componente dono (eles não existem no esquema)
-            this.placa.pecas.forEach((pc) => { if (pc.extra && pc.x !== null) { const d = pc.extra.dono; d.perfDesac = Object.assign({}, d.perfDesac, { [pc.extra.chave]: { x: pc.x, y: pc.y, rot: pc.rot } }); } });
-            this.placa.pecas.forEach((pc) => { if (!pc.extra && pc.x !== null && !pc.fora) pc.el.perf = pc.canto ? { canto: pc.canto } : Object.assign({ x: pc.x, y: pc.y, rot: pc.rot }, pc.el.perf && pc.el.perf.semCanto ? { semCanto: true } : {}); });
+            const fc = (pc) => (pc.face === 'baixo' ? { face: 'baixo' } : {});
+            this.placa.pecas.forEach((pc) => { if (pc.extra && pc.x !== null) { const d = pc.extra.dono; d.perfDesac = Object.assign({}, d.perfDesac, { [pc.extra.chave]: Object.assign({ x: pc.x, y: pc.y, rot: pc.rot }, fc(pc)) }); } });
+            this.placa.pecas.forEach((pc) => { if (!pc.extra && pc.x !== null && !pc.fora) pc.el.perf = pc.canto ? { canto: pc.canto } : Object.assign({ x: pc.x, y: pc.y, rot: pc.rot }, pc.el.perf && pc.el.perf.semCanto ? { semCanto: true } : {}, fc(pc)); });
             this.app.guardar();
             this.desenhar();
         },
@@ -559,6 +564,29 @@
             const u = new URL(location.href); u.hash = ''; u.searchParams.set('placa', '1');
             window.open(u.toString(), '_blank', 'noopener');
         },
+        /**
+         * Passa a peça selecionada para a outra face. A pegada espelha (componente de furo montado do outro lado); a peça
+         * fica no mesmo lugar (meio dos pinos), procurando o furo vizinho se precisar. Na face de baixo ela é desenhada em azul.
+         */
+        virarFace() {
+            const pc = this.placa.pecas.find((p) => p.ref === this.sel);
+            if (!pc) { this.app.aviso('Selecione uma peça na placa para trocar de face.'); return; }
+            if (pc.canto) { this.app.aviso('O borne no canto fica em cima; arraste-o para fora do canto para trocar de face.'); return; }
+            const meio = (peg, x, y, r) => { const ps = peg.pads.map((p) => PF.girarPad(p.dx, p.dy, r)); return [x + ps.reduce((a, p) => a + p[0], 0) / ps.length, y + ps.reduce((a, p) => a + p[1], 0) / ps.length]; };
+            const m0 = meio(pc.peg, pc.x, pc.y, pc.rot);
+            const novo = { el: pc.el, peg: JSON.parse(JSON.stringify(pc.peg)), face: pc.face, rot: pc.rot, ref: pc.ref };
+            PF.virarPeg(novo);
+            const m1 = meio(novo.peg, 0, 0, pc.rot), bx = m0[0] - m1[0], by = m0[1] - m1[1];
+            const occ = PF.ocupacaoJusta(this.placa.pecas, this.placa.N, pc, this.placa.M), cands = [];
+            for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) cands.push([Math.round(bx) + dx, Math.round(by) + dy]);
+            cands.sort((a, b) => Math.hypot(a[0] - bx, a[1] - by) - Math.hypot(b[0] - bx, b[1] - by));
+            const ok = cands.find(([x, y]) => PF.cabe(novo, x, y, pc.rot, this.placa.N, occ, this.placa.M, this.placa.barramentos));
+            if (!ok) { this.app.aviso('Não cabe na outra face aí: arraste para um lugar livre e tente de novo.'); return; }
+            this.app.antes();
+            this.guardarPos(pc, { x: ok[0], y: ok[1], rot: pc.rot, face: novo.face || 'cima' });
+            this.refazer();
+            this.app.aviso(novo.face === 'baixo' ? `${pc.ref} na face de baixo (azul): a pegada espelhou, confira a posição dos pinos.` : `${pc.ref} de volta na face de cima.`);
+        },
         girar() {
             const pc = this.placa.pecas.find((p) => p.ref === this.sel);
             if (!pc) return;
@@ -595,6 +623,7 @@
                     this.refazer();
                     this.app.aviso(this.app.perfLivre ? 'Roteamento livre: linhas amarelas = ligações que faltam. Clique num pino e vá clicando até a próxima ilha; botão direito numa trilha apaga.' : 'Roteamento automático de volta.');
                     break;
+                case 'face': this.virarFace(); break;
                 case 'modo-mover': this.mudarModo('mover'); break;
                 case 'modo-trilha': this.mudarModo('trilha'); break;
                 case 'modo-cortar': this.mudarModo('cortar'); break;

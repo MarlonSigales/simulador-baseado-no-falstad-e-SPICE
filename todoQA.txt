@@ -249,6 +249,15 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    na outra); peças com pino central (resistor, transistor) giram em volta dele. Teste com todas as pegadas do catálogo:
    4 giros voltam ao lugar e o meio dos pinos fica no lugar (até 1 furo no giro em quadrado).
 
+93 [resolvido 13/12/2026] Peças na face de baixo (lado da solda): F ou "⇅ Face (F)" troca a face da peça selecionada; a
+   pegada espelha (componente de furo montado do outro lado), o desenho fica azul, o corpo não bate com corpo da face de cima
+   (só pinos não podem coincidir), a face acompanha mover/girar e fica guardada; lista de materiais indica "face de baixo";
+   Gerber ganha a serigrafia de baixo (placa-B_SilkS.gbo).
+
+=== QA (13/12/2026, 21ª rodada)
+- 90 de 90 testes (novo: face de baixo — pegada espelhada, azul, corpo cruzando por baixo do corpo de cima vale, pino em pino
+  não, B_SilkS no Gerber). Playwright: Q1 com F fica azul com E-B-C espelhado, gira e reabre na face de baixo, F volta; sem erros.
+
 === QA (13/12/2026, 20ª rodada)
 - 89 de 89 testes (giro testado em todas as peças com pegada). Playwright: eletrolítico CD1 e LED1 do pisca girados 4× na
   placa passam pelo quadrado 2 × 2 e voltam ao lugar; cerâmico CD2 (pinos a 2 furos) gira em volta do furo do meio; sem erros.

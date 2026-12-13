@@ -56,7 +56,7 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
   **Roteamento livre** (✎): tira as trilhas automáticas e mostra as ligações que faltam em linhas finas amarelas (ratsnest,
   menor distância entre as ilhas); clique num pino e vá clicando até a próxima ilha (botão direito apaga a trilha). Cada clique fixa um ponto (reto, em qualquer direção);
   duplo clique ou botão direito para; **J** ou a roda do mouse troca de face (laranja = por cima). Clique num trecho seleciona e
-  Delete apaga só ele. Ferramentas da placa: **↖ Mover (V)**, **✏ Trilha (T)** e **✂ Cortar (C)** (o cursor mostra qual está ativa).
+  Delete apaga só ele. Peças podem ir para a **face de baixo** (F; ficam azuis, pegada espelhada). Ferramentas da placa: **↖ Mover (V)**, **✏ Trilha (T)** e **✂ Cortar (C)** (o cursor mostra qual está ativa).
   No esquema, com o componente selecionado: **R/Tab** gira, **X** e **Y** espelham. A placa é **verificada sempre** (curtos e ligações abertas), com o resultado no topo dos avisos.
   A janela da placa ocupa a tela, tem **tela cheia** e **abre em nova aba** (as mudanças passam de uma aba para a outra).
 - **Modo escuro** (🌙 no topo), guardado no navegador. Imprime em 1:1 o lado dos componentes (top),

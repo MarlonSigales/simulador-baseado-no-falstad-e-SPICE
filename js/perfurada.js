@@ -420,6 +420,11 @@
         }
         // posições guardadas (um borne arrastado para o barramento lateral fica lá)
         pecas.forEach((pc) => { const s = pc.el.perf; if (!pc.extra && s && s.x !== undefined && !opcoes.auto && !pc.canto) { pc.x = s.x; pc.y = s.y; pc.rot = s.rot || 0; } });
+        // peças na face de baixo (lado da solda): pegada espelhada, desenho em azul
+        if (!opcoes.auto) pecas.forEach((pc) => {
+            const s = pc.extra ? (pc.extra.dono.perfDesac || {})[pc.extra.chave] : pc.el.perf;
+            if (s && s.face === 'baixo' && !pc.canto) virarPeg(pc);
+        });
         posicionar(pecas, N, M, avisos, tiras);
         if (usaBarr) {
             pecas.forEach((pc) => {
@@ -556,17 +561,17 @@
         return out;
     }
     function ocupacaoJusta(pecas, N, exceto, M = N) {
-        const pad = new Map(), corpo = new Map(), k = (x, y) => x + ',' + y;
+        const pad = new Map(), corpo = new Map(), corpoCima = new Set(), corpoBaixo = new Set(), k = (x, y) => x + ',' + y;
         pecas.forEach((pc) => {
             if (pc === exceto || pc.x === null || pc.fora) return;
             pc.peg.pads.forEach((p) => { const [dx, dy] = girarPad(p.dx, p.dy, pc.rot); pad.set(k(pc.x + dx, pc.y + dy), pc); });
-            if (!pc.peg.corpo.modulo) furosDoCorpo(pc.peg, pc.rot).forEach(([dx, dy]) => corpo.set(k(pc.x + dx, pc.y + dy), pc));
+            if (!pc.peg.corpo.modulo) furosDoCorpo(pc.peg, pc.rot).forEach(([dx, dy]) => { const q = k(pc.x + dx, pc.y + dy); corpo.set(q, pc); if (pc.face === 'baixo') corpoBaixo.add(q); else corpoCima.add(q); });
             else { // módulo: só a área entre as barras de pinos é corpo (o módulo fica em cima de barras fêmea)
                 const e = extensao(pc.peg, pc.rot);
-                for (let x = pc.x + e.x0; x <= pc.x + e.x1; x++) for (let y = pc.y + e.y0; y <= pc.y + e.y1; y++) corpo.set(k(x, y), pc);
+                for (let x = pc.x + e.x0; x <= pc.x + e.x1; x++) for (let y = pc.y + e.y0; y <= pc.y + e.y1; y++) { corpo.set(k(x, y), pc); corpoCima.add(k(x, y)); }
             }
         });
-        return { justa: true, pad, corpo, N, M, k };
+        return { justa: true, pad, corpo, corpoCima, corpoBaixo, N, M, k };
     }
     function cabeJusto(pc, x, y, rot, occ) {
         const { pad, corpo, N, M, k } = occ;
@@ -576,11 +581,24 @@
             if (pad.has(k(px, py)) || corpo.has(k(px, py))) return false;
         }
         const meus = pc.peg.corpo.modulo ? (() => { const e = extensao(pc.peg, rot), o = []; for (let i = e.x0; i <= e.x1; i++) for (let j = e.y0; j <= e.y1; j++) o.push([i, j]); return o; })() : furosDoCorpo(pc.peg, rot);
+        // corpo só bate em pino (de qualquer face: o terminal atravessa) ou em corpo da mesma face
+        const mesmaFace = pc.face === 'baixo' ? occ.corpoBaixo : occ.corpoCima;
         for (const [dx, dy] of meus) {
             const q = k(x + dx, y + dy);
-            if (pad.has(q) || corpo.has(q)) return false;
+            if (pad.has(q) || (mesmaFace ? mesmaFace.has(q) : corpo.has(q))) return false;
         }
         return true;
+    }
+    /**
+     * Peça na face de baixo: um componente de furo montado do outro lado da placa tem a pegada espelhada
+     * (a ordem dos pinos fica ao contrário, vista de cima). Espelha os pinos e o corpo no eixo x local.
+     */
+    function virarPeg(pc) {
+        const peg = pc.peg, c = peg.corpo;
+        peg.pads.forEach((p) => { p.dx = -p.dx; });
+        if (c && c.t === 'rect') { const a = -c.x1, b = -c.x0; c.x0 = a; c.x1 = b; } else if (c) c.cx = -c.cx;
+        pc.face = pc.face === 'baixo' ? undefined : 'baixo';
+        return pc;
     }
     /**
      * Pivô do giro na placa: o meio da caixa dos pinos, ajustado para que as duas coordenadas tenham a mesma fração
@@ -807,7 +825,7 @@
             if (ms.length) mExt = { v: Math.max(...ms.map((q) => q.v)), vrev: 0, ipico: Math.max(...ms.map((q) => q.ipico)), irms: Math.max(...ms.map((q) => q.irms)), imed: 0, pmed: 0, ppico: 0, f: Math.max(...ms.map((q) => q.f)) };
         }
         const m = mExt || medidas(e) || (pc.extra && !pc.externo ? { v: pc.extra.v, vrev: 0, ipico: 0, irms: 0, imed: 0, pmed: 0, ppico: 0, f: 0 } : null);
-        const L = { refs: [pc.ref], tipo: (NOME_TIPO[t] || (C.DEFS[t] && C.DEFS[t].nome) || t) + (pc.extra && !pc.externo ? ' (desacoplamento)' : ''), valor: String(pc.peg.valor || ''), enc: pc.peg.enc || '',
+        const L = { refs: [pc.ref], tipo: (NOME_TIPO[t] || (C.DEFS[t] && C.DEFS[t].nome) || t) + (pc.extra && !pc.externo ? ' (desacoplamento)' : '') + (pc.face === 'baixo' ? ' — face de baixo' : ''), valor: String(pc.peg.valor || ''), enc: pc.peg.enc || '',
             ten: '—', cor: '—', pot: '—', freq: '—', esp: [], m };
         const pct = Math.round((fs - 1) * 100) + ' %';
         if (VALOR_E[t]) { // valor comercial E24
@@ -1271,9 +1289,10 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
             const c = pc.peg.corpo;
             const g = [`<g data-ref="${esc(pc.ref)}" style="cursor:move"${ponte ? ' data-ponte="1"' : ''}>`];
             // peça com trilha passando por baixo (ela serve de ponte): serigrafia em cinza claro e corpo transparente, para a trilha aparecer
-            const cor = sel ? '#409580' : ponte ? '#b4b4b4' : '#000', w = sel ? 0.35 : 0.22;
-            const fundo = ponte ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.75)';
-            const dica = ponte ? `<title>${esc(pc.ref)}: há trilha passando por baixo (a peça serve de ponte)</title>` : '';
+            const baixo = pc.face === 'baixo'; // peça na face de baixo: azul
+            const cor = sel ? '#409580' : ponte ? '#b4b4b4' : baixo ? '#1565c0' : '#000', w = sel ? 0.35 : 0.22;
+            const fundo = ponte ? 'rgba(255,255,255,.12)' : baixo ? 'rgba(21,101,192,.10)' : 'rgba(255,255,255,.75)';
+            const dica = ponte ? `<title>${esc(pc.ref)}: há trilha passando por baixo (a peça serve de ponte)</title>` : baixo ? `<title>${esc(pc.ref)}: na face de baixo (lado da solda), pegada espelhada</title>` : '';
             if (c.t === 'rect') {
                 const cs = [pt(c.x0, c.y0), pt(c.x1, c.y0), pt(c.x1, c.y1), pt(c.x0, c.y1)];
                 g.push(`<polygon points="${cs.map((p) => p.map((v) => v.toFixed(2)).join(',')).join(' ')}" fill="${c.modulo ? 'rgba(18,60,62,.06)' : fundo}" stroke="${cor}" stroke-width="${w}">${dica}</polygon>`);
@@ -1443,15 +1462,17 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         }
         cu.push('M02*');
         // serigrafia de cima
-        const sk = cab('serigrafia de cima (F.SilkS)').concat(['%ADD13C,0.150*%', 'D13*']);
+        const sk = cab('serigrafia de cima (F.SilkS)').concat(['%ADD13C,0.150*%', 'D13*']), skCima = sk;
+        const skb = cab('serigrafia de baixo (B.SilkS)').concat(['%ADD13C,0.150*%', 'D13*']);
         placa.pecas.forEach((pc) => {
             if (pc.x === null || pc.fora) return;
+            const sk = pc.face === 'baixo' ? skb : skCima;
             const lim = (v, max) => Math.max(0.3, Math.min(max - 0.3, v));
             const e = extensao(pc.peg, pc.rot), x0 = lim(X(pc.x + e.x0) - 0.6, W), x1 = lim(X(pc.x + e.x1) + 0.6, W), y0 = lim(Y(pc.y + e.y0) + 0.6, H), y1 = lim(Y(pc.y + e.y1) - 0.6, H);
             sk.push(`X${c(x0)}Y${c(y0)}D02*`, `X${c(x1)}Y${c(y0)}D01*`, `X${c(x1)}Y${c(y1)}D01*`, `X${c(x0)}Y${c(y1)}D01*`, `X${c(x0)}Y${c(y0)}D01*`);
         });
         (placa.jumpers || []).forEach((j) => sk.push(`X${c(X(j.de[0]))}Y${c(Y(j.de[1]))}D02*`, `X${c(X(j.para[0]))}Y${c(Y(j.para[1]))}D01*`));
-        sk.push('M02*');
+        sk.push('M02*'); skb.push('M02*');
         // contorno
         const ct = cab('contorno (Edge.Cuts)').concat(['%ADD14C,0.100*%', 'D14*', `X0Y0D02*`, `X${c(W)}Y0D01*`, `X${c(W)}Y${c(H)}D01*`, `X0Y${c(H)}D01*`, `X0Y0D01*`, 'M02*']);
         // furação
@@ -1466,7 +1487,7 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         fcu.push('D11*');
         placa.trilhas.filter((t) => t.camada === 'top').forEach((t) => t.pontos.forEach(([i, j], k) => fcu.push(`X${c(X(i))}Y${c(Y(j))}D0${k ? 1 : 2}*`)));
         fcu.push('M02*');
-        return { 'placa-F_Cu.gtl': fcu.join('\n') + '\n', 'placa-B_Cu.gbl': cu.join('\n') + '\n', 'placa-F_SilkS.gto': sk.join('\n') + '\n', 'placa-Edge_Cuts.gm1': ct.join('\n') + '\n', 'placa.drl': drl.join('\n') + '\n' };
+        return { 'placa-F_Cu.gtl': fcu.join('\n') + '\n', 'placa-B_Cu.gbl': cu.join('\n') + '\n', 'placa-F_SilkS.gto': sk.join('\n') + '\n', ...(placa.pecas.some((pc) => pc.face === 'baixo') ? { 'placa-B_SilkS.gbo': skb.join('\n') + '\n' } : {}), 'placa-Edge_Cuts.gm1': ct.join('\n') + '\n', 'placa.drl': drl.join('\n') + '\n' };
     }
 
     /** .zip sem compressão (método "store") com os arquivos de texto: { nome: texto } → Uint8Array. */
@@ -1547,7 +1568,7 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         Object.entries(CANTOS).forEach(([k, c]) => { const [cx, cy] = c.pos(N, M), d = Math.abs(cx - x) + Math.abs(cy + 1 - y); if (d <= 4 && (!melhor || d < melhor.d)) melhor = { k, d }; });
         return melhor && melhor.k;
     }
-    const API = { pivoGiro, girarEmVolta, verificar, centroPeca, fioCimaValido, sobreposicao, e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
+    const API = { virarPeg, pivoGiro, girarEmVolta, verificar, centroPeca, fioCimaValido, sobreposicao, e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
     if (nodeJS) module.exports = API;
     else raiz.Perfurada = API;
 })(typeof window !== 'undefined' ? window : globalThis);

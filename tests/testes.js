@@ -1063,6 +1063,31 @@ teste('Espelhar no esquema: pinos refletidos em volta do centro (X: esquerda↔d
     ok(p0.every((p, i) => p[0] === p2[i][0] && p[1] - 160 === -(p2[i][1] - 160)), 'Y = espelho + meia volta: ' + JSON.stringify(p2));
     ok(Comp.girarEl([16, -32], { rot: 1, esp: true })[0] === 32, 'espelho antes do giro');
 });
+teste('Face de baixo: pegada espelhada, desenho azul, corpo não bate com corpo da face de cima, serigrafia de baixo no Gerber', () => {
+    const els = comIds([
+        { tipo: 'resistor', p: [[100, 100], [200, 100]], props: { R: '1k' } },
+        { tipo: 'resistor', p: [[100, 160], [200, 160]], props: { R: '2k' } },
+        { tipo: 'npn', pos: [300, 100], rot: 0, props: Object.assign({}, Comp.DEFS.npn.props) }
+    ]);
+    const q = els.find((e) => e.tipo === 'npn');
+    let p = PF.montar(els, lib(), { desacoplar: false });
+    const dx0 = p.pecas.find((x) => x.ref === q.id).peg.pads.map((d) => d.dx);
+    q.perf = { x: 20, y: 20, rot: 0, face: 'baixo' };
+    p = PF.montar(els, lib(), { desacoplar: false });
+    const t = p.pecas.find((x) => x.ref === q.id);
+    ok(t.face === 'baixo' && t.peg.pads.every((d, i) => d.dx === -dx0[i]), 'pegada espelhada');
+    ok(/#1565c0/.test(PF.svg(p, {})), 'azul no desenho');
+    ok(/face de baixo/.test(PF.legenda(p, {}).map((g) => g.tipo).join(' ')), 'na lista de materiais');
+    ok(Object.keys(PF.gerber(p)).includes('placa-B_SilkS.gbo'), 'serigrafia de baixo no Gerber');
+    // um resistor embaixo pode ficar com o corpo sob o corpo de outro de cima (só os pinos não podem coincidir)
+    const [ra, rb] = p.pecas.filter((x) => x.el.tipo === 'resistor');
+    ra.x = 5; ra.y = 5; ra.rot = 0;
+    PF.virarPeg(rb);
+    const occ = PF.ocupacaoJusta(p.pecas, p.N, rb, p.M);
+    ok(PF.cabe(rb, 4, 5, 1, p.N, occ, p.M) || PF.cabe(rb, 7, 3, 1, p.N, occ, p.M), 'cruzando por baixo do corpo do outro: vale');
+    ok(!PF.cabe(rb, 5, 5, 0, p.N, occ, p.M), 'pino em cima de pino: não');
+    ok(/^✔/.test(p.avisos[0]) || /Verificação/.test(p.avisos[0]), 'verificação roda');
+});
 teste('Placa perfurada: peça com trilha passando por baixo (ponte) é desenhada em cinza claro', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'emissor-comum'), els = comIds(ex.els, ex.ligar), p = PF.montar(els, lib(), {});
     const pt = PF.pecasSobreTrilhas(p);
