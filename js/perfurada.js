@@ -475,8 +475,58 @@
             const pt = pecasSobreTrilhas({ trilhas: lig.trilhas, pecas });
             if (pt.size) avisos.push(`${pt.size} peça(s) com trilha passando por baixo (${[...pt].map((p) => p.ref).slice(0, 6).join(', ')}${pt.size > 6 ? '…' : ''}): a peça serve de ponte; desenho dela em cinza claro.`);
         }
-        return { N, M, W: tam.w, H: tam.h, nome: tam.nome, tamanho: tam.id, tipo: tiras ? 'tiras' : 'ilhas', pecas, trilhas: lig.trilhas, jumpers: lig.jumpers, cortes: lig.cortes || [],
+        const placa = { N, M, W: tam.w, H: tam.h, nome: tam.nome, tamanho: tam.id, tipo: tiras ? 'tiras' : 'ilhas', pecas, trilhas: lig.trilhas, jumpers: lig.jumpers, cortes: lig.cortes || [],
             avisos, redes: lig.redes, faixas, barras: lig.barras || [], pontes, barramentos: usaBarr, rotFaixa, nomesRede, ratsnest: lig.ratsnest || [], livre: !!opcoes.livre && !tiras };
+        // verificação da placa (sempre): curtos e ligações abertas; o resultado vai no topo dos avisos
+        const vf = placa.verificacao = verificar(placa);
+        avisos.unshift(vf.curtos.length || vf.abertas.length
+            ? `⚠ Verificação da placa: ${vf.curtos.length ? `${vf.curtos.length} curto(s) — ${vf.curtos.slice(0, 4).join('; ')}${vf.curtos.length > 4 ? '…' : ''}` : 'sem curtos'}${vf.abertas.length ? `; ${vf.abertas.length} ligação(ões) aberta(s) — ${vf.abertas.slice(0, 6).join(', ')}${vf.abertas.length > 6 ? '…' : ''}` : ''}.`
+            : '✔ Verificação da placa: sem curtos e com todas as ligações do esquema feitas.');
+        return placa;
+    }
+
+    /**
+     * Verificação elétrica da placa montada (DRC simples):
+     *  - curto: furo com duas ligações diferentes (pinos, trilha de baixo, ponta de fio por cima) ou, no stripboard, pinos de
+     *    ligações diferentes na mesma tira sem corte entre eles;
+     *  - aberta: ligação do esquema cujos pinos não ficaram todos ligados (trilhas, fios por cima, jumpers, faixas do barramento).
+     */
+    function verificar(placa) {
+        const curtos = [], abertas = [], N = placa.N, M = placa.M || N, k = (x, y) => x + ',' + y;
+        const pads = [];
+        placa.pecas.forEach((pc) => { if (pc.x === null || pc.fora) return; pc.peg.pads.forEach((p) => { const [dx, dy] = girarPad(p.dx, p.dy, pc.rot); pads.push({ x: pc.x + dx, y: pc.y + dy, rede: p.rede || '#' + pc.ref + '.' + (p.num || p.rotulo), nome: pc.ref + '.' + (p.rotulo || p.num || '') }); }); });
+        // curtos por furo
+        const em = new Map(), por = (x, y, rede, quem) => { const c = k(x, y); if (!em.has(c)) em.set(c, new Map()); if (!em.get(c).has(rede)) em.get(c).set(rede, quem); };
+        pads.forEach((p) => por(p.x, p.y, p.rede, p.nome));
+        const furosDoFio = (t) => (t.camada === 'top' ? (t.manual ? t.pontos : [t.pontos[0], t.pontos[t.pontos.length - 1]]) : celulas(t.pontos));
+        placa.trilhas.forEach((t) => furosDoFio(t).forEach(([x, y]) => por(x, y, t.rede, t.camada === 'top' ? 'fio por cima ' + t.rede : 'trilha ' + t.rede)));
+        em.forEach((m, c) => { if (m.size > 1) curtos.push(`furo (${c.split(',').map((v) => +v + 1).join(', ')}): ${[...m.values()].join(' × ')}`); });
+        if (placa.tipo === 'tiras') { // mesma tira sem corte
+            for (let y = 0; y < M; y++) {
+                const cs = placa.cortes.filter((c) => c.y === y), lin = pads.filter((p) => p.y === y).sort((a, b) => a.x - b.x);
+                for (let i = 1; i < lin.length; i++) {
+                    const a = lin[i - 1], b = lin[i];
+                    if (a.rede !== b.rede && !cs.some((c) => (c.entre ? c.x >= a.x && c.x < b.x : c.x > a.x && c.x < b.x))) curtos.push(`tira ${y + 1}: ${a.nome} × ${b.nome}`);
+                }
+            }
+            return { curtos, abertas };
+        }
+        // abertas: une furos ligados e confere cada rede
+        const pai = new Map(), raiz = (a) => { while (pai.has(a) && pai.get(a) !== a) a = pai.get(a); return a; }, une = (a, b) => { a = raiz(a); b = raiz(b); if (a !== b) pai.set(a, b); };
+        placa.trilhas.forEach((t) => { const fs = t.camada === 'top' ? t.pontos : celulas(t.pontos); for (let i = 1; i < fs.length; i++) une(k(...fs[i - 1]), k(...fs[i])); });
+        (placa.jumpers || []).forEach((j) => { if (j.de && j.para) une(k(...j.de), k(...j.para)); });
+        (placa.barras || []).forEach((b) => une(k(...b.furo), 'faixa:' + b.lado));
+        Object.entries(placa.faixas || {}).forEach(([l, r]) => { if (r) une('faixa:' + l, 'rede-faixa:' + r); }); // faixas da mesma rede (ponte no canto)
+        // pino fora da matriz (borne no canto/lado, em cima da faixa do barramento) é soldado na faixa da sua rede
+        pads.forEach((p) => { if (p.x < 0 || p.y < 0 || p.x >= N || p.y >= M) Object.entries(placa.faixas || {}).forEach(([l, r]) => { if (r === p.rede) une(k(p.x, p.y), 'faixa:' + l); }); });
+        const porRede = {};
+        pads.forEach((p) => { if (!String(p.rede).startsWith('#')) (porRede[p.rede] = porRede[p.rede] || []).push(p); });
+        Object.entries(porRede).forEach(([rede, ps]) => {
+            if (ps.length < 2) return;
+            const grupos = new Set(ps.map((p) => raiz(k(p.x, p.y))));
+            if (grupos.size > 1) abertas.push(`${(placa.nomesRede || {})[rede] || rede} (${grupos.size} partes)`);
+        });
+        return { curtos, abertas };
     }
 
     function ocupacao(pecas, N, exceto, M = N) {
@@ -874,11 +924,19 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
     }
     /** Células (furos) de uma polilinha de trilha. */
     function celulas(pontos) {
+        // trechos em qualquer direção (reta de furo a furo, Bresenham); retos e a 45° dão os mesmos furos de antes
         const out = [];
         for (let i = 0; i < pontos.length; i++) {
             if (!i) { out.push(pontos[0]); continue; }
-            const [x0, y0] = pontos[i - 1], [x1, y1] = pontos[i], n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
-            for (let j = 1; j <= n; j++) out.push([x0 + Math.sign(x1 - x0) * j, y0 + Math.sign(y1 - y0) * j]);
+            let [x, y] = pontos[i - 1];
+            const [x1, y1] = pontos[i], dx = Math.abs(x1 - x), dy = -Math.abs(y1 - y), sx = Math.sign(x1 - x), sy = Math.sign(y1 - y);
+            let e = dx + dy;
+            while (x !== x1 || y !== y1) {
+                const e2 = 2 * e;
+                if (e2 >= dy) { e += dy; x += sx; }
+                if (e2 <= dx) { e += dx; y += sy; }
+                out.push([x, y]);
+            }
         }
         return out;
     }
@@ -1066,7 +1124,7 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         const out = [c[0]];
         for (let i = 1; i < c.length - 1; i++) {
             const [a, b, d] = [out[out.length - 1], c[i], c[i + 1]];
-            if ((a[0] === b[0] && b[0] === d[0]) || (a[1] === b[1] && b[1] === d[1])) continue;
+            if ((b[0] - a[0]) * (d[1] - b[1]) === (b[1] - a[1]) * (d[0] - b[0]) && (b[0] - a[0]) * (d[0] - b[0]) + (b[1] - a[1]) * (d[1] - b[1]) >= 0) continue; // colinear, mesmo sentido
             out.push(b);
         }
         out.push(c[c.length - 1]);
@@ -1264,6 +1322,10 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
     function sobreposicaoCorpo(placa, opcoes, X, Y) {
         const L = [];
         if (opcoes.ligacoes !== false) (placa.ratsnest || []).forEach((r) => L.push(`<line x1="${X(r.a[0]).toFixed(2)}" y1="${Y(r.a[1]).toFixed(2)}" x2="${X(r.b[0]).toFixed(2)}" y2="${Y(r.b[1]).toFixed(2)}" stroke="#f5c400" stroke-width="0.22" stroke-linecap="round" opacity="0.95" pointer-events="none"><title>falta ligar (${esc(r.rede)})</title></line>`));
+        if (opcoes.trechoSel) { // trecho de trilha selecionado (Delete apaga)
+            const t = placa.trilhas[opcoes.trechoSel.tr], i = opcoes.trechoSel.seg;
+            if (t && t.pontos[i]) { const a = t.pontos[i - 1], b = t.pontos[i]; L.push(`<line x1="${X(a[0]).toFixed(2)}" y1="${Y(a[1]).toFixed(2)}" x2="${X(b[0]).toFixed(2)}" y2="${Y(b[1]).toFixed(2)}" stroke="#00b8d4" stroke-width="1.3" stroke-linecap="round" opacity="0.8" pointer-events="none"/>`); }
+        }
         if (opcoes.desenho) { // trecho embaixo = verde; por cima (J) = laranja; vermelho = não pode
             const d = opcoes.desenho, linha = (pts, cor, larg, tr) => {
                 L.push(`<polyline points="${pts.map(([x, y]) => `${X(x).toFixed(2)},${Y(y).toFixed(2)}`).join(' ')}" fill="none" stroke="${cor}" stroke-width="${larg}" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"${tr ? ' stroke-dasharray="1.2 0.6"' : ''} pointer-events="none"/>`);
@@ -1471,7 +1533,7 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         Object.entries(CANTOS).forEach(([k, c]) => { const [cx, cy] = c.pos(N, M), d = Math.abs(cx - x) + Math.abs(cy + 1 - y); if (d <= 4 && (!melhor || d < melhor.d)) melhor = { k, d }; });
         return melhor && melhor.k;
     }
-    const API = { centroPeca, fioCimaValido, sobreposicao, e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
+    const API = { verificar, centroPeca, fioCimaValido, sobreposicao, e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
     if (nodeJS) module.exports = API;
     else raiz.Perfurada = API;
 })(typeof window !== 'undefined' ? window : globalThis);

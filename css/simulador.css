@@ -350,3 +350,10 @@ body.so-placa .app-corpo, body.so-placa .topbar { visibility: hidden; }
 
 .pf-quadro { position: relative; margin: auto; }
 .pf-sobre { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* verificação da placa */
+.pf-avisos li.pf-verif { font-weight: 600; list-style: none; border-radius: 6px; padding: 4px 8px; margin-bottom: 4px; }
+.pf-avisos li.pf-verif.ok { background: #e3f4ec; color: #1d6b4f; }
+.pf-avisos li.pf-verif.erro { background: #fdecea; color: #b3261e; }
+html[data-tema="escuro"] .pf-avisos li.pf-verif.ok { background: #1b3a30; color: #9fe3c4; }
+html[data-tema="escuro"] .pf-avisos li.pf-verif.erro { background: #3d2422; color: #ffb4ab; }

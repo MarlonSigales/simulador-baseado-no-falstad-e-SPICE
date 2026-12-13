@@ -1028,7 +1028,18 @@ teste('Placa perfurada: nenhum curto — pinos de MCU/Arduino só se juntam se e
         // fio por cima automático só atravessa a placa nas pontas (as curvas ficam no ar, por cima)
         p.trilhas.forEach((t) => (t.camada === 'top' ? (t.manual ? t.pontos : [t.pontos[0], t.pontos[t.pontos.length - 1]]) : PF.celulas(t.pontos)).forEach(([x, y]) => add(x, y, t.rede)));
         em.forEach((s, k) => ok(s.size === 1, `${ex.id}: furo ${k} com ${[...s].join(' e ')}`));
+        // verificação embutida: sem curtos e sem ligações abertas, nas placas de ilhas e de tiras
+        ok(/^✔ Verificação/.test(p.avisos[0]), `${ex.id}: ${p.avisos[0]}`);
+        const pt = PF.montar(els, lib(), { tipo: 'tiras' });
+        ok(/^✔ Verificação/.test(pt.avisos[0]), `${ex.id} (tiras): ${pt.avisos[0]}`);
     });
+    // e ela acusa: curto (trilha por cima de pino de outra ligação) e ligação aberta (roteamento livre sem trilhas)
+    const ex = EXEMPLOS.find((e) => e.id === 'emissor-comum'), els = comIds(ex.els, ex.ligar), p = PF.montar(els, lib(), {});
+    const a = p.pecas.find((q) => q.ref === 'R1'), b = p.pecas.find((q) => q.ref === 'R2');
+    const pa = PF.girarPad(a.peg.pads[0].dx, a.peg.pads[0].dy, a.rot), pb = PF.girarPad(b.peg.pads[0].dx, b.peg.pads[0].dy, b.rot);
+    p.trilhas.push({ rede: a.peg.pads[0].rede, pontos: [[a.x + pa[0], a.y + pa[1]], [b.x + pb[0], b.y + pb[1]]], camada: 'top', manual: true });
+    ok(PF.verificar(p).curtos.length > 0 || a.peg.pads[0].rede === b.peg.pads[0].rede, 'acusa curto');
+    ok(PF.verificar(PF.montar(els, lib(), { livre: true })).abertas.length > 0, 'acusa ligação aberta');
 });
 teste('Placa perfurada: peça com trilha passando por baixo (ponte) é desenhada em cinza claro', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'emissor-comum'), els = comIds(ex.els, ex.ligar), p = PF.montar(els, lib(), {});

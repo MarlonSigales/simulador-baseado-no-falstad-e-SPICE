@@ -80,6 +80,8 @@
                 if (ev.target.closest('input,textarea,select')) return;
                 const k = ev.key, ctrl = ev.ctrlKey || ev.metaKey;
                 if (ctrl && (k === 'z' || k === 'Z' || k === 'y')) { ev.preventDefault(); this.app.acao(k === 'y' || ev.shiftKey ? 'refazer' : 'desfazer'); return; }
+                if (!this.desenho && this.trechoSel && (k === 'Delete' || k === 'Backspace')) { ev.preventDefault(); const t = this.trechoSel; this.trechoSel = null; this.apagarTrecho(t.tr, t.seg); return; }
+                if (!this.desenho && this.trechoSel && k === 'Escape') { ev.preventDefault(); this.trechoSel = null; this.desenhar(); return; }
                 if (this.desenho) { // desenhando trilha: Esc cancela, Backspace volta um ponto, Enter termina aqui
                     if (k === 'Escape') { ev.preventDefault(); this.desenho = null; this.desenhar(); return; }
                     if (k === 'Backspace') {
@@ -104,7 +106,14 @@
             const tela = $('#pf-tela');
             d.addEventListener('change', (ev) => { const c = ev.target.dataset && ev.target.dataset.pfBorne; if (c) this.trocarBorne(c, ev.target.value); });
             tela.addEventListener('pointerdown', (ev) => this.baixo(ev));
-            tela.addEventListener('wheel', (ev) => { if (!ev.ctrlKey && !ev.metaKey) return; ev.preventDefault(); this.mudarZoom(this.zoom * (ev.deltaY < 0 ? 1.2 : 1 / 1.2), ev); }, { passive: false });
+            tela.addEventListener('wheel', (ev) => {
+                if (this.desenho && !ev.ctrlKey && !ev.metaKey) { // desenhando: a roda do mouse troca de face (como o J)
+                    ev.preventDefault();
+                    const agora = performance.now();
+                    if (!this.ultRoda || agora - this.ultRoda > 300) { this.ultRoda = agora; this.trocarCamada(); }
+                    return;
+                }
+                if (!ev.ctrlKey && !ev.metaKey) return; ev.preventDefault(); this.mudarZoom(this.zoom * (ev.deltaY < 0 ? 1.2 : 1 / 1.2), ev); }, { passive: false });
             try { Object.assign(this.op, JSON.parse(localStorage.getItem('sim-perfurada') || '{}')); } catch (e) { /* sem armazenamento */ }
             $('#pf-tamanho').value = this.op.tamanho; $('#pf-tipo').value = this.op.tipo;
             // fator de segurança da lista de materiais: no mínimo 25 % acima do calculado
@@ -117,9 +126,9 @@
             tela.addEventListener('contextmenu', (ev) => {
                 if (!this.livre) return;
                 ev.preventDefault();
-                if (this.desenho) { this.desenho = null; this.desenhar(); return; }
+                if (this.desenho) { this.terminarDesenho(); return; } // botão direito: para (fica o que já foi fixado)
                 const tr = ev.target.closest('[data-tr]');
-                if (tr) this.apagarTrilha(this.placa.trilhas[+tr.dataset.tr]);
+                if (tr) this.apagarTrecho(+tr.dataset.tr, +tr.dataset.seg); // só aquele pedaço
             });
             const reajustar = () => { if (d.open && this.placa) this.desenhar(); };
             window.addEventListener('resize', reajustar);
@@ -127,7 +136,9 @@
             tela.addEventListener('pointermove', (ev) => this.mover(ev));
             tela.addEventListener('pointerup', (ev) => this.cima(ev));
             // duplo clique num módulo de largura variável: passa para a próxima distância entre fileiras
-            tela.addEventListener('dblclick', (ev) => { const g = ev.target.closest('[data-ref]'); const pc = g && this.placa.pecas.find((p) => p.ref === g.dataset.ref); if (pc && pc.peg.larguras) this.proximaFileira(pc); });
+            tela.addEventListener('dblclick', (ev) => {
+                if (this.desenho) { ev.preventDefault(); this.terminarDesenho(); return; } // duplo clique: para a trilha ali mesmo
+                const g = ev.target.closest('[data-ref]'); const pc = g && this.placa.pecas.find((p) => p.ref === g.dataset.ref); if (pc && pc.peg.larguras) this.proximaFileira(pc); });
         },
         /** Posição de uma peça arrastada/girada: no próprio componente ou, se for capacitor de desacoplamento, no dono. */
         guardarPos(pc, pos) {
@@ -160,7 +171,7 @@
         desenhar() {
             const pl = this.placa;
             // placa + camada por cima (linhas amarelas e trilha em desenho), que não inverte as cores no modo escuro
-            const op = { lado: this.lado, ligacoes: this.ligacoes, valores: this.valores, selecionada: this.sel, titulo: 'Simulador de Circuitos', interativo: true, previa: this.previa, desenho: this.desenho && this.previaDesenho };
+            const op = { lado: this.lado, ligacoes: this.ligacoes, valores: this.valores, selecionada: this.sel, titulo: 'Simulador de Circuitos', interativo: true, previa: this.previa, desenho: this.desenho && this.previaDesenho, trechoSel: this.trechoSel };
             const tl = $('#pf-tela'), rol = [tl.scrollLeft, tl.scrollTop];
             $('#pf-tela').innerHTML = `<div class="pf-quadro" style="width:${this.larguraTela().toFixed(0)}px">` + PF.svg(pl, Object.assign({ semSobreposicao: true }, op))
                 .replace(/width="[\d.]+mm" height="[\d.]+mm"/, 'class="pf-principal" style="display:block;width:100%;height:auto"') + PF.sobreposicao(pl, op) + '</div>';
@@ -169,7 +180,8 @@
             $('#pf-zoom-txt').textContent = Math.round(this.zoom * 100) + ' %';
             this.app.atualizarDesfazer();
             this.mostrarFileiras();
-            $('#pf-avisos').innerHTML = pl.avisos.map((a) => `<li>⚠ ${esc(a)}</li>`).join('') || '<li class="ok-txt">✔ Todas as ligações cabem na grade.</li>';
+            // 1º aviso = verificação da placa (verde se ok, vermelho se houver curto ou ligação aberta)
+            $('#pf-avisos').innerHTML = pl.avisos.map((a) => (/^✔/.test(a) ? `<li class="pf-verif ok">${esc(a)}</li>` : /^⚠ Verificação/.test(a) ? `<li class="pf-verif erro">${esc(a)}</li>` : `<li>⚠ ${esc(a)}</li>`)).join('');
             $('#pf-bom').innerHTML = PF.legendaHtml(pl, this.app.esforcos || {}, this.app.motor && this.app.motor.t, this.fs).replace('class="pf-legenda"', 'class="osc-tabela pf-legenda"') + `<h4 class="pf-sub">Posições</h4><table class="osc-tabela"><thead><tr><th>Ref.</th><th>Valor</th><th>Encapsulamento</th><th>Posição</th></tr></thead><tbody>
                 ${PF.listaMateriais(pl).map((b) => `<tr><td><b>${esc(b.ref)}</b></td><td>${esc(b.valor)}</td><td>${esc(b.enc)}</td><td>${esc(b.pos)}</td></tr>`).join('')}</tbody></table>`;
         },
@@ -249,11 +261,18 @@
             if (this.livre && this.placa.tipo !== 'tiras') {
                 if (this.desenho) { this.cliqueDesenho(ev); return; }
                 // clique (sem arrastar) num pino ou numa trilha começa uma trilha; arrastar a peça continua valendo
-                const f = this.furoDe(ev), rede = this.redeEm(f);
-                if (rede) {
-                    this.talvezDesenho = { x: ev.clientX, y: ev.clientY, furo: f, rede };
-                    if (ev.target.closest('[data-tr]')) { tela.setPointerCapture(ev.pointerId); return; } // trilha: não arrasta trecho no livre
+                const f = this.furoDe(ev), rede = this.redeEm(f), trEl = ev.target.closest('[data-tr]');
+                if (trEl) { // trilha: 1º clique seleciona o trecho (Delete apaga); clique de novo nele começa uma trilha dali
+                    const sel = { tr: +trEl.dataset.tr, seg: +trEl.dataset.seg };
+                    const ja = this.trechoSel && this.trechoSel.tr === sel.tr && this.trechoSel.seg === sel.seg;
+                    tela.setPointerCapture(ev.pointerId);
+                    if (ja && rede) { this.talvezDesenho = { x: ev.clientX, y: ev.clientY, furo: f, rede }; this.trechoSel = null; return; }
+                    this.trechoSel = sel; this.desenhar();
+                    this.app.aviso('Trecho selecionado: Delete apaga só ele; clique de novo nele para puxar uma trilha dali; Esc desmarca.');
+                    return;
                 }
+                if (this.trechoSel) { this.trechoSel = null; this.desenhar(); }
+                if (rede) this.talvezDesenho = { x: ev.clientX, y: ev.clientY, furo: f, rede };
             }
             // trilha: arrastar desloca o trecho (para cima/baixo ou para os lados)
             const tr = ev.target.closest('[data-tr]');
@@ -329,7 +348,7 @@
                 this.desenho = { rede: t.rede, pontos: [t.furo], inicio: t.furo };
                 this.previaDesenho = { pontos: [t.furo], ok: true };
                 this.desenhar();
-                this.app.aviso(`Desenhando a trilha de ${t.rede}: clique nos furos para fazer as curvas e termine num pino ou trilha da mesma ligação. J = passa a rotear por cima (fio laranja) e J de novo volta para baixo. Enter termina, Backspace volta, Esc cancela.`);
+                this.app.aviso(`Desenhando a trilha de ${t.rede}: cada clique fixa um ponto (reto, em qualquer direção); duplo clique ou botão direito para; chegar num pino/trilha da mesma ligação também fecha. J ou a roda do mouse troca de face (laranja = por cima). Backspace volta um ponto, Esc cancela.`);
                 return;
             }
             if (this.arrJanela) {
@@ -411,13 +430,11 @@
             for (const t of pl.trilhas) if ((t.camada === 'top' ? t.pontos : PF.celulas(t.pontos)).some((c) => c[0] === x && c[1] === y)) return t.rede;
             return null;
         },
-        /** Caminho em "L" do último ponto até o furo (primeiro na direção em que o mouse andou mais), como os fios do esquema; por cima, reto. */
+        /** Do último ponto fixado até o furo do mouse, reto, em qualquer direção (clique fixa o ponto). */
         caminhoAte(f) {
             const d = this.desenho, u = d.pontos[d.pontos.length - 1];
             if (f[0] === u[0] && f[1] === u[1]) return d.pontos.slice();
-            if (d.cima) return d.pontos.concat([f]);
-            const meio = Math.abs(f[0] - u[0]) >= Math.abs(f[1] - u[1]) ? [f[0], u[1]] : [u[0], f[1]];
-            return PF.simplificar(d.pontos.concat([meio, f]).filter((p, k, a) => !k || p[0] !== a[k - 1][0] || p[1] !== a[k - 1][1]));
+            return d.pontos.concat([f]); // reto do último ponto fixado até o furo, em qualquer direção
         },
         moverDesenho(ev) {
             const f = this.furoDe(ev), c = this.caminhoAte(f);
@@ -442,7 +459,12 @@
             this.app.aviso(d.cima ? 'Fio por cima (laranja): passa por cima das trilhas; aperte J de novo num furo livre para voltar a rotear por baixo.' : 'De volta à trilha por baixo (verde).');
         },
         cliqueDesenho(ev) {
-            const f = this.furoDe(ev), c = this.caminhoAte(f), d = this.desenho;
+            const f = this.furoDe(ev), agora = performance.now(), u = this.ultClique;
+            this.ultClique = { t: agora, f };
+            // duplo clique (dois cliques no mesmo furo em até 0,45 s): para a trilha ali (o desenho é refeito entre os cliques,
+            // então o "dblclick" do navegador nem sempre chega)
+            if (u && agora - u.t < 450 && u.f[0] === f[0] && u.f[1] === f[1]) { this.ultClique = null; this.terminarDesenho(); return; }
+            const c = this.caminhoAte(f), d = this.desenho;
             if (c.length < 2) return;
             if (!this.trechoValido(c)) { this.app.aviso(d.cima ? 'A ponta do fio por cima cairia num furo de outra ligação.' : 'Aí a trilha passaria por um pino ou trilha de outra ligação (ou encostaria nela). Aperte J para passar por cima.'); return; }
             d.pontos = c;
@@ -467,6 +489,21 @@
             this.app.perfLivres = man;
             this.refazer();
         },
+        /** Apaga só um trecho (entre duas curvas) de uma trilha desenhada: o resto fica, em um ou dois pedaços. */
+        apagarTrecho(ti, seg) {
+            const t = this.placa.trilhas[ti];
+            if (!t || !t.manual) { this.app.aviso('Só dá para apagar trechos das trilhas desenhadas (roteamento livre).'); return; }
+            const man = Object.assign({}, this.app.perfLivres || {}), alvo = JSON.stringify(t.pontos), lista = man[t.rede] || [];
+            const k = lista.findIndex((l) => JSON.stringify(Array.isArray(l) ? l : l.pontos) === alvo);
+            if (k < 0) return;
+            const a = t.pontos.slice(0, seg), b = t.pontos.slice(seg), cima = t.camada === 'top';
+            const novos = [a, b].filter((p) => p.length >= 2).map((p) => (cima ? { pontos: p, camada: 'top' } : p));
+            this.app.antes();
+            man[t.rede] = lista.slice(0, k).concat(novos, lista.slice(k + 1));
+            if (!man[t.rede].length) delete man[t.rede];
+            this.app.perfLivres = man; this.trechoSel = null; this.refazer();
+            this.app.aviso('Trecho apagado.');
+        },
         apagarTrilha(t) {
             if (!t || !t.manual) return;
             const man = Object.assign({}, this.app.perfLivres || {}), alvo = JSON.stringify(t.pontos);
@@ -487,13 +524,17 @@
             if (pc.canto) { this.app.aviso('No canto o borne fica em pé; arraste-o para fora do canto para girar.'); return; }
             const occ = PF.ocupacaoJusta(this.placa.pecas, this.placa.N, pc, this.placa.M), rot = (pc.rot + 1) % 4;
             // gira em volta do centro da peça (pinos + corpo), não do pino 1; se não couber ali, tenta o furo vizinho mais perto
+            // centro "verdadeiro" guardado do giro anterior: peça de tamanho par (ex.: capacitor de 2 pinos) não sai andando
+            const g0 = this.giroCentro, mesmo = g0 && g0.ref === pc.ref && g0.x === pc.x && g0.y === pc.y && g0.rot === pc.rot;
             const c0 = PF.centroPeca(pc.peg, pc.rot), c1 = PF.centroPeca(pc.peg, rot);
-            const bx = pc.x + c0[0] - c1[0], by = pc.y + c0[1] - c1[1], cands = [];
+            const centro = mesmo ? g0.centro : [pc.x + c0[0], pc.y + c0[1]];
+            const bx = centro[0] - c1[0], by = centro[1] - c1[1], cands = [];
             for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) cands.push([Math.round(bx) + dx, Math.round(by) + dy]);
             cands.sort((a, b) => Math.hypot(a[0] - bx, a[1] - by) - Math.hypot(b[0] - bx, b[1] - by));
             const ok = cands.find(([x, y]) => PF.cabe(pc, x, y, rot, this.placa.N, occ, this.placa.M, this.placa.barramentos));
             if (!ok) { this.app.aviso('Não cabe girada aí: arraste para um lugar livre e tente de novo.'); return; }
             this.app.antes();
+            this.giroCentro = { ref: pc.ref, x: ok[0], y: ok[1], rot, centro };
             this.guardarPos(pc, { x: ok[0], y: ok[1], rot });
             this.refazer();
         },

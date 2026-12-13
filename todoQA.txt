@@ -222,6 +222,23 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    pinos de MCU só na mesma rede se estiverem no mesmo nó da simulação, e nenhum furo com duas ligações (fio por cima
    automático atravessa a placa só nas pontas).
 
+87 [resolvido 13/12/2026] Desenho de trilhas (roteamento livre), como pedido: começa clicando no pino (início da linha amarela);
+   cada clique só fixa um ponto e o trecho seguinte vai reto em qualquer direção (retas de furo a furo, inclusive diagonais);
+   duplo clique para ali (sem precisar chegar num pino); botão direito também para (fica o que já foi fixado); a roda do mouse
+   troca de face (como o J); Esc cancela. Trilhas: clique num trecho seleciona (azul-claro); Delete apaga só aquele trecho;
+   botão direito num trecho apaga só ele; clicar de novo no trecho selecionado puxa uma trilha nova dali.
+88 [resolvido 13/12/2026] Girar peça de tamanho par (ex.: capacitor de 2 pinos) não sai mais andando em diagonal: o centro
+   verdadeiro fica guardado entre giros (4 giros = volta ao mesmo lugar).
+89 [resolvido 13/12/2026] Verificação da placa sempre: a cada montagem/alteração roda uma verificação (curto = furo com duas
+   ligações ou, no stripboard, tira sem corte entre pinos de ligações diferentes; aberta = ligação do esquema com pinos não
+   ligados por trilha/fio/jumper/faixa). Resultado no topo dos avisos, verde ✔ ou vermelho ⚠ com onde está o problema.
+   Todos os exemplos passam (ilhas e tiras) e o teste confere que ela acusa curto e ligação aberta.
+
+=== QA (13/12/2026, 18ª rodada)
+- 88 de 88 testes. Playwright: verificação verde no emissor comum e vermelha no livre (7 abertas); CD 8 giros volta ao lugar;
+  clique no pino + clique diagonal + duplo clique = trilha parada no meio da placa; roda troca para por cima; botão direito
+  para; clique no trecho seleciona e Delete apaga só ele; sem erros.
+
 === QA (13/12/2026, 17ª rodada)
 - 88 de 88 testes (novo: sem curto em nenhum exemplo; com o código anterior o teste acusa "UNO1 em curto na rede GND").
   Playwright: arduino-hex na placa com D5 e D6 nas próprias redes e nenhum furo com duas ligações.
