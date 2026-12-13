@@ -220,21 +220,51 @@
         });
         if (semPegada.length) avisos.push('Sem pegada na placa (ficam fora): ' + semPegada.join(', '));
 
+        // fontes contínuas com a mesma tensão e o mesmo negativo são a mesma alimentação na placa: um borne só
+        // (os + delas viram a mesma ligação; os outros bornes saem da placa e aparecem na lista como "junto com …")
+        const renomear = {};
+        const nomeR = (r) => { while (renomear[r]) r = renomear[r]; return r; };
+        const fontes = pecas.filter((pc) => (pc.el.tipo === 'fonteV' || pc.el.tipo === 'trilho') && pc.el.props.forma === 'dc' && pc.peg.pads.length >= 2 && pc.peg.pads[0].rede && pc.peg.pads[1].rede);
+        const grupos = new Map();
+        fontes.forEach((pc) => {
+            const V = S.valor(pc.el.props.V), mais = pc.peg.pads[0].rede, menos = pc.peg.pads[1].rede;
+            const k = (mais === 'GND' ? `-${V}` : `${V}`) + '|' + (mais === 'GND' ? mais : menos);
+            if (!grupos.has(k)) { grupos.set(k, pc); return; }
+            const pr = grupos.get(k), mPr = pr.peg.pads[0].rede === 'GND' ? pr.peg.pads[1].rede : pr.peg.pads[0].rede, mEu = mais === 'GND' ? menos : mais;
+            if (nomeR(mEu) !== nomeR(mPr)) renomear[nomeR(mEu)] = nomeR(mPr);
+            pc.fora = true; pc.unido = pr.ref;
+        });
+        if (Object.keys(renomear).length || fontes.some((pc) => pc.unido)) {
+            pecas.forEach((pc) => pc.peg.pads.forEach((p) => { if (p.rede) p.rede = nomeR(p.rede); }));
+            const unidos = fontes.filter((pc) => pc.unido);
+            if (unidos.length) avisos.push('Mesma tensão, um borne só: ' + unidos.map((pc) => `${pc.ref} junto com ${pc.unido}`).join(', ') + '.');
+        }
+
         // alimentação pelos barramentos: as fontes contínuas (até 2) vão num borne no canto; cada faixa fica com uma rede
         const faixas = {}, rotFaixa = {}; // lado → rede; lado → texto (ex.: +5V, GND)
         const usaBarr = opcoes.barramentos !== false && !!tam.barramentos && !tiras;
         if (usaBarr) {
-            // só bornes de 2 vias com passo de 5,08 mm (é o que cabe nos 2 furos do canto)
-            const dc = pecas.filter((pc) => (pc.el.tipo === 'fonteV' || pc.el.tipo === 'trilho') && pc.el.props.forma === 'dc' && pc.peg.vias === 2 && pc.peg.k === 2 && (opcoes.auto || !pc.el.perf)
-                && pc.peg.pads.every((p) => p.rede) && pc.peg.pads[0].rede !== pc.peg.pads[1].rede);
+            // só bornes de 2 vias com passo de 5,08 mm (é o que cabe nos 2 furos do canto). O usuário pode pôr qualquer borne assim
+            // num canto (el.perf.canto); as fontes contínuas sem posição guardada vão sozinhas para os cantos que sobrarem.
+            const cabeNoCanto = (pc) => !pc.unido && pc.peg.borne && pc.peg.vias === 2 && pc.peg.k === 2 && pc.peg.pads.every((p) => p.rede) && pc.peg.pads[0].rede !== pc.peg.pads[1].rede;
+            const pedidos = opcoes.auto ? [] : pecas.filter((pc) => pc.el.perf && pc.el.perf.canto && CANTOS[pc.el.perf.canto] && cabeNoCanto(pc));
+            const dc = pecas.filter((pc) => !pedidos.includes(pc) && (pc.el.tipo === 'fonteV' || pc.el.tipo === 'trilho') && pc.el.props.forma === 'dc' && cabeNoCanto(pc) && (opcoes.auto || !pc.el.perf || (pc.el.perf.x === undefined && !pc.el.perf.semCanto)));
             dc.sort((a, b) => (b.peg.pads.some((p) => p.rede === 'GND') - a.peg.pads.some((p) => p.rede === 'GND')) || Math.abs(S.valor(b.el.props.V)) - Math.abs(S.valor(a.el.props.V)));
-            ['se', 'id'].forEach((canto, k) => {
-                const pc = dc[k];
-                if (!pc) return;
+            const usados = new Set(), filas = [];
+            pedidos.forEach((pc) => { if (!usados.has(pc.el.perf.canto)) { usados.add(pc.el.perf.canto); filas.push([pc.el.perf.canto, pc]); } });
+            const livres = ['se', 'id', 'sd', 'ie'].filter((c) => !usados.has(c));
+            dc.slice(0, Math.max(0, 2 - filas.length)).forEach((pc, i) => { if (livres[i]) filas.push([livres[i], pc]); });
+            filas.forEach(([canto, pc]) => {
                 const [fMais, fMenos] = CANTOS[canto].faixas;
                 let [pm, pn] = pc.peg.pads; // + e −
                 // o terra vai para a faixa da esquerda/de baixo (as duas se encontram no canto inferior esquerdo)
                 if (pm.rede === 'GND') [pm, pn] = [pn, pm];
+                // as duas faixas do canto são de outros cantos também: só encaixa se elas estiverem livres ou já com a mesma rede
+                const livre = (f, r) => !faixas[f] || faixas[f] === r;
+                if (!(livre(fMais, pm.rede) && livre(fMenos, pn.rede))) {
+                    if (livre(fMais, pn.rede) && livre(fMenos, pm.rede)) [pm, pn] = [pn, pm];
+                    else { avisos.push(`${pc.ref}: as faixas do ${CANTOS[canto].nome} já são de outra alimentação; o borne ficou na matriz.`); return; }
+                }
                 const [x, y] = CANTOS[canto].pos(N, M);
                 pm.dx = 0; pm.dy = 0; pn.dx = 0; pn.dy = 2;
                 pc.peg.pads = [pm, pn];
@@ -245,12 +275,12 @@
                 faixas[fMais] = pm.rede; faixas[fMenos] = pn.rede;
                 // texto da faixa: tensão do terminal em relação ao outro terminal do borne (com sinal)
                 const V = S.valor(pc.el.props.V) || 0, mais = pc.peg.pads.find((q) => q.rotulo === '+') || pc.peg.pads[0];
-                const txt = (q) => { if (q.rede === 'GND') return 'GND'; const v = q === mais ? V : -V; return (v < 0 ? '−' : '+') + S.formatar(Math.abs(v), 'V').replace(' ', ''); };
+                const txt = (q) => { if (q.rede === 'GND') return 'GND'; if (pc.el.tipo === 'borne') return `${pc.ref}.${q.rotulo}`; const v = q === mais ? V : -V; return (v < 0 ? '−' : '+') + S.formatar(Math.abs(v), 'V').replace(' ', ''); };
                 rotFaixa[fMais] = txt(pm); rotFaixa[fMenos] = txt(pn);
             });
         }
         // posições guardadas (um borne arrastado para o barramento lateral fica lá)
-        pecas.forEach((pc) => { const s = pc.el.perf; if (s && !opcoes.auto && !pc.canto) { pc.x = s.x; pc.y = s.y; pc.rot = s.rot || 0; } });
+        pecas.forEach((pc) => { const s = pc.el.perf; if (s && s.x !== undefined && !opcoes.auto && !pc.canto) { pc.x = s.x; pc.y = s.y; pc.rot = s.rot || 0; } });
         posicionar(pecas, N, M, avisos, tiras);
         if (usaBarr) {
             pecas.forEach((pc) => {
@@ -270,13 +300,13 @@
             // se sobrou jumper: novas tentativas, primeiro priorizando as redes que falharam, depois em ordens sorteadas
             // (sorteio com semente fixa: o mesmo circuito dá sempre a mesma placa); fica a de menos jumpers e menos fio
             const custo = (l) => l.jumpers.length * 1000 + l.trilhas.reduce((a, t) => a + comprimento(t.pontos), 0);
-            lig = rotear(pecas, N, M, [], faixas);
+            lig = rotear(pecas, N, M, [], faixas, opcoes.manuais, avisos);
             let prio = [], sem = 12345;
             const acaso = () => { sem = (sem * 1103515245 + 12345) % 2147483648; return sem / 2147483648; };
             for (let k = 0; k < 24 && lig.jumpers.length; k++) {
                 if (k < 4) prio = [...new Set(lig.jumpers.map((j) => j.rede).concat(prio))];
                 else { prio = [...new Set(pecas.flatMap((pc) => pc.peg.pads.map((p) => p.rede)).filter(Boolean))]; for (let i = prio.length - 1; i > 0; i--) { const j = Math.floor(acaso() * (i + 1)); [prio[i], prio[j]] = [prio[j], prio[i]]; } }
-                const outra = rotear(pecas, N, M, prio, faixas);
+                const outra = rotear(pecas, N, M, prio, faixas, opcoes.manuais, null);
                 if (custo(outra) < custo(lig)) lig = outra;
             }
         }
@@ -336,7 +366,7 @@
     /** Posições automáticas: peças grandes primeiro; cada uma vai para o lugar livre mais perto dos pinos já postos da mesma rede. */
     function posicionar(pecas, N, M, avisos, tiras) {
         const area = (pc) => { const e = extensao(pc.peg, 0); return (e.x1 - e.x0 + 1) * (e.y1 - e.y0 + 1); };
-        const pend = pecas.filter((pc) => pc.x === null).sort((a, b) => area(b) - area(a));
+        const pend = pecas.filter((pc) => pc.x === null && !pc.unido).sort((a, b) => area(b) - area(a));
         const fixas = pecas.filter((pc) => pc.x !== null);
         const postos = fixas.slice();
         pend.forEach((pc, idx) => {
@@ -365,12 +395,22 @@
                 }
             }
             if (melhor) { pc.x = melhor.x; pc.y = melhor.y; pc.rot = melhor.rot; postos.push(pc); }
-            else { avisos.push(`${pc.ref} (${pc.peg.enc}) não coube na placa de ${N} × ${M} furos`); pc.fora = true; }
+            else if (!pc.unido) { avisos.push(`${pc.ref} (${pc.peg.enc}) não coube na placa de ${N} × ${M} furos`); pc.fora = true; }
         });
     }
 
     /** Liga os pads de cada rede por caminhos na grade de furos (busca em largura); o que não achar caminho vira jumper. */
-    function rotear(pecas, N, M, prioridade = [], faixas = {}) {
+    /** Células (furos) de uma polilinha de trilha. */
+    function celulas(pontos) {
+        const out = [];
+        for (let i = 0; i < pontos.length; i++) {
+            if (!i) { out.push(pontos[0]); continue; }
+            const [x0, y0] = pontos[i - 1], [x1, y1] = pontos[i], n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+            for (let j = 1; j <= n; j++) out.push([x0 + Math.sign(x1 - x0) * j, y0 + Math.sign(y1 - y0) * j]);
+        }
+        return out;
+    }
+    function rotear(pecas, N, M, prioridade = [], faixas = {}, manuais = {}, avisos = null) {
         const barras = [];
         const dono = Array.from({ length: N }, () => new Array(M).fill(null));
         const padsPorRede = {};
@@ -384,6 +424,17 @@
             });
         });
         const trilhas = [], jumpers = [];
+        // trilhas arrastadas pelo usuário (manuais): entram primeiro, as outras redes desviam delas
+        const celManual = {};
+        Object.entries(manuais || {}).forEach(([rede, linhas]) => {
+            if (!padsPorRede[rede] || !Array.isArray(linhas)) return;
+            const cs = linhas.flatMap((l) => celulas(l));
+            const ok = cs.every(([x, y]) => x >= 0 && y >= 0 && x < N && y < M && (dono[x][y] === null || dono[x][y] === rede || dono[x][y] === '~' + rede));
+            if (!ok) { if (avisos) avisos.push(`A trilha arrastada da rede ${rede} esbarrou em outra peça e foi refeita automaticamente.`); return; }
+            cs.forEach(([x, y]) => { if (dono[x][y] === null) dono[x][y] = rede; });
+            linhas.forEach((l) => trilhas.push({ rede, pontos: l, manual: true }));
+            celManual[rede] = cs;
+        });
         const ladosDe = (rede) => Object.keys(faixas).filter((l) => faixas[l] === rede);
         const ordem = Object.entries(padsPorRede).filter(([nome, ps]) => ps.length > 1 || (ps.length && ladosDe(nome).length))
             .sort((a, b) => { const pa = prioridade.indexOf(a[0]), pb = prioridade.indexOf(b[0]); if (pa !== pb) return (pa < 0 ? 1e9 : pa) - (pb < 0 ? 1e9 : pb); return (a[0] === 'GND') - (b[0] === 'GND') || caixaDe(a[1]) - caixaDe(b[1]); });
@@ -392,8 +443,13 @@
             const lados = ladosDe(nome), virtuais = new Map();
             lados.forEach((l) => { const n = l === 'cima' || l === 'baixo' ? N : M; for (let i = 0; i < n; i++) { const c = l === 'cima' ? [i, 0] : l === 'baixo' ? [i, M - 1] : l === 'esq' ? [0, i] : [N - 1, i]; if (dono[c[0]][c[1]] === null || dono[c[0]][c[1]] === nome) virtuais.set(c.join(','), l); } });
             const comBarra = virtuais.size > 0;
-            const arvore = comBarra ? [...virtuais.keys()].map((k) => k.split(',').map(Number)) : [ps[0]], resta = comBarra ? ps.slice() : ps.slice(1);
+            const arvore = comBarra ? [...virtuais.keys()].map((k) => k.split(',').map(Number)) : [ps[0]];
+            let resta = comBarra ? ps.slice() : ps.slice(1);
             const naArvore = new Set(arvore.map((p) => p.join(',')));
+            if (celManual[nome]) { // a trilha manual já é parte da árvore; pads em cima dela já estão ligados
+                celManual[nome].forEach((c) => { const k = c.join(','); if (!naArvore.has(k)) { naArvore.add(k); arvore.push(c); } });
+                resta = resta.filter((p) => !naArvore.has(p.join(',')));
+            }
             const marcaBarra = (c) => { const k = c.join(','); if (virtuais.has(k)) { barras.push({ rede: nome, lado: virtuais.get(k), furo: c }); virtuais.delete(k); } };
             // pad que já está na borda junto da faixa: liga direto
             for (let i = resta.length - 1; i >= 0; i--) if (virtuais.has(resta[i].join(','))) { marcaBarra(resta[i]); resta.splice(i, 1); }
@@ -495,13 +551,24 @@
         }
         if (opcoes.ligacoes !== false) {
             const larg = solda ? 0.9 : 0.45, cor = solda ? '#222' : '#5b8f86';
-            placa.trilhas.forEach((t) => L.push(`<polyline points="${t.pontos.map(([x, y]) => `${X(x).toFixed(2)},${Y(y).toFixed(2)}`).join(' ')}" fill="none" stroke="${t.rede === 'GND' ? (solda ? '#000' : '#2f5d55') : cor}" stroke-width="${larg}" stroke-linecap="round" stroke-linejoin="round" ${solda ? '' : 'stroke-dasharray="1.2 0.6"'}><title>${esc(t.rede)}</title></polyline>`));
+            placa.trilhas.forEach((t) => L.push(`<polyline points="${t.pontos.map(([x, y]) => `${X(x).toFixed(2)},${Y(y).toFixed(2)}`).join(' ')}" fill="none" stroke="${t.rede === 'GND' ? (solda ? '#000' : '#2f5d55') : cor}" stroke-width="${larg}" stroke-linecap="round" stroke-linejoin="round" ${solda || t.manual ? '' : 'stroke-dasharray="1.2 0.6"'}><title>${esc(t.rede)}${t.manual ? ' (posição escolhida por você)' : ''}</title></polyline>`));
             (placa.barras || []).forEach((b) => { // fio do furo da borda até a faixa
                 const x = X(b.furo[0]), y = Y(b.furo[1]), lado = b.lado;
                 const [x2, y2] = lado === 'cima' ? [x, Y(-2)] : lado === 'baixo' ? [x, Y(M + 1)] : lado === 'esq' ? [X(-2), y] : [X(N + 1), y];
                 L.push(`<line x1="${x.toFixed(2)}" y1="${y.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${b.rede === 'GND' ? '#2f5d55' : '#b3541e'}" stroke-width="${solda ? 0.9 : 0.5}" stroke-linecap="round"><title>fio até o barramento (${esc(b.rede)})</title></line>`);
             });
             (placa.pontes || []).forEach((j) => L.push(`<line x1="${X(j.de[0])}" y1="${Y(j.de[1])}" x2="${X(j.para[0])}" y2="${Y(j.para[1])}" stroke="#1565c0" stroke-width="0.4" stroke-dasharray="0.8 0.5"><title>fio entre faixas (${esc(j.rede)})</title></line>`));
+        // (antes das peças: onde há peça por cima, arrastar move a peça)
+        // áreas para arrastar as trilhas (só na tela, não na impressão)
+        if (opcoes.interativo && opcoes.ligacoes !== false) {
+            placa.trilhas.forEach((t, ti) => t.pontos.forEach((q, i) => {
+                if (!i) return;
+                const a = t.pontos[i - 1], hz = a[1] === q[1];
+                L.push(`<line x1="${X(a[0]).toFixed(2)}" y1="${Y(a[1]).toFixed(2)}" x2="${X(q[0]).toFixed(2)}" y2="${Y(q[1]).toFixed(2)}" stroke="rgba(0,0,0,0)" stroke-width="1.3" data-tr="${ti}" data-seg="${i}" style="cursor:${hz ? 'ns-resize' : 'ew-resize'}"><title>Arraste para mover a trilha (${esc(t.rede)})</title></line>`);
+            }));
+            if (opcoes.previa) L.push(`<polyline points="${opcoes.previa.pontos.map(([x, y]) => `${X(x).toFixed(2)},${Y(y).toFixed(2)}`).join(' ')}" fill="none" stroke="${opcoes.previa.ok ? '#2e7d32' : '#c62828'}" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>`);
+        }
+
             placa.jumpers.filter((j) => j.fio).forEach((j) => L.push(`<line x1="${X(j.de[0])}" y1="${Y(j.de[1])}" x2="${X(j.para[0])}" y2="${Y(j.para[1])}" stroke="#1565c0" stroke-width="0.45" stroke-linecap="round"><title>fio entre tiras (${esc(j.rede)})</title></line><circle cx="${X(j.de[0])}" cy="${Y(j.de[1])}" r="0.4" fill="#1565c0"/><circle cx="${X(j.para[0])}" cy="${Y(j.para[1])}" r="0.4" fill="#1565c0"/>`));
             placa.jumpers.filter((j) => !j.fio).forEach((j) => L.push(`<line x1="${X(j.de[0])}" y1="${Y(j.de[1])}" x2="${X(j.para[0])}" y2="${Y(j.para[1])}" stroke="#c62828" stroke-width="0.35" stroke-dasharray="0.8 0.5"><title>jumper ${esc(j.rede)}</title></line>`));
         }
@@ -510,23 +577,37 @@
         const caixas = new Map();
         placa.pecas.forEach((pc) => { if (pc.x !== null && !pc.fora) caixas.set(pc, caixaMm(pc)); });
         const ocupados = []; // rótulos já postos
+        // furos com pino e trilhas também são obstáculos para os nomes
+        const furosOcup = [], trOcup = [];
+        placa.pecas.forEach((pc) => { if (pc.x === null || pc.fora) return; pc.peg.pads.forEach((p) => { const [dx, dy] = girarPad(p.dx, p.dy, pc.rot), x = X(pc.x + dx), y = Y(pc.y + dy); furosOcup.push({ x0: x - 0.9, x1: x + 0.9, y0: y - 0.9, y1: y + 0.9 }); }); });
+        if (opcoes.ligacoes !== false) placa.trilhas.forEach((t) => t.pontos.forEach((q, i) => { if (!i) return; const a = t.pontos[i - 1], xa = X(a[0]), xb = X(q[0]), ya = Y(a[1]), yb = Y(q[1]); trOcup.push({ x0: Math.min(xa, xb) - 0.3, x1: Math.max(xa, xb) + 0.3, y0: Math.min(ya, yb) - 0.3, y1: Math.max(ya, yb) + 0.3 }); }));
         const cruza = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
         /**
          * Lugar para um texto de largura w e altura h junto da peça: tenta na ordem pedida (acima, abaixo, direita, esquerda,
          * dentro), fica com o 1º que cabe na placa sem cobrir outra peça nem outro nome; sem nenhum, o menos ruim, preso à placa.
          */
-        const lugar = (pc, cx, w, h, ordem) => {
+        const lugar = (pc, cx, w, h, ordem, manual) => {
+            if (manual) { // posição escolhida arrastando o nome (relativa ao 1º furo da peça)
+                const ax = X(pc.x), ay = Y(pc.y), x = solda ? ax - manual[0] - w : ax + manual[0], y = ay + manual[1];
+                const r = { x0: x, x1: x + w, y0: y - h, y1: y + 0.2 };
+                ocupados.push(r); return { x: Math.max(0.3, Math.min(W - 0.3 - w, x)), y: Math.max(h + 0.3, Math.min(H - 0.3, y)), r };
+            }
             let melhor = null;
-            for (const o of ordem) {
-                let x = o === 'direita' ? cx.x1 + 0.4 : o === 'esquerda' ? cx.x0 - 0.4 - w : (solda ? cx.x1 - w : cx.x0);
-                let y = o === 'acima' ? cx.y0 - 0.3 : o === 'abaixo' ? cx.y1 + h : o === 'dentro' ? (cx.y0 + cx.y1) / 2 + h / 2 : (cx.y0 + cx.y1) / 2 + h / 2;
+            // além dos 4 lados e de dentro, os 4 cantos em volta da peça
+            const cand = ordem.concat(['acima-dir', 'abaixo-dir', 'acima-esq', 'abaixo-esq']);
+            for (const o of cand) {
+                let x = o === 'direita' ? cx.x1 + 0.4 : o === 'esquerda' ? cx.x0 - 0.4 - w : /-dir$/.test(o) ? cx.x1 - 0.2 : /-esq$/.test(o) ? cx.x0 - w + 0.2 : (solda ? cx.x1 - w : cx.x0);
+                let y = /^acima/.test(o) ? cx.y0 - 0.3 : /^abaixo/.test(o) ? cx.y1 + h : (cx.y0 + cx.y1) / 2 + h / 2;
                 x = Math.max(0.6, Math.min(W - 0.6 - w, x));
                 const r = { x0: x, x1: x + w, y0: y - h, y1: y + 0.2 };
                 let custo = 0;
                 if (r.y0 < 0.4 || r.y1 > H - 0.4) custo += 100;
                 caixas.forEach((b, q) => { if (q !== pc && cruza(r, b)) custo += 10; });
-                ocupados.forEach((b) => { if (cruza(r, b)) custo += 5; });
+                ocupados.forEach((b) => { if (cruza(r, b)) custo += 6; });
+                furosOcup.forEach((b) => { if (cruza(r, b)) custo += 3; });
+                trOcup.forEach((b) => { if (cruza(r, b)) custo += 1; });
                 if (o === 'dentro') custo += 3;
+                if (/-/.test(o)) custo += 0.5;
                 if (!melhor || custo < melhor.custo) melhor = { x, y: Math.max(h + 0.4, Math.min(H - 0.6, y)), r, custo };
                 if (custo === 0) break;
             }
@@ -562,11 +643,12 @@
             });
             // referência (R1, U1…) e valor: perto da borda ou de outra peça, mudam de lado sozinhos
             const cx = caixas.get(pc), valor = String(pc.peg.valor || '');
-            const lr = lugar(pc, cx, pc.ref.length * 0.95 + 0.3, 1.3, ['acima', 'abaixo', 'direita', 'esquerda', 'dentro']);
-            g.push(`<text x="${lr.x.toFixed(2)}" y="${lr.y.toFixed(2)}" font-size="1.5" font-weight="bold" fill="${cor}">${esc(pc.ref)}</text>`);
+            const mr = (pc.el.perfRot || {});
+            const lr = lugar(pc, cx, pc.ref.length * 0.95 + 0.3, 1.3, ['acima', 'abaixo', 'direita', 'esquerda', 'dentro'], mr.ref);
+            g.push(`<text x="${lr.x.toFixed(2)}" y="${lr.y.toFixed(2)}" font-size="1.5" font-weight="bold" fill="${cor}" data-rotulo="ref" style="cursor:grab">${esc(pc.ref)}</text>`);
             if (valor) {
-                const lv = lugar(pc, cx, valor.length * 0.66 + 0.3, 1.0, ['abaixo', 'acima', 'direita', 'esquerda', 'dentro']);
-                g.push(`<text x="${lv.x.toFixed(2)}" y="${lv.y.toFixed(2)}" font-size="1.15" fill="#333">${esc(valor)}</text>`);
+                const lv = lugar(pc, cx, valor.length * 0.66 + 0.3, 1.0, ['abaixo', 'acima', 'direita', 'esquerda', 'dentro'], mr.valor);
+                g.push(`<text x="${lv.x.toFixed(2)}" y="${lv.y.toFixed(2)}" font-size="1.15" fill="#333" data-rotulo="valor" style="cursor:grab">${esc(valor)}</text>`);
             }
             g.push('</g>');
             L.push(g.join(''));
@@ -578,7 +660,7 @@
 
     /** Lista de materiais. */
     function listaMateriais(placa) {
-        return placa.pecas.map((pc) => ({ ref: pc.ref, valor: pc.peg.valor || '', enc: pc.peg.enc || '', pos: pc.canto ? CANTOS[pc.canto].nome : pc.x === null || pc.fora ? 'fora' : `${pc.x + 1},${pc.y + 1}` }));
+        return placa.pecas.map((pc) => ({ ref: pc.ref, valor: pc.peg.valor || '', enc: pc.peg.enc || '', pos: pc.unido ? `junto com ${pc.unido}` : pc.canto ? CANTOS[pc.canto].nome : pc.x === null || pc.fora ? 'fora' : `${pc.x + 1},${pc.y + 1}` }));
     }
 
     /** Margens (mm) da matriz: centrada na placa. */
@@ -743,7 +825,21 @@
         return linhas.join('\r\n') + '\r\n';
     }
 
-    const API = { ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
+    /** A polilinha cabe para a rede? (só furos da matriz, sem pad nem trilha de outra rede) */
+    function trilhaValida(placa, rede, pontos, ignorar) {
+        const N = placa.N, M = placa.M || N, ocup = new Map();
+        placa.pecas.forEach((pc) => { if (pc.x === null || pc.fora) return; pc.peg.pads.forEach((p) => { const [dx, dy] = girarPad(p.dx, p.dy, pc.rot); ocup.set((pc.x + dx) + ',' + (pc.y + dy), p.rede || '#'); }); });
+        placa.trilhas.forEach((t) => { if (t === ignorar) return; celulas(t.pontos).forEach((c) => { const k = c.join(','); if (!ocup.has(k)) ocup.set(k, t.rede); }); });
+        return celulas(pontos).every(([x, y]) => { if (x < 0 || y < 0 || x >= N || y >= M) return false; const d = ocup.get(x + ',' + y); return d === undefined || d === rede; });
+    }
+    /** Canto mais perto de um furo (para encaixar o borne arrastado), até 4 furos de distância. */
+    function cantoPerto(placa, x, y) {
+        const N = placa.N, M = placa.M || N;
+        let melhor = null;
+        Object.entries(CANTOS).forEach(([k, c]) => { const [cx, cy] = c.pos(N, M), d = Math.abs(cx - x) + Math.abs(cy + 1 - y); if (d <= 4 && (!melhor || d < melhor.d)) melhor = { k, d }; });
+        return melhor && melhor.k;
+    }
+    const API = { simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
     if (nodeJS) module.exports = API;
     else raiz.Perfurada = API;
 })(typeof window !== 'undefined' ? window : globalThis);

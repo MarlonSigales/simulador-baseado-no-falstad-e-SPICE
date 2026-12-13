@@ -655,6 +655,7 @@ teste('Placa perfurada: todos os exemplos montam dentro da matriz de 34 × 34 fu
         const els = comIds(ex.els, ex.ligar), pl = PF.montar(els, lib(), { auto: true });
         const usados = new Map();
         pl.pecas.forEach((pc) => {
+            if (pc.unido) return; // fonte de mesma tensão: um borne só
             ok(pc.x !== null && !pc.fora, `${ex.id}: ${pc.ref} ficou fora`);
             pc.peg.pads.forEach((p) => {
                 const [dx, dy] = PF.girarPad(p.dx, p.dy, pc.rot), k = (pc.x + dx) + ',' + (pc.y + dy);
@@ -664,7 +665,7 @@ teste('Placa perfurada: todos os exemplos montam dentro da matriz de 34 × 34 fu
         });
         // cada rede com 2+ pads: trilhas + jumpers ligam todos (conta componentes conexos)
         const padsRede = {};
-        pl.pecas.forEach((pc) => pc.peg.pads.forEach((p) => { if (!p.rede) return; const [dx, dy] = PF.girarPad(p.dx, p.dy, pc.rot); (padsRede[p.rede] = padsRede[p.rede] || []).push((pc.x + dx) + ',' + (pc.y + dy)); }));
+        pl.pecas.forEach((pc) => !pc.unido && pc.peg.pads.forEach((p) => { if (!p.rede) return; const [dx, dy] = PF.girarPad(p.dx, p.dy, pc.rot); (padsRede[p.rede] = padsRede[p.rede] || []).push((pc.x + dx) + ',' + (pc.y + dy)); }));
         for (const [rede, ps] of Object.entries(padsRede)) {
             if (ps.length < 2) continue;
             const pai = {}, f = (a) => (pai[a] === undefined || pai[a] === a ? (pai[a] = a) : (pai[a] = f(pai[a]))), u = (a, b) => { pai[f(a)] = f(b); };
@@ -827,6 +828,14 @@ teste('Borne no barramento lateral: um pino na faixa (que fica com a rede dele),
     ok(pl.faixas.esq === pc.peg.pads[0].rede, 'faixa da esquerda com a rede do +: ' + JSON.stringify(pl.faixas));
     const occ = PF.ocupacao(pl.pecas, pl.N, pc, pl.M);
     ok(PF.cabe(pc, -2, 12, 0, pl.N, occ, pl.M, true) && !PF.cabe(pc, -3, 12, 0, pl.N, occ, pl.M, true), 'só encaixa com o pino na linha da faixa');
+});
+teste('Fontes de mesma tensão viram um borne só; borne não entra em canto cujas faixas já são de outra alimentação', () => {
+    const ex = EXEMPLOS.find((e) => e.id === 'emissor-comum'), pl = PF.montar(comIds(ex.els, ex.ligar), lib(), { auto: true });
+    const un = pl.pecas.filter((p) => p.unido);
+    ok(un.length === 1 && pl.pecas.filter((p) => p.canto).length === 1, 'V1 e V2 (12 V) juntos');
+    ok(PF.listaMateriais(pl).some((b) => /junto com/.test(b.pos)), 'lista de materiais');
+    const els = comIds(ex.els, ex.ligar), v = els.find((e) => e.tipo === 'fonteV' && e.props.forma !== 'dc');
+    if (v) { v.perf = { canto: 'sd' }; const p2 = PF.montar(els, lib(), {}); const pv = p2.pecas.find((p) => p.el === v); ok(pv.canto !== 'sd' || p2.faixas.cima !== undefined, 'canto sd'); }
 });
 teste('Placa perfurada: nomes das peças ficam dentro da placa mesmo com a peça encostada na borda', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'led'), els = comIds(ex.els, ex.ligar);

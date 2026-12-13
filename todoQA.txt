@@ -125,6 +125,24 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    faixa) e o outro na matriz; a faixa fica com a rede desse pino (aviso se ela já for de outra rede). O borne do canto também
    pode ser arrastado para fora do canto.
 
+61 [resolvido 12/12/2026] Borne nos 2 furos do canto: arrastar um borne de 2 vias (5,08 mm) para perto de um canto encaixa nele
+   (gira sozinho); também há "Canto" no painel do borne. Canto cujas faixas já são de outra alimentação é recusado com aviso.
+62 [resolvido 12/12/2026] Nomes na placa: além de mudarem de lado sozinhos (agora evitando também furos e trilhas, com 9 posições),
+   podem ser arrastados; "↺ Nomes automáticos" volta ao automático.
+63 [resolvido 12/12/2026] Trilhas arrastáveis: arraste um trecho para cima/baixo ou para os lados (prévia verde/vermelha); a rede
+   passa a ter trilhas manuais (salvas no circuito, entram no Ctrl+Z); "↺ Trilhas automáticas" refaz tudo.
+64 [resolvido 12/12/2026] Fontes contínuas com a mesma tensão e o mesmo negativo viram um borne só (as outras aparecem na lista de
+   materiais como "junto com V1").
+65 [resolvido 12/12/2026] Sem referência à EMBRAPII/Inova Agro no simulador (rodapé, README; logo removido).
+66 [resolvido 12/12/2026] Celular: circuito em cima e gaveta de baixo com abas (Osciloscópio, Propriedades, Biblioteca, Ajuda),
+   arrastável pela alça (fechada, metade, quase toda) e a área do circuito encolhe junto; barra enxuta com "⋯"; botão "+" para
+   pôr componentes; tocar num componente abre as propriedades; medalhas menores. Primeiros passos na 1ª visita (e em Ajuda).
+
+=== QA (12/12/2026, 7ª rodada)
+- 78 de 78 testes (novo: fontes de mesma tensão num borne, canto recusado). Playwright: borne arrastado ao canto superior direito
+  encaixa; trilha arrastada com prévia; nome arrastado; celular 390 × 844 com gaveta (osciloscópio e propriedades), barra "⋯" e
+  primeiros passos; os exemplos rodam sem erro no console.
+
 === QA (12/12/2026, 6ª rodada)
 - 77 de 77 testes (novos: passos dos bornes viram 1/2/3/4 furos, vias livres, 3,5 mm com aviso; nomes dentro da placa com peças
   nas bordas; borne no barramento lateral). Playwright: borne do canto arrastado para a faixa da esquerda, V3 trocado para

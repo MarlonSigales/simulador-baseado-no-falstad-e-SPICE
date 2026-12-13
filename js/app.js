@@ -160,8 +160,10 @@ void loop() {
          * Guarda o estado para o Ctrl+Z. Em sistemas grandes (centenas de componentes, firmwares longos) o limite é por
          * tamanho (40 MB no total) além do número de passos (200); estados repetidos não são guardados.
          */
+        /** Estado guardado pelo Ctrl+Z: componentes e as trilhas arrastadas da placa perfurada. */
+        estadoDesfazer() { return this.perfTrilhas ? JSON.stringify({ e: this.ed.els, t: this.perfTrilhas }) : JSON.stringify(this.ed.els); },
         antes(snapshot) {
-            const s = snapshot || JSON.stringify(this.ed.els);
+            const s = snapshot || this.estadoDesfazer();
             if (this.desfazer.length && this.desfazer[this.desfazer.length - 1] === s) return;
             this.desfazer.push(s);
             this.tamDesfazer = (this.tamDesfazer || 0) + s.length;
@@ -170,13 +172,14 @@ void loop() {
         },
         voltar(lista, outra) {
             if (!lista.length) { this.aviso(lista === this.desfazer ? 'Nada para desfazer.' : 'Nada para refazer.'); return; }
-            const atual = JSON.stringify(this.ed.els);
+            const atual = this.estadoDesfazer();
             let alvo = lista.pop();
             while (alvo === atual && lista.length) alvo = lista.pop(); // pula estados iguais ao atual
             if (lista === this.desfazer) this.tamDesfazer = Math.max(0, (this.tamDesfazer || 0) - alvo.length);
             outra.push(atual);
             const selAntes = [...this.ed.sels];
-            this.ed.els = JSON.parse(alvo);
+            const est = JSON.parse(alvo);
+            if (Array.isArray(est)) { this.ed.els = est; this.perfTrilhas = null; } else { this.ed.els = est.e; this.perfTrilhas = est.t || null; }
             // mantém a seleção dos que ainda existem (útil ao desfazer em sistemas grandes)
             this.ed.selecionarSo(null);
             selAntes.forEach((id) => { if (this.ed.el(id)) this.ed.sels.add(id); });
@@ -697,7 +700,8 @@ void loop() {
         jogo(evento) { if (window.Jogo && window.Jogo.ui && window.Jogo.ui.estado) window.Jogo.ui.registrar(evento); },
         selecionou(el, focar) {
             this.mostrarPropriedades(el);
-            if (focar && el) $('#painel-prop').scrollIntoView({ block: 'nearest' });
+            if (window.Movel && window.Movel.ativo) { if (el && (focar || this.ed.ferramenta === 'selecionar')) window.Movel.selecionou(el); }
+            else if (focar && el) $('#painel-prop').scrollIntoView({ block: 'nearest' });
         },
         /** Duplo clique: janela com todas as propriedades e os parâmetros do modelo SPICE (carregados da biblioteca, editáveis). */
         abrirPropriedades(el) {
@@ -1037,7 +1041,7 @@ void loop() {
         },
 
         // ------------------------------------------------------------ arquivos
-        dados() { return { formato: 'simulador-falstad-spice', versao: 1, els: this.ed.els.map((e) => { const c = Object.assign({}, e); delete c._fase; return c; }), dt: this.dt, dtAuto: !!this.dtAuto, velocidade: this.velocidade, osc: this.osc.map((o) => ({ el: o.el, g: o.g, escala: o.escala, pos: o.pos })), oscN: this.oscN, oscTdiv: this.oscTdiv, oscTrig: this.oscTrig, oscNivel: this.oscNivel }; },
+        dados() { return { formato: 'simulador-falstad-spice', versao: 1, els: this.ed.els.map((e) => { const c = Object.assign({}, e); delete c._fase; return c; }), dt: this.dt, dtAuto: !!this.dtAuto, perfTrilhas: this.perfTrilhas || undefined, velocidade: this.velocidade, osc: this.osc.map((o) => ({ el: o.el, g: o.g, escala: o.escala, pos: o.pos })), oscN: this.oscN, oscTdiv: this.oscTdiv, oscTrig: this.oscTrig, oscNivel: this.oscNivel }; },
         guardar() {
             clearTimeout(this._g); this._g = setTimeout(() => salvarLS(CHAVE_CIRCUITO, this.dados()), 300);
             if (this.pastaProjeto) { clearTimeout(this._gp); this._gp = setTimeout(() => this.salvarNaPasta(false), 2000); } // pasta do projeto: 2 s depois da última mudança
@@ -1047,6 +1051,7 @@ void loop() {
             this.ed.els = d.els.filter((e) => C.DEFS[e.tipo]);
             this.dt = d.dt > 0 ? d.dt : 10e-6;
             this.dtAuto = !!d.dtAuto;
+            this.perfTrilhas = d.perfTrilhas || null;
             this.velocidade = VELOCIDADES.some(([v]) => v === d.velocidade) ? d.velocidade : '0.01';
             this.oscN = d.oscN || 5;
             if (this.dtAuto) this.dt = this.passoSugerido();

@@ -8,8 +8,8 @@
     <meta name="description" content="Simulador de circuitos em tempo real no navegador, com a usabilidade do simulador do Prof. Falstad e modelos SPICE (.model e .subckt) para os componentes.">
     <link rel="icon" type="image/png" href="img/icone-instagri.png">
     <link rel="apple-touch-icon" href="img/icone-instagri-180.png">
-    <link rel="stylesheet" href="css/style.css?v=20261212h">
-    <link rel="stylesheet" href="css/simulador.css?v=20261212h">
+    <link rel="stylesheet" href="css/style.css?v=20261212k">
+    <link rel="stylesheet" href="css/simulador.css?v=20261212k">
 </head>
 <body>
     <header class="topbar">
@@ -133,6 +133,7 @@
 
                             <section class="card">
                                 <h2>Como usar</h2>
+                                <p><button type="button" class="btn btn-secondary btn-sm" onclick="PrimeirosPassos(true)">👋 Ver os primeiros passos</button></p>
                                 <ul class="como-usar">
                                     <li>Escolha um componente no menu (ou pela tecla) e <b>arraste na grade</b> de uma ponta à outra.</li>
                                     <li>Pinos que se tocam na grade ficam ligados; ponto preto = nó com 3 ou mais ligações; círculo vermelho = pino solto.</li>
@@ -175,7 +176,6 @@
             <footer class="footer">
                 <div class="container">
                     <div class="footer-logos">
-                        <img src="img/logo-inovaagro.png" alt="EMBRAPII - Inova Agro - UFPel" height="64">
                         <img src="img/logo-nimeq.png" alt="NIMEq" height="64">
                         <img src="img/logo-instagri.png" alt="Laboratório de Instrumentação Agrícola - UFPel" height="64">
                     </div>
@@ -186,7 +186,7 @@
                     </p>
                     <p class="footer-credits">
                         <strong>Desenvolvedor:</strong> Marlon Soares Sigales<br>
-                        <strong>Equipe Inova Agro - UFPel - EMBRAPII</strong>
+                        <strong>Engenharia Agrícola · Centro de Engenharias · UFPel</strong>
                     </p>
                     <p class="footer-credits">
                         © 2026 Marlon Soares Sigales. Código livre (licença MIT), citando o autor.
@@ -239,27 +239,28 @@
         <div class="fw-botoes"><button type="button" class="btn btn-secondary btn-sm" data-acao="firmware-abrir-ino" title="Abre um sketch .ino/.c do Arduino IDE no editor">📂 Abrir .ino</button><input type="file" id="fw-arquivo" accept=".ino,.c,.cpp,.h,.txt" hidden><button type="button" class="btn btn-primary btn-sm" data-acao="firmware-carregar">▶ Carregar no microcontrolador</button><button type="button" class="btn btn-secondary btn-sm" data-acao="firmware-fechar">Fechar</button></div>
     </dialog>
 
-    <script src="js/spice.js?v=20261212h"></script>
-    <script src="js/motor.js?v=20261212h"></script>
-    <script src="js/componentes-extra.js?v=20261212h"></script>
-    <script src="js/componentes.js?v=20261212h"></script>
-    <script src="vendor/jscpp/jscpp.min.js?v=20261212h"></script>
-    <script src="vendor/avr8js/avr8js.min.js?v=20261212h"></script>
-    <script src="js/placas.js?v=20261212h"></script>
-    <script src="js/mcu.js?v=20261212h"></script>
-    <script src="js/biblioteca.js?v=20261212h"></script>
-    <script src="js/circuito.js?v=20261212h"></script>
-    <script src="js/modelos-embutidos.js?v=20261212h"></script>
-    <script src="vendor/lz-string/lz-string.min.js?v=20261212h"></script>
-    <script src="js/importar-falstad.js?v=20261212h"></script>
-    <script src="js/exemplos.js?v=20261212h"></script>
-    <script src="js/editor.js?v=20261212h"></script>
-    <script src="js/analises.js?v=20261212h"></script>
-    <script src="js/analises-ui.js?v=20261212h"></script>
-    <script src="js/perfurada.js?v=20261212h"></script>
-    <script src="js/perfurada-ui.js?v=20261212h"></script>
-    <script src="js/compilador-ino.js?v=20261212h"></script>
-    <script src="js/gamificacao.js?v=20261212h"></script>
-    <script src="js/app.js?v=20261212h"></script>
+    <script src="js/spice.js?v=20261212k"></script>
+    <script src="js/motor.js?v=20261212k"></script>
+    <script src="js/componentes-extra.js?v=20261212k"></script>
+    <script src="js/componentes.js?v=20261212k"></script>
+    <script src="vendor/jscpp/jscpp.min.js?v=20261212k"></script>
+    <script src="vendor/avr8js/avr8js.min.js?v=20261212k"></script>
+    <script src="js/placas.js?v=20261212k"></script>
+    <script src="js/mcu.js?v=20261212k"></script>
+    <script src="js/biblioteca.js?v=20261212k"></script>
+    <script src="js/circuito.js?v=20261212k"></script>
+    <script src="js/modelos-embutidos.js?v=20261212k"></script>
+    <script src="vendor/lz-string/lz-string.min.js?v=20261212k"></script>
+    <script src="js/importar-falstad.js?v=20261212k"></script>
+    <script src="js/exemplos.js?v=20261212k"></script>
+    <script src="js/editor.js?v=20261212k"></script>
+    <script src="js/analises.js?v=20261212k"></script>
+    <script src="js/analises-ui.js?v=20261212k"></script>
+    <script src="js/perfurada.js?v=20261212k"></script>
+    <script src="js/perfurada-ui.js?v=20261212k"></script>
+    <script src="js/compilador-ino.js?v=20261212k"></script>
+    <script src="js/gamificacao.js?v=20261212k"></script>
+    <script src="js/movel.js?v=20261212k"></script>
+    <script src="js/app.js?v=20261212k"></script>
 </body>
 </html>

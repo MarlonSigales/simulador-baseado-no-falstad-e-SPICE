@@ -236,3 +236,49 @@ button[data-acao="desfazer"]:disabled, button[data-acao="refazer"]:disabled { op
 .pf-zoom .ativo, .pf-zoom [data-pf="zoom-janela"].ativo { background: var(--limao); color: var(--teal); }
 .pf-tela { position: relative; }
 .pf-ret { position: absolute; border: 1.5px dashed #085357; background: rgba(8,83,87,.08); pointer-events: none; }
+
+/* ============================================================ celular: gaveta de baixo com abas */
+.folha { display: none; }
+.fab-componente { display: none; }
+.barra-mais { display: none; }
+@media (max-width: 760px) {
+  body.movel .main-content { padding: 0.4rem 0 0; }
+  body.movel .footer { display: none; }
+  body.movel .sim-container { padding: 0 6px; }
+  /* barra enxuta: rodar, desfazer, refazer, enquadrar e "⋯"; o resto aparece ao abrir */
+  body.movel .sim-barra { gap: 0.35rem; padding: 0.4rem 0.5rem; margin-bottom: 0.4rem; position: relative; }
+  body.movel .sim-barra > *:not([data-acao="rodar"]):not(.sim-grupo):not(.barra-mais) { display: none; }
+  body.movel .sim-barra .sim-grupo > *:not([data-acao="desfazer"]):not([data-acao="refazer"]):not([data-acao="centralizar"]):not([data-acao="zoom-janela"]) { display: none; }
+  body.movel .sim-barra.aberta > * { display: inline-flex !important; }
+  body.movel .sim-barra.aberta .sim-grupo > * { display: inline-flex !important; }
+  body.movel .barra-mais { display: inline-flex; margin-left: auto; min-width: 40px; justify-content: center; }
+  body.movel .sim-barra .btn, body.movel .sim-barra select, body.movel .sim-barra input { min-height: 38px; }
+  body.movel .sim-tela { height: var(--tela-movel-h, 55vh) !important; }
+  body.movel .sim-tela-card { position: relative; }
+  body.movel .sim-zoom { display: none; }
+  body.movel .fab-componente { display: flex; position: absolute; right: 12px; bottom: 40px; width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--verde, #409580); color: #fff; font-size: 2rem; line-height: 1; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,.28); z-index: 5; }
+  body.movel .sim-direita, body.movel .sim-esquerda > .sim-osc-card { display: none; }
+  body.movel .folha { display: flex; flex-direction: column; position: fixed; left: 0; right: 0; bottom: 0; height: var(--folha-h, 46vh); z-index: 40;
+    background: #fff; border-radius: 16px 16px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.18); transition: height .18s ease; padding-bottom: env(safe-area-inset-bottom); }
+  body.movel .folha-alca { flex: 0 0 auto; height: 22px; display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; }
+  body.movel .folha-alca span { width: 46px; height: 5px; border-radius: 3px; background: #c5d3d0; }
+  body.movel .folha-abas { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 0 6px 6px; border-bottom: 1px solid var(--borda); }
+  body.movel .folha-abas button { font: inherit; font-size: 0.78rem; border: 0; background: none; padding: 0.45rem 0.1rem; border-radius: 8px; color: var(--suave); min-height: 40px; }
+  body.movel .folha-abas button[aria-selected="true"] { background: var(--verde-claro); color: var(--teal); font-weight: 700; }
+  body.movel .folha-corpo { flex: 1 1 auto; overflow: auto; padding: 6px 8px 12px; -webkit-overflow-scrolling: touch; }
+  body.movel .folha-corpo > .card { box-shadow: none; border: 0; padding: 0.2rem 0.2rem; margin: 0; }
+  body.movel .folha-corpo > .card > h2 { display: none; }
+  /* osciloscópio: a tela do gráfico primeiro, os controles depois */
+  body.movel .folha-corpo .sim-osc-card { display: flex; flex-direction: column; }
+  body.movel .folha-corpo .sim-osc-card .osc-tela { order: -1; height: max(150px, calc(var(--folha-h) - 230px)); margin-bottom: 0.4rem; }
+  body.movel .folha-corpo .sim-osc-card .card-topo h2 { display: none; }
+  body.movel .medalha-pop { top: 64px !important; bottom: auto !important; transform: translateX(-50%) scale(.85) !important; max-width: 86vw; pointer-events: none; }
+  body.movel .xp-voa { display: none; }
+  body.movel .aviso-flutuante { bottom: calc(var(--folha-h, 46vh) + 10px); }
+}
+@media (max-width: 760px) {
+  body.movel .folha-corpo > [hidden] { display: none !important; }
+  body.movel .medalha-pop { top: 58px !important; transform: translateX(-50%) scale(.72) !important; transform-origin: top center; }
+}
+.dlg-primeiros { width: min(560px, 92vw); box-sizing: border-box; margin: auto; }
+.primeiros { padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.45rem; font-size: 0.92rem; line-height: 1.4; }

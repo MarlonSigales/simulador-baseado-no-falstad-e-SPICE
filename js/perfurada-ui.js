@@ -41,6 +41,8 @@
                         <div class="prop-botoes">
                             <button type="button" class="btn btn-primary btn-sm" data-pf="auto" title="Recoloca todas as peças">⟳ Posicionar de novo</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="girar" title="Gira a peça selecionada (tecla R)">⟲ Girar (R)</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-pf="trilhas-auto" title="Desfaz as trilhas que você arrastou e refaz todas automaticamente">↺ Trilhas automáticas</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-pf="nomes-auto" title="Volta os nomes arrastados para a posição automática">↺ Nomes automáticos</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="lado">↔ Ver lado da solda</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="ligacoes">Ligações: sim</button>
                         </div>
@@ -99,15 +101,16 @@
         refazer(auto) {
             const els = this.app.ed.els;
             if (auto) els.forEach((e) => { delete e.perf; });
-            this.placa = PF.montar(els, this.app.lib, { auto, tamanho: this.op.tamanho, tipo: this.op.tipo });
-            // guarda as posições no circuito (vão junto no .json)
-            this.placa.pecas.forEach((pc) => { if (pc.x !== null && !pc.fora && !pc.canto) pc.el.perf = { x: pc.x, y: pc.y, rot: pc.rot }; });
+            if (auto) this.app.perfTrilhas = null;
+            this.placa = PF.montar(els, this.app.lib, { auto, tamanho: this.op.tamanho, tipo: this.op.tipo, manuais: this.app.perfTrilhas || {} });
+            // guarda as posições no circuito (vão junto no .json); borne no canto guarda o canto
+            this.placa.pecas.forEach((pc) => { if (pc.x !== null && !pc.fora) pc.el.perf = pc.canto ? { canto: pc.canto } : Object.assign({ x: pc.x, y: pc.y, rot: pc.rot }, pc.el.perf && pc.el.perf.semCanto ? { semCanto: true } : {}); });
             this.app.guardar();
             this.desenhar();
         },
         desenhar() {
             const pl = this.placa;
-            $('#pf-tela').innerHTML = PF.svg(pl, { lado: this.lado, ligacoes: this.ligacoes, selecionada: this.sel, titulo: 'Simulador de Circuitos' })
+            $('#pf-tela').innerHTML = PF.svg(pl, { lado: this.lado, ligacoes: this.ligacoes, selecionada: this.sel, titulo: 'Simulador de Circuitos', interativo: true, previa: this.previa })
                 .replace(/width="[\d.]+mm" height="[\d.]+mm"/, `style="display:block;width:${(Math.min(100, 100 * this.placa.W / this.placa.H * 0.95) * this.zoom).toFixed(1)}%;max-width:none;height:auto;margin:auto"`);
             if (this.retJanela) $('#pf-tela').insertAdjacentHTML('beforeend', `<div class="pf-ret" style="left:${this.retJanela.x}px;top:${this.retJanela.y}px;width:${this.retJanela.w}px;height:${this.retJanela.h}px"></div>`);
             $('#pf-zoom-txt').textContent = Math.round(this.zoom * 100) + ' %';
@@ -125,6 +128,7 @@
             const minV = pcB ? pcB.peg.pads.filter((q) => q.pino !== 'livre').length : 1;
             const htmlBorne = pcB ? `<div class="pf-fileiras"><b>${esc(pcB.ref)}</b> borne — ${pcB.peg.noCanto ? 'no canto da placa (2 vias, 5,08 mm); mude o passo ou as vias para tirá-lo do canto' : 'escolha o modelo do seu borne'}:
                 <div class="pf-escolhas"><label class="campo"><span>Passo</span><select data-pf-borne="passo">${PASSOS.map(([v, t]) => `<option value="${v}" ${Math.abs(parseFloat(v) - pcB.peg.passoMm) < 1e-9 ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+                ${this.placa.barramentos && pcB.peg.vias === 2 && pcB.peg.k === 2 ? `<label class="campo"><span>Canto</span><select data-pf-borne="canto"><option value="">fora do canto</option>${Object.entries(PF.CANTOS).map(([k, c]) => `<option value="${k}" ${pcB.canto === k ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label>` : ''}
                 <label class="campo"><span>Vias</span><select data-pf-borne="vias">${Array.from({ length: 12 - minV + 1 }, (_, i) => i + minV).map((n) => `<option value="${n}" ${n === pcB.peg.vias ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div></div>` : '';
             $('#pf-fileiras').innerHTML = htmlBorne + mods.map((pc) => `<div class="pf-fileiras"><b>${esc(pc.ref)}</b> ${esc(pc.peg.valor)} — distância entre as fileiras:
                 <div class="prop-botoes">${pc.peg.larguras.map((l) => `<button type="button" class="btn btn-sm ${l === pc.peg.largura ? 'btn-primary' : 'btn-secondary'}" data-pf="fileiras" data-ref="${esc(pc.ref)}" data-larg="${l}">${(l / 10).toFixed(1).replace('.', ',')}" (${(l * 2.54).toFixed(2).replace('.', ',')} mm)</button>`).join('')}</div></div>`).join('');
@@ -134,6 +138,7 @@
             const pc = this.placa.pecas.find((p) => p.ref === this.sel);
             if (!pc) return;
             this.app.antes();
+            if (campo === 'canto') { pc.el.perf = valor ? { canto: valor } : { semCanto: true }; this.refazer(); return; }
             if (pc.el.tipo === 'borne') pc.el.props[campo] = String(valor);
             else pc.el.perfBorne = Object.assign({ passo: String(pc.peg.passoMm), vias: String(pc.peg.vias) }, pc.el.perfBorne || {}, { [campo]: String(valor) });
             delete pc.el.perf; // tamanho mudou: posição nova
@@ -176,6 +181,20 @@
                 this.arrJanela = { x0: ev.clientX - r.left + tela.scrollLeft, y0: ev.clientY - r.top + tela.scrollTop };
                 tela.setPointerCapture(ev.pointerId); return;
             }
+            // trilha: arrastar desloca o trecho (para cima/baixo ou para os lados)
+            const tr = ev.target.closest('[data-tr]');
+            if (tr) {
+                const t = this.placa.trilhas[+tr.dataset.tr], i = +tr.dataset.seg;
+                this.arrTr = { t, i, ini: this.furoDe(ev), hz: t.pontos[i - 1][1] === t.pontos[i][1], snap: this.app.estadoDesfazer() };
+                tela.setPointerCapture(ev.pointerId); return;
+            }
+            // nome (referência ou valor): arrastar escolhe a posição dele
+            const rot = ev.target.closest('[data-rotulo]');
+            if (rot) {
+                const gg = rot.closest('[data-ref]'), pc = this.placa.pecas.find((p) => p.ref === gg.dataset.ref);
+                this.arrRot = { pc, qual: rot.dataset.rotulo, ini: this.mmDe(ev), x0: +rot.getAttribute('x'), y0: +rot.getAttribute('y'), el: rot, snap: this.app.estadoDesfazer() };
+                tela.setPointerCapture(ev.pointerId); return;
+            }
             const g = ev.target.closest('[data-ref]');
             if (!g) { // fundo: arrastar move a vista (quando aproximada)
                 this.sel = null; this.desenhar();
@@ -184,11 +203,7 @@
             }
             this.sel = g.dataset.ref;
             const pc = this.placa.pecas.find((p) => p.ref === this.sel);
-            if (pc.canto) { // borne do canto: ao arrastar, sai do canto e pode ir para qualquer furo ou barramento lateral
-                pc.canto = null;
-                this.app.aviso('Arraste o borne para a matriz ou para um barramento lateral (um pino na faixa, o outro na matriz).');
-            }
-            this.arr = { pc, ini: this.furoDe(ev), x0: pc.x, y0: pc.y, snap: JSON.stringify(this.app.ed.els) };
+            this.arr = { pc, ini: this.furoDe(ev), x0: pc.x, y0: pc.y, rot0: pc.rot, canto0: pc.canto, snap: this.app.estadoDesfazer() };
             $('#pf-tela').setPointerCapture(ev.pointerId);
             this.desenhar();
         },
@@ -203,13 +218,31 @@
                 return;
             }
             if (this.arrPan) { tela.scrollLeft = this.arrPan.sl - (ev.clientX - this.arrPan.x); tela.scrollTop = this.arrPan.st - (ev.clientY - this.arrPan.y); return; }
+            if (this.arrTr) { this.moverTrilha(ev); return; }
+            if (this.arrRot) { // move só o texto (sem redesenhar a placa)
+                const a = this.arrRot, [x, y] = this.mmDe(ev);
+                a.dx = x - a.ini[0]; a.dy = y - a.ini[1];
+                a.el.setAttribute('x', (a.x0 + a.dx).toFixed(2)); a.el.setAttribute('y', (a.y0 + a.dy).toFixed(2));
+                return;
+            }
             const a = this.arr;
             if (!a) return;
             const [i, j] = this.furoDe(ev), nx = a.x0 + i - a.ini[0], ny = a.y0 + j - a.ini[1];
-            if (nx === a.pc.x && ny === a.pc.y) return;
-            const occ = PF.ocupacao(this.placa.pecas, this.placa.N, a.pc, this.placa.M);
-            if (!PF.cabe(a.pc, nx, ny, a.pc.rot, this.placa.N, occ, this.placa.M, this.placa.barramentos)) return;
-            a.pc.x = nx; a.pc.y = ny;
+            // borne de 2 vias com passo de 5,08 mm perto de um canto: encaixa nos 2 furos do canto
+            const pc = a.pc, pl = this.placa;
+            const cantoOk = pl.barramentos && pc.peg.borne && pc.peg.vias === 2 && pc.peg.k === 2;
+            const ck = cantoOk ? PF.cantoPerto(pl, nx, ny) : null;
+            if (ck) {
+                const [cx, cy] = PF.CANTOS[ck].pos(pl.N, pl.M), p0 = pc.peg.pads[0], p1 = pc.peg.pads[1];
+                let r = 0; for (; r < 4; r++) { const v = PF.girarPad(p1.dx - p0.dx, p1.dy - p0.dy, r); if (v[0] === 0 && v[1] === 2) break; }
+                const o = PF.girarPad(p0.dx, p0.dy, r);
+                a.canto = ck; pc.x = cx - o[0]; pc.y = cy - o[1]; pc.rot = r % 4; this.desenhar(); return;
+            }
+            a.canto = null;
+            if (nx === pc.x && ny === pc.y && pc.rot === a.rot0) return;
+            const occ = PF.ocupacao(pl.pecas, pl.N, pc, pl.M);
+            if (!PF.cabe(pc, nx, ny, a.rot0, pl.N, occ, pl.M, pl.barramentos)) return;
+            pc.x = nx; pc.y = ny; pc.rot = a.rot0;
             this.desenhar();
         },
         cima() {
@@ -225,17 +258,67 @@
                 } else this.desenhar();
                 return;
             }
+            if (this.arrTr) { this.soltarTrilha(); return; }
+            if (this.arrRot) {
+                const a = this.arrRot; this.arrRot = null;
+                if (!a.dx && !a.dy) return;
+                this.app.antes(a.snap);
+                // guarda relativo ao 1º furo da peça (vai junto quando a peça muda de lugar)
+                const ax = PF.margens(this.placa).mx + a.pc.x * PF.PASSO, ay = PF.margens(this.placa).my + a.pc.y * PF.PASSO;
+                const nx = a.x0 + a.dx, ny = a.y0 + a.dy;
+                // no lado da solda o desenho é espelhado: a distância horizontal muda de sinal
+                const axv = this.lado === 'solda' ? this.placa.W - ax : ax;
+                const w = a.qual === 'ref' ? a.pc.ref.length * 0.95 + 0.3 : String(a.pc.peg.valor || '').length * 0.66 + 0.3; // mesma largura usada no desenho
+                const dx = this.lado === 'solda' ? axv - nx - w : nx - axv;
+                a.pc.el.perfRot = Object.assign({}, a.pc.el.perfRot, { [a.qual]: [dx, ny - ay] });
+                this.refazer();
+                return;
+            }
             const a = this.arr;
             this.arr = null;
-            if (!a || (a.pc.x === a.x0 && a.pc.y === a.y0)) return;
+            if (!a) return;
+            if (a.canto) { if (a.canto === a.canto0) { this.desenhar(); return; } this.app.antes(a.snap); a.pc.el.perf = { canto: a.canto }; this.refazer(); this.app.aviso('Borne encaixado no ' + PF.CANTOS[a.canto].nome + '.'); return; }
+            if (a.pc.x === a.x0 && a.pc.y === a.y0 && a.pc.rot === a.rot0) return;
             this.app.antes(a.snap); // Ctrl+Z volta a peça para onde estava
             a.pc.el.perf = { x: a.pc.x, y: a.pc.y, rot: a.pc.rot };
+            this.refazer();
+        },
+        /** Posição do ponteiro em mm da placa. */
+        mmDe(ev) {
+            const svg = $('#pf-tela svg'), r = svg.getBoundingClientRect();
+            return [(ev.clientX - r.left) / r.width * this.placa.W, (ev.clientY - r.top) / r.height * this.placa.H];
+        },
+        /** Arrastar um trecho de trilha: desloca o trecho inteiro; as pontas ganham dobras até os furos de origem. */
+        moverTrilha(ev) {
+            const a = this.arrTr, [i, j] = this.furoDe(ev);
+            let off = a.hz ? j - a.ini[1] : (this.lado === 'solda' ? -(i - a.ini[0]) : i - a.ini[0]);
+            if (this.lado === 'solda' && a.hz) off = j - a.ini[1];
+            if (a.off === off) return;
+            a.off = off;
+            const ps = a.t.pontos, p0 = ps[a.i - 1], p1 = ps[a.i];
+            const d = a.hz ? [0, off] : [off, 0];
+            const q0 = [p0[0] + d[0], p0[1] + d[1]], q1 = [p1[0] + d[0], p1[1] + d[1]];
+            const novo = PF.simplificar(ps.slice(0, a.i).concat([q0, q1], ps.slice(a.i)).filter((p, k, arr) => !k || p[0] !== arr[k - 1][0] || p[1] !== arr[k - 1][1]));
+            a.novo = novo;
+            this.previa = off ? { pontos: novo, ok: PF.trilhaValida(this.placa, a.t.rede, novo, a.t) } : null;
+            this.desenhar();
+        },
+        soltarTrilha() {
+            const a = this.arrTr; this.arrTr = null;
+            const pv = this.previa; this.previa = null;
+            if (!pv || !a.off) { this.desenhar(); return; }
+            if (!pv.ok) { this.app.aviso('Aí a trilha passaria por um pino ou trilha de outra ligação.'); this.desenhar(); return; }
+            this.app.antes(a.snap);
+            // a rede passa a ter trilhas manuais: todas as dela, com o trecho mudado
+            const man = Object.assign({}, this.app.perfTrilhas || {});
+            man[a.t.rede] = this.placa.trilhas.filter((t) => t.rede === a.t.rede).map((t) => (t === a.t ? a.novo : t.pontos));
+            this.app.perfTrilhas = man;
             this.refazer();
         },
         girar() {
             const pc = this.placa.pecas.find((p) => p.ref === this.sel);
             if (!pc) return;
-            if (pc.canto) pc.canto = null;
+            if (pc.canto) { this.app.aviso('No canto o borne fica em pé; arraste-o para fora do canto para girar.'); return; }
             const occ = PF.ocupacao(this.placa.pecas, this.placa.N, pc, this.placa.M), rot = (pc.rot + 1) % 4;
             if (!PF.cabe(pc, pc.x, pc.y, rot, this.placa.N, occ, this.placa.M, this.placa.barramentos)) { this.app.aviso('Não cabe girada aí: arraste para um lugar livre e tente de novo.'); return; }
             this.app.antes();
@@ -246,6 +329,8 @@
             switch (a) {
                 case 'fechar': $('#dlg-perfurada').close(); break;
                 case 'auto': this.app.antes(); this.refazer(true); break;
+                case 'trilhas-auto': this.app.antes(); this.app.perfTrilhas = null; this.refazer(); break;
+                case 'nomes-auto': this.app.antes(); this.app.ed.els.forEach((e) => { delete e.perfRot; }); this.refazer(); break;
                 case 'zoom-mais': this.mudarZoom(this.zoom * 1.25); break;
                 case 'zoom-menos': this.mudarZoom(this.zoom / 1.25); break;
                 case 'zoom-total': this.mudarZoom(1); break;

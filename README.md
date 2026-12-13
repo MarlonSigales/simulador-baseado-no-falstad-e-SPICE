@@ -2,8 +2,7 @@
 
 Simulador de circuitos que roda no navegador, em tempo real, com a usabilidade do
 [simulador do Prof. Paul Falstad](https://www.falstad.com/circuit/) e modelos SPICE (`.model` e `.subckt`) nos componentes.
-O código é próprio (escrito do zero), no mesmo padrão dos outros apps de Marlon Sigales (Engenharia Agrícola, CEng/UFPel ·
-Inova Agro UFPel EMBRAPII).
+O código é próprio (escrito do zero), no mesmo padrão dos outros apps de Marlon Soares Sigales (Engenharia Agrícola, CEng/UFPel).
 
 **Usar:** https://marlonsigales.github.io/simulador-baseado-no-falstad-e-SPICE/ (GitHub Pages) ou abra `index.html` direto do disco.
 HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
@@ -44,7 +43,8 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
   componentes, dos CIs (DIP, TO-92, TO-220, optoacopladores) e das placas de microcontrolador (ESP32, NodeMCU e Blue Pill
   com a distância entre as fileiras escolhida por clique); arraste e gire as peças (R),
   as ligações são refeitas sozinhas (o que não tiver caminho vira jumper). Bornes com passo e número de vias à escolha
-  (KRE/KF301 de 5,08 mm, 2,54, 7,62...) e que podem ficar sobre os barramentos laterais; os nomes se reorganizam perto das bordas. Imprime em 1:1 o lado dos componentes (top),
+  (KRE/KF301 de 5,08 mm, 2,54, 7,62...), que encaixam nos cantos ou ficam sobre os barramentos laterais; fontes de mesma tensão
+  num borne só; nomes que se reorganizam sozinhos e podem ser arrastados; trilhas que podem ser arrastadas. Imprime em 1:1 o lado dos componentes (top),
   o lado da solda espelhado e a lista de materiais; baixa os dois lados em SVG. As posições ficam salvas no circuito.
 - **Alta frequência (até 100 MHz):** passo de tempo `auto` (1/50 do período do sinal mais rápido), velocidades de 10 µs a 1 ns
   simulados por segundo, osciloscópio a partir de 1 ns/div e matriz fatorada uma vez só nos circuitos lineares. Exemplo:
@@ -60,6 +60,8 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
   (vendor/avr-gcc) e roda o .hex no ATmega328P emulado; o compilador (~25 MB) é baixado na primeira vez.
 - **Pasta do projeto:** "📁 Pasta do projeto" salva o circuito, os firmwares (.c, .ino, .hex) e a placa (SVG) numa pasta sua,
   a cada mudança (Chrome e Edge).
+- **Celular:** o circuito em cima e uma gaveta embaixo com Osciloscópio, Propriedades, Biblioteca e Ajuda (arraste a alça);
+  botão "+" para pôr componentes. Primeiros passos na primeira visita.
 - **Missões e medalhas** (o mesmo jogo da Central de Aplicativos), no topo da página.
 - **Duplo clique** num componente abre a janela de propriedades com a tabela de parâmetros do modelo SPICE (valor do `.model`
   e o ajuste só deste componente), "Voltar ao modelo" e "Salvar como modelo novo"; na Caixa SPICE mostra o subcircuito.
@@ -92,7 +94,7 @@ subpasta em `modelos/` e rode `node tests/gerar-embutidos.js`.
 
 ## Testes
 
-`node tests/testes.js` (77 testes, inclusive placas, optoacopladores, placa perfurada, stripboard, Gerber, 100 MHz, fontes B e bibliotecas do Arduino;: motor contra a teoria, leitor SPICE, biblioteca, Caixa SPICE, exemplos e netlist).
+`node tests/testes.js` (78 testes, inclusive placas, optoacopladores, placa perfurada, stripboard, Gerber, 100 MHz, fontes B e bibliotecas do Arduino;: motor contra a teoria, leitor SPICE, biblioteca, Caixa SPICE, exemplos e netlist).
 
 ## Arquivos
 
