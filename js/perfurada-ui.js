@@ -478,9 +478,15 @@
             if (!pc) return;
             if (pc.canto) { this.app.aviso('No canto o borne fica em pé; arraste-o para fora do canto para girar.'); return; }
             const occ = PF.ocupacaoJusta(this.placa.pecas, this.placa.N, pc, this.placa.M), rot = (pc.rot + 1) % 4;
-            if (!PF.cabe(pc, pc.x, pc.y, rot, this.placa.N, occ, this.placa.M, this.placa.barramentos)) { this.app.aviso('Não cabe girada aí: arraste para um lugar livre e tente de novo.'); return; }
+            // gira em volta do centro da peça (pinos + corpo), não do pino 1; se não couber ali, tenta o furo vizinho mais perto
+            const c0 = PF.centroPeca(pc.peg, pc.rot), c1 = PF.centroPeca(pc.peg, rot);
+            const bx = pc.x + c0[0] - c1[0], by = pc.y + c0[1] - c1[1], cands = [];
+            for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) cands.push([Math.round(bx) + dx, Math.round(by) + dy]);
+            cands.sort((a, b) => Math.hypot(a[0] - bx, a[1] - by) - Math.hypot(b[0] - bx, b[1] - by));
+            const ok = cands.find(([x, y]) => PF.cabe(pc, x, y, rot, this.placa.N, occ, this.placa.M, this.placa.barramentos));
+            if (!ok) { this.app.aviso('Não cabe girada aí: arraste para um lugar livre e tente de novo.'); return; }
             this.app.antes();
-            this.guardarPos(pc, { x: pc.x, y: pc.y, rot });
+            this.guardarPos(pc, { x: ok[0], y: ok[1], rot });
             this.refazer();
         },
         acao(a, b) {

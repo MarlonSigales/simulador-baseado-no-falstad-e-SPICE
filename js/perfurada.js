@@ -526,6 +526,14 @@
         }
         return true;
     }
+    /** Centro da peça (em furos, relativo ao pino de referência) já girada: meio da caixa de pinos + corpo. */
+    function centroPeca(peg, rot) {
+        const pts = peg.pads.map((p) => girarPad(p.dx, p.dy, rot)), c = peg.corpo;
+        if (c && c.t === 'rect') [[c.x0, c.y0], [c.x1, c.y1]].forEach(([a, b]) => pts.push(girarPad(a, b, rot)));
+        else if (c) { const [x, y] = girarPad(c.cx, c.cy, rot); pts.push([x - c.r, y - c.r], [x + c.r, y + c.r]); }
+        const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+        return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+    }
     /** Lado do barramento em que cai um furo fora da matriz (−2 ou N+1/M+1 na linha da faixa), ou null. */
     function ladoFaixa(x, y, N, M) {
         if (y === -2 && x >= -2 && x <= N + 1) return 'cima';
@@ -1460,7 +1468,7 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         Object.entries(CANTOS).forEach(([k, c]) => { const [cx, cy] = c.pos(N, M), d = Math.abs(cx - x) + Math.abs(cy + 1 - y); if (d <= 4 && (!melhor || d < melhor.d)) melhor = { k, d }; });
         return melhor && melhor.k;
     }
-    const API = { fioCimaValido, sobreposicao, e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
+    const API = { centroPeca, fioCimaValido, sobreposicao, e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
     if (nodeJS) module.exports = API;
     else raiz.Perfurada = API;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -999,6 +999,15 @@ teste('Roteamento livre: sem trilhas automáticas, linhas amarelas (árvore de m
         ok(PF.fioCimaValido(pf, outra.rede, [outra.a, outra.b]) && !PF.fioCimaValido(pf, outra.rede, [cam[1]]), 'ponta não pode cair em trilha de outra ligação');
     }
 });
+teste('Girar em volta do centro: na placa o centro da peça fica no lugar (não gira em volta do pino 1)', () => {
+    const els = comIds([{ tipo: 'resistor', p: [[100, 100], [200, 100]], props: { R: '1k' } }]);
+    const p = PF.montar(els, lib(), { desacoplar: false }), pc = p.pecas[0];
+    const cen = (x, y, r) => { const c = PF.centroPeca(pc.peg, r); return [x + c[0], y + c[1]]; };
+    const antes = cen(10, 10, 0), c1 = PF.centroPeca(pc.peg, 1), nx = Math.round(10 + PF.centroPeca(pc.peg, 0)[0] - c1[0]), ny = Math.round(10 + PF.centroPeca(pc.peg, 0)[1] - c1[1]);
+    const depois = cen(nx, ny, 1);
+    ok(Math.abs(antes[0] - depois[0]) <= 0.5 && Math.abs(antes[1] - depois[1]) <= 0.5, `centro ${antes} → ${depois}`);
+    ok(nx === 12 && ny === 8, 'resistor de 4 furos: o pino 1 vai de (10,10) para (12,8): ' + nx + ',' + ny);
+});
 teste('Placa perfurada: peça com trilha passando por baixo (ponte) é desenhada em cinza claro', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'emissor-comum'), els = comIds(ex.els, ex.ligar), p = PF.montar(els, lib(), {});
     const pt = PF.pecasSobreTrilhas(p);

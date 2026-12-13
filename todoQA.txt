@@ -205,6 +205,15 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    precisam de furo livre ou da mesma ligação) e J de novo volta a rotear por baixo (verde). O furo da troca precisa estar livre.
    Backspace desfaz também a troca. Botão direito no fio por cima apaga. Gerber: fios por cima no cobre de cima.
 
+83 [resolvido 13/12/2026] Girar em volta do centro. Esquema: "⟳ Girar" (Shift+R com algo selecionado) gira 90° mantendo o centro
+   da caixa do componente (antes girava em volta da âncora/pino); componentes de dois terminais agora giram também (as pontas
+   giram em volta do meio) e ganharam o botão "⇄ Inverter" separado. Placa perfurada (R): gira em volta do centro da peça
+   (pinos + corpo), não do pino 1; se não couber, usa o furo vizinho mais perto. Meio passo de diferença quando o tamanho é ímpar.
+
+=== QA (13/12/2026, 15ª rodada)
+- 87 de 87 testes (novo: resistor de 4 furos girado na placa: pino 1 de (10,10) para (12,8), centro parado). Playwright: npn,
+  resistor, capacitor e fonte girados no esquema com o centro no lugar (até 8 px); R1 girado na placa com o centro em (22,17).
+
 === QA (13/12/2026, 14ª rodada)
 - 86 de 86 testes (roteamento livre ganhou: fio por cima desenhado liga as ilhas por cima de trilha; ponta não cai em trilha de
   outra ligação). Playwright: clique, J, clique = fio por cima (1 linha amarela a menos); clique, clique, J, clique, J, clique

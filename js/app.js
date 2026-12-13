@@ -201,6 +201,25 @@ void loop() {
             document.querySelectorAll('[data-acao="refazer"], [data-pf="refazer"]').forEach((b) => { b.disabled = !this.refazer.length; b.title = `Refazer (Ctrl+Y) · ${this.refazer.length} passo(s)`; });
         },
         marcarZoomJanela(on) { document.querySelectorAll('[data-acao="zoom-janela"]').forEach((b) => b.classList.toggle('ativo', on)); this.ed.cv.style.cursor = on ? 'zoom-in' : ''; },
+        /**
+         * Gira 90° em torno do centro do componente (não em torno do pino/âncora), mantendo-o na grade.
+         * Dois terminais: as pontas giram em volta do meio. Demais: o centro da caixa fica no lugar.
+         */
+        girarNoCentro(el) {
+            const d = C.DEFS[el.tipo], G = C.GRADE, g = (v) => Math.round(v / G) * G;
+            if (d.bipolo) {
+                const [a, b] = el.p, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+                const r = ([x, y]) => [mx - (y - my), my + (x - mx)]; // 90° horário (y para baixo)
+                // meio fora da grade (comprimento ímpar): arredonda a 1ª ponta e mantém o vetor (a peça não muda de tamanho)
+                const ra = r(a), rb = r(b), na = [g(ra[0]), g(ra[1])];
+                el.p = [na, [na[0] + (rb[0] - ra[0]), na[1] + (rb[1] - ra[1])]];
+                return;
+            }
+            const [x0, y0, w0, h0] = this.ed.caixa(el), cx0 = x0 + w0 / 2, cy0 = y0 + h0 / 2;
+            el.rot = ((el.rot || 0) + 1) % 4;
+            const [x1, y1, w1, h1] = this.ed.caixa(el), cx1 = x1 + w1 / 2, cy1 = y1 + h1 / 2;
+            el.pos = [el.pos[0] + g(cx0 - cx1), el.pos[1] + g(cy0 - cy1)];
+        },
         mudouTopologia() { this.versaoTopo = (this.versaoTopo || 0) + 1; this.opOverlay = null; this.reconstruir(); this.guardar(); this.atualizarDesfazer(); },
         mudouValor(el) { this.opOverlay = null; this.reconstruir(); this.guardar(); if (el && el.id === this.ed.sel) this.mostrarPropriedades(el); },
 
@@ -649,7 +668,8 @@ void loop() {
                 case 'salvar': this.jogo('salvar'); this.baixar(`circuito-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(this.dados(), null, 1), 'application/json'); break;
                 case 'abrir': $('#abrir-json').click(); break;
                 case 'exportar-spice': this.baixar('circuito.cir', Circ.exportarSpice(this.ed.els, this.lib, { passo: String(this.dt), tempo: String(Math.max(this.dt * 2000, 0.02)) }), 'text/plain'); break;
-                case 'girar': if (sel && !C.DEFS[sel.tipo].bipolo) { this.antes(); sel.rot = ((sel.rot || 0) + 1) % 4; this.mudouTopologia(); } else if (sel) { this.antes(); sel.p.reverse(); this.mudouTopologia(); } break;
+                case 'girar': if (sel) { this.antes(); this.girarNoCentro(sel); this.mudouTopologia(); } break;
+                case 'inverter': if (sel && C.DEFS[sel.tipo].bipolo) { this.antes(); sel.p.reverse(); this.mudouTopologia(); } break;
                 case 'excluir': this.excluirSelecao(); break;
                 case 'copiar': this.copiar(); break;
                 case 'recortar': if (this.copiar()) this.excluirSelecao(); break;
@@ -847,7 +867,7 @@ void loop() {
                 <div class="prop-botoes">
                     <button type="button" class="btn btn-secondary btn-sm" data-acao="osc-v">📈 No osciloscópio (V)</button>
                     ${d.bipolo ? '<button type="button" class="btn btn-secondary btn-sm" data-acao="osc-i">📈 (I)</button><button type="button" class="btn btn-secondary btn-sm" data-acao="osc-p">📈 (P)</button>' : ''}
-                    <button type="button" class="btn btn-secondary btn-sm" data-acao="girar" title="Shift+R">⟳ ${d.bipolo ? 'Inverter' : 'Girar'}</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-acao="girar" title="Shift+R: gira 90° em volta do centro">⟳ Girar</button>${d.bipolo ? '<button type="button" class="btn btn-secondary btn-sm" data-acao="inverter" title="Troca as pontas (polaridade)">⇄ Inverter</button>' : ''}
                     <button type="button" class="btn btn-secondary btn-sm btn-perigo" data-acao="excluir" title="Delete">🗑 Excluir</button>
                 </div>`;
             if (naJanela) this.secaoModelo(el, box);
@@ -1218,6 +1238,7 @@ void loop() {
                 if (k === '/') { ev.preventDefault(); $('#bib-busca').focus(); return; }
                 if (k === 'f') { this.enquadrar(); return; }
                 if (k === 'Z' && ev.shiftKey) { this.acao('zoom-janela'); return; }
+                if (k === 'R' && ev.shiftKey && this.ed.selecionado()) { ev.preventDefault(); this.acao('girar'); return; }
                 const t = Object.entries(C.DEFS).find(([, d]) => d.tecla === k); // diferencia maiúscula: l = LED, L = indutor
                 if (t) this.escolherFerramenta(t[0]);
             });
