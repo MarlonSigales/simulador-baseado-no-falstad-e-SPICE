@@ -99,6 +99,13 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
 - "Meus subcircuitos" ficam no navegador; exporte/importe o .json para levar a outro computador.
 - Rótulos de nó e terra dentro da caixa são globais (como no KiCad).
 
+## CIs e relés das aulas
+
+- `modelos/cis.lib`: LM358, LM324, LM555, CD4066, ULN2003 e ULN2803 (modelos comportamentais com os valores típicos das
+  folhas de dados, pegada DIP na placa perfurada e no KiCad). Estão na Biblioteca e no menu do botão direito.
+- Relés Songle: escolha o modelo nas propriedades do relé — SRD-03 a 48VDC-SL-C (10 A, 5 pinos) e SLA-05 a 48VDC-SL-C
+  (30 A, 6 pinos). A bobina vem da folha de dados (liga com 75 % e solta com 10 % da tensão nominal) e a pegada é a real.
+
 ## Exportar para o KiCad
 
 Botão **Exportar para o KiCad** (lateral) ou **KiCad (.zip)** na janela da placa perfurada. O .zip tem o projeto

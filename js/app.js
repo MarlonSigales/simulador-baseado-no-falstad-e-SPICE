@@ -208,6 +208,10 @@ void loop() {
             html += `<button type="button" data-sub="vazio">✚ Subcircuito vazio (com portas IN, OUT e GND)</button>`;
             if (sel.length > 1 && !alvo) html += `<button type="button" data-sub="agrupar">⊞ Agrupar os ${sel.length} selecionados num subcircuito</button>`;
             Object.entries(grupos).forEach(([g, bs]) => { html += `<div class="ms-tit">Das aulas · ${esc(g)}</div>${bs.join('')}`; });
+            // CIs e relés das aulas (caixa SPICE com o modelo / relé com bobina e pegada da folha de dados)
+            const cis = [['LM358', 'amp-op duplo'], ['LM324', 'amp-op quádruplo'], ['LM555', 'temporizador 555'], ['CD4066', '4 chaves analógicas'], ['ULN2003', '7 drivers Darlington'], ['ULN2803', '8 drivers Darlington']].filter(([m]) => this.lib.subckt(m));
+            if (cis.length) html += `<div class="ms-tit">CIs e relés</div>` + cis.map(([m, d]) => `<button type="button" data-ci="${m}" title="Caixa SPICE com o modelo ${m} e pegada DIP">▦ ${m} — ${esc(d)}</button>`).join('')
+                + ['SRD-05VDC-SL-C', 'SRD-12VDC-SL-C', 'SLA-12VDC-SL-C'].map((m) => `<button type="button" data-rele="${m}" title="Outras tensões nas propriedades do relé">▦ Relé ${m}</button>`).join('');
             html += `<div class="ms-tit">Meus subcircuitos</div>`;
             html += meus.length ? meus.map((s, i) => `<div class="ms-meu"><button type="button" data-meu="${i}" title="${esc(s.desc || '')}">⊞ ${esc(s.nome)}</button><button type="button" class="ms-x" data-meu-x="${i}" title="Excluir dos meus">🗑</button></div>`).join('') : '<div class="ms-vazio">Nenhum ainda: clique com o direito numa caixa e escolha “Salvar em Meus subcircuitos”.</div>';
             html += `<div class="ms-rod"><button type="button" data-sub="exportar">⤓ Exportar os meus (.json)</button><button type="button" data-sub="importar">⤒ Importar</button></div>`;
@@ -228,7 +232,10 @@ void loop() {
                     const el = SC.instanciar(item, pos, this.novoId('subcircuito'));
                     this.ed.els.push(el); this.ed.selecionarSo(el); this.selecionou(el); this.mudouTopologia();
                 };
-                if (b.dataset.pronto !== undefined) colocar(SC.prontos()[+b.dataset.pronto]);
+                const comp = (tipo, props) => { this.antes(); const el = this.novo(tipo, { pos, rot: 0 }); Object.assign(el.props, props); this.ed.selecionarSo(el); this.selecionou(el); this.mudouTopologia(); };
+                if (b.dataset.ci) comp('caixa', { modelo: b.dataset.ci, simbolo: 'caixa' });
+                else if (b.dataset.rele) comp('rele', { modelo: b.dataset.rele });
+                else if (b.dataset.pronto !== undefined) colocar(SC.prontos()[+b.dataset.pronto]);
                 else if (b.dataset.meu !== undefined) colocar(meus[+b.dataset.meu]);
                 else if (b.dataset.meuX !== undefined) { const s = meus[+b.dataset.meuX]; if (confirm(`Excluir “${s.nome}” dos seus subcircuitos?`)) { SC.excluirMeu(s.nome); this.aviso('Excluído dos seus subcircuitos.'); } }
                 else this.acaoSub(b.dataset.sub, alvo, pos, sel);

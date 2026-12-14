@@ -206,18 +206,29 @@
         };
 
         // ------------------------------------------------------------ relé
+        /*
+         * Relés comerciais (folhas de dados Songle): bobina (tensão nominal e resistência ±10 %), liga com até 75 % e solta com
+         * pelo menos 10 % da tensão nominal. A pegada vem da série (perfurada.js). SRD: 0,36 W, 5 pinos, 19 × 15,5 mm, 10 A;
+         * SLA (tipo T90): 0,9 W, 6 pinos (2 comuns), 32 × 27,4 mm, 30 A.
+         */
+        const RELES = {};
+        [[3, 25], [5, 70], [6, 100], [9, 225], [12, 400], [24, 1600], [48, 6400]].forEach(([v, r]) => { RELES[`SRD-${String(v).padStart(2, '0')}VDC-SL-C`] = { serie: 'SRD', Vn: v, R: r }; });
+        [[5, 27], [6, 40], [9, 90], [12, 160], [18, 360], [24, 640], [36, 1440], [48, 2560]].forEach(([v, r]) => { RELES[`SLA-${String(v).padStart(2, '0')}VDC-SL-C`] = { serie: 'SLA', Vn: v, R: r }; });
+        const dadosRele = (p) => { const m = RELES[p.modelo]; return m ? { Rb: m.R, Ion: 0.75 * m.Vn / m.R, Ioff: 0.10 * m.Vn / m.R } : { Rb: S.valor(p.Rb), Ion: S.valor(p.Ion), Ioff: S.valor(p.Ioff) }; };
         DEFS.rele = {
             icone: 'K', nome: 'Relé (bobina + contato reversível)', curto: 'Relé', grupo: 'passivos', bipolo: false, tecla: 'R',
-            props: { Rb: '100', Lb: '100m', Ion: '20m', Ioff: '10m', Ron: '0', Roff: '∞' },
+            props: { modelo: '', Rb: '100', Lb: '100m', Ion: '20m', Ioff: '10m', Ron: '0', Roff: '∞' },
+            RELES,
             campos: [
-                { k: 'Rb', r: 'Resistência da bobina', u: 'Ω' }, { k: 'Lb', r: 'Indutância da bobina', u: 'H' },
-                { k: 'Ion', r: 'Corrente para ligar', u: 'A' }, { k: 'Ioff', r: 'Corrente para desligar', u: 'A' },
+                { k: 'modelo', r: 'Modelo (bobina e pegada)', tipo: 'sel', op: [['', 'Genérico (valores abaixo)']].concat(Object.entries(RELES).map(([k, m]) => [k, `${k} — ${m.Vn} V, ${m.R} Ω, ${m.serie === 'SRD' ? '10 A, 5 pinos' : '30 A, 6 pinos'}`])) },
+                { k: 'Rb', r: 'Resistência da bobina', u: 'Ω', se: (p) => !RELES[p.modelo] }, { k: 'Lb', r: 'Indutância da bobina', u: 'H' },
+                { k: 'Ion', r: 'Corrente para ligar', u: 'A', se: (p) => !RELES[p.modelo] }, { k: 'Ioff', r: 'Corrente para desligar', u: 'A', se: (p) => !RELES[p.modelo] },
                 NI('Ron', 'Resistência do contato fechado', 'Ω', '0 = ideal'), NI('Roff', 'Resistência do contato aberto', 'Ω', '∞ = ideal')
             ],
             // pinos: bobina 1, bobina 2, comum, NA, NF
             pinos: (el) => pinosPorOffsets(el, [[-48, -16], [-48, 16], [48, 0], [48, -32], [48, 32]]),
             nomesPinos: ['bobina 1', 'bobina 2', 'comum', 'NA', 'NF'],
-            caixa: (el) => caixaGirada(el, -48, -36, 96, 72),
+            caixa: (el) => caixaGirada(el, -48, -36, 96, el.props.modelo ? 88 : 72),
             desenhar(g, el, info) {
                 const lig = info.prims && info.prims.rele ? info.prims.rele.ligado : false;
                 comGiro(g, el, () => {
@@ -228,22 +239,24 @@
                     terminal(g, 30, -32, 30, -18, info.cor(info.v[3])); terminal(g, 30, 32, 30, 18, info.cor(info.v[4]));
                     g.strokeStyle = info.cor(info.v[2]); g.lineWidth = 2.5; linha(g, 30, 0, 8, 0); linha(g, 8, 0, 28, lig ? -17 : 17);
                     g.setLineDash([3, 3]); g.strokeStyle = '#5f6f6d'; g.lineWidth = 1; linha(g, -16, 0, 6, 0); g.setLineDash([]);
-                    deEm(g, el, () => { fonteTxt(g, 'bold', 9); g.fillStyle = lig ? '#16a046' : '#5f6f6d'; g.textAlign = 'center'; g.fillText(lig ? 'LIGADO' : 'desligado', -26, -28); });
+                    deEm(g, el, () => { fonteTxt(g, 'bold', 9); g.fillStyle = lig ? '#16a046' : '#5f6f6d'; g.textAlign = 'center'; g.fillText(lig ? 'LIGADO' : 'desligado', -26, -28); if (el.props.modelo) { g.fillStyle = '#085357'; g.fillText(el.props.modelo, 0, 46); } });
                 });
             },
             prims(el, n, ctx) {
                 const k = ctx.novoNo('BOB');
-                ctx.add({ tipo: 'R', nos: [n[0], k], valor: Math.max(S.valor(el.props.Rb), RMIN) });
-                ctx.add({ tipo: 'L', nos: [k, n[1]], valor: S.valor(el.props.Lb) });
+                const dr = dadosRele(el.props);
+                ctx.add({ tipo: 'R', nos: [n[0], k], valor: Math.max(dr.Rb, RMIN) });
+                const lb = { tipo: 'L', nos: [k, n[1]], valor: S.valor(el.props.Lb) };
+                ctx.add(lb);
                 const ron = Math.max(num(el.props.Ron) || 0, RMIN), roff = num(el.props.Roff);
                 const na = { tipo: 'SW', nos: [n[2], n[3]], ligada: false, ron, roff };
                 const nf = { tipo: 'SW', nos: [n[2], n[4]], ligada: true, ron, roff };
                 ctx.add(na); ctx.add(nf);
-                ctx.add({ tipo: 'RELE', nos: [], bobina: el.id, /* o 1º primitivo (R da bobina) leva o id */ ion: S.valor(el.props.Ion), ioff: S.valor(el.props.Ioff), contatos: [[na.nome, false], [nf.nome, true]] }, { papel: 'rele' });
+                ctx.add({ tipo: 'RELE', nos: [], bobina: S.valor(el.props.Lb) > 0 ? lb.nome : el.id, /* a corrente do indutor (sem salto); sem indutância, a do R da bobina */ ion: dr.Ion, ioff: dr.Ioff, contatos: [[na.nome, false], [nf.nome, true]] }, { papel: 'rele' });
             },
             spice(el, n) {
                 const ron = Math.max(num(el.props.Ron) || 0, RMIN), roff = num(el.props.Roff);
-                return [`* ${el.id}: relé exportado no estado desligado (o netlist não comuta)`, `R${el.id}_B ${n[0]} N_${el.id}_B ${S.valor(el.props.Rb)}`, `L${el.id}_B N_${el.id}_B ${n[1]} ${S.valor(el.props.Lb)}`,
+                return [`* ${el.id}: relé exportado no estado desligado (o netlist não comuta)`, `R${el.id}_B ${n[0]} N_${el.id}_B ${dadosRele(el.props).Rb}`, `L${el.id}_B N_${el.id}_B ${n[1]} ${S.valor(el.props.Lb)}`,
                     isFinite(roff) ? `R${el.id}_NA ${n[2]} ${n[3]} ${roff}` : `* ${el.id}: NA aberto`, `R${el.id}_NF ${n[2]} ${n[4]} ${ron}`].join('\n');
             }
         };

@@ -63,6 +63,26 @@
         }
         return { pads, corpo: { t: 'rect', x0: -0.6, y0: -largura + 0.6, x1: meia - 0.4, y1: -0.6, entalhe: true } };
     }
+    /**
+     * Relés Songle. Furos na grade de 2,54 mm o mais perto possível dos pinos reais; "mm" guarda a posição exata (em relação ao
+     * comum) para a placa do KiCad e "furo" o diâmetro. Números dos furos como nas pegadas do KiCad:
+     *  SRD (Relay_SPDT_SANYOU_SRD_Series_Form_C): 1 comum, 2 e 5 bobina, 3 NA, 4 NF; 19 × 15,5 mm.
+     *  SLA = T90 (Relay_SPDT_RAYEX-L90): A1/A2 bobina, 11A e 11B comum, 14 NA, 12 NF; 32 × 27,4 mm.
+     * Pinos do elemento: 0 e 1 bobina, 2 comum, 3 NA, 4 NF.
+     */
+    function relePeg(m, nome) {
+        const P = (dx, dy, pino, rot, num, mm, furo) => Object.assign(pad(dx, dy, pino, rot, num), { mm, furo });
+        if (m.serie === 'SRD') return {
+            pads: [P(1, -2, 0, 'B1', '5', [1.95, -5.95], 1.0), P(1, 2, 1, 'B2', '2', [1.95, 6.05], 1.0), P(0, 0, 2, 'C', '1', [0, 0], 1.3), P(6, 2, 3, 'NA', '3', [14.15, 6.05], 1.3), P(6, -2, 4, 'NF', '4', [14.2, -6], 1.3)],
+            corpo: { t: 'rect', x0: -0.9, y0: -3.05, x1: 6.6, y1: 3.05 }, valor: nome, enc: 'relé SRD (19 × 15,5 mm)',
+            nota: 'pinos do SRD fora da grade de 2,54 mm (até ~1 mm): entorte levemente os terminais ou alargue os furos'
+        };
+        return {
+            pads: [P(1, -2, 0, 'A1', 'A1', [2.54, -5.1], 1.1), P(1, 2, 1, 'A2', 'A2', [2.54, 5.1], 1.1), P(0, 0, 2, 'C', '11A', [0, 0], 1.6), P(6, -4, 2, 'C', '11B', [15.2, -8.9], 1.6), P(7, 4, 3, 'NA', '14', [17.74, 8.9], 1.6), P(10, 4, 4, 'NF', '12', [25.34, 8.9], 1.6)],
+            corpo: { t: 'rect', x0: -1.3, y0: -5.4, x1: 11.3, y1: 5.4 }, valor: nome, enc: 'relé SLA/T90 (32 × 27,4 mm)',
+            nota: 'SLA: terminais de 1,6 mm — alargue os furos da placa; os dois comuns (11A e 11B) são o mesmo contato'
+        };
+    }
     /** Módulo (Arduino, ESP32...) a partir da pinagem física: y da placa cresce para cima, o da grade para baixo. */
     function moduloPeg(pl) {
         const fis = P.pinosFisicos(pl), ct = P.contorno(pl);
@@ -76,7 +96,7 @@
         const x0 = Math.min(0, ...xs) - 0.6, x1 = Math.max(ct.w, ...xs) + 0.6, y0 = Math.min(0, ...ys) - 0.6, y1 = Math.max(ct.h, ...ys) + 0.6;
         return { pads, corpo: { t: 'rect', x0, y0, x1, y1, modulo: true } };
     }
-    const DIP_ENC = { 'DIP-4': [4, 3], 'DIP-6': [6, 3], 'DIP-8': [8, 3], 'DIP-8-LARGO': [8, 4], 'DIP-14': [14, 3], 'DIP-16': [16, 3] };
+    const DIP_ENC = { 'DIP-4': [4, 3], 'DIP-6': [6, 3], 'DIP-8': [8, 3], 'DIP-8-LARGO': [8, 4], 'DIP-14': [14, 3], 'DIP-16': [16, 3], 'DIP-18': [18, 3] };
     const PORTA_CI = {
         porta_not: ['74HC04', { 1: 1, 2: 0 }], porta_and: ['74HC08', { 1: 1, 2: 2, 3: 0 }], porta_nand: ['74HC00', { 1: 1, 2: 2, 3: 0 }],
         porta_or: ['74HC32', { 1: 1, 2: 2, 3: 0 }], porta_nor: ['74HC02', { 2: 1, 3: 2, 1: 0 }], porta_xor: ['74HC86', { 1: 1, 2: 2, 3: 0 }], porta_xnor: ['CD4077', { 1: 1, 2: 2, 3: 0 }]
@@ -124,7 +144,11 @@
             case 'borne': { const n = Math.max(1, parseInt(p.vias, 10) || 2); return Object.assign(bornePeg(n, parseFloat(p.passo) || 5.08, Array.from({ length: n }, (_, i) => i), Array.from({ length: n }, (_, i) => String(i + 1))), { valor: p.titulo || 'conector' }); }
             case 'entradaLogica': return Object.assign(emLinha([0, 'GND'], ['S', 'G'], 1), { valor: 'entrada lógica', enc: 'barra 2 pinos' });
             case 'saidaLogica': return Object.assign(emLinha([0], ['S'], 1), { valor: 'ponto de teste', enc: 'barra 1 pino' });
-            case 'rele': return Object.assign(emLinha([0, 1, 2, 3, 4], ['B1', 'B2', 'C', 'NA', 'NF'], 3), { valor: 'relé', enc: 'relé (confira o gabarito do seu relé)' });
+            case 'rele': {
+                const m = d.RELES && d.RELES[p.modelo];
+                if (m) return relePeg(m, p.modelo);
+                return Object.assign(emLinha([0, 1, 2, 3, 4], ['B1', 'B2', 'C', 'NA', 'NF'], 3), { valor: 'relé', enc: 'relé genérico (escolha o modelo nas propriedades para a pegada certa)' });
+            }
             case 'npn': case 'pnp': {
                 const m = String(p.modelo || '').toUpperCase(), cbe = /^BC/.test(m);
                 return Object.assign(emLinha(cbe ? [0, 1, 2] : [2, 1, 0], cbe ? ['C', 'B', 'E'] : ['E', 'B', 'C'], 0.9), { valor: p.modelo || el.tipo.toUpperCase(), enc: 'TO-92', meiaLua: true });
@@ -595,7 +619,7 @@
      */
     function virarPeg(pc) {
         const peg = pc.peg, c = peg.corpo;
-        peg.pads.forEach((p) => { p.dx = -p.dx; });
+        peg.pads.forEach((p) => { p.dx = -p.dx; if (p.mm) p.mm = [-p.mm[0], p.mm[1]]; });
         if (c && c.t === 'rect') { const a = -c.x1, b = -c.x0; c.x0 = a; c.x1 = b; } else if (c) c.cx = -c.cx;
         pc.face = pc.face === 'baixo' ? undefined : 'baixo';
         return pc;

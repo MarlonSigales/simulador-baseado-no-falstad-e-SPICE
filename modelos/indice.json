@@ -1,6 +1,7 @@
 {
  "arquivos": [
   "basicos.lib",
+  "cis.lib",
   "optoacopladores.lib"
  ],
  "pastas": {

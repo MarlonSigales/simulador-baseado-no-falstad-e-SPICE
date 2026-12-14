@@ -281,6 +281,26 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    esquema e na placa; desacoplamento e bornes que só a placa tem entram no esquema numa área "Só na placa"; redes que a placa
    junta (fontes iguais, GND dos módulos) ganham rótulo/GND no esquema.
 
+98 [resolvido 13/12/2026] Relés comerciais: o relé tem "Modelo" com SRD-03/05/06/09/12/24/48VDC-SL-C (0,36 W, 5 pinos) e
+   SLA-05/06/09/12/18/24/36/48VDC-SL-C (0,9 W, 6 pinos, 30 A): resistência da bobina da folha de dados Songle, liga com 75 % e
+   solta com 10 % da tensão nominal. Pegadas com os números do KiCad (SRD: 1 comum, 2/5 bobina, 3 NA, 4 NF; SLA/T90: A1/A2,
+   11A/11B comuns, 14 NA, 12 NF); na placa perfurada os furos ficam na grade mais próxima (aviso), no KiCad na posição real
+   em mm, com um trecho curto de trilha até o furo da grade, e o furo do diâmetro certo (1,0/1,3/1,6 mm).
+99 [resolvido 13/12/2026] CIs das aulas em modelos/cis.lib (comportamentais, com pegada DIP): LM358, LM324, LM555, CD4066,
+   ULN2003 e ULN2803 (DIP-18 novo). Menu do botão direito: "CIs e relés".
+100 [resolvido 13/12/2026] Motor: (a) diodo com BV (1N4007, 1N4148, 1N5819...) deixava a matriz singular quando uma iteração
+   saltava muito abaixo de −BV (exp(80) na condutância); agora limita na ruptura como o SPICE. Era o que fazia o relé com
+   transistor e diodo de roda livre ver 1,4 A na partida e ligar sem dever. (b) Passo sem convergência é refeito em metades
+   (até 1/16) em vez de aceito. (c) O relé decide pela corrente do indutor da bobina.
+
+=== QA (13/12/2026, 25ª rodada)
+- 97 de 97 testes (novos: relés SRD/SLA — 5 V/70 Ω, SRD-24 a 12 V não liga e a 18,5 V liga, pegadas de 5 e 6 furos; relé
+  com transistor sem pico na partida; LM358 seguidor, LM324 saturando em VCC − 1,5 V, 555 astável a 686 Hz, CD4066 aberta/
+  fechada, ULN2003/2803 saturando com 3,3 V, pegadas DIP-8/14/16/18).
+- KiCad 7.0.11: esquema e placa com LM555, ULN2803, SLA-12 e SRD-05: redes iguais (0 diferença), 0 ligações por fazer, DRC sem
+  erro; pegadas SRD e SLA conferidas contra Relay_SPDT_SANYOU_SRD_Series_Form_C e Relay_SPDT_RAYEX-L90 da biblioteca do KiCad.
+- Playwright: menu "CIs e relés" coloca as caixas e os relés; propriedades do relé com a lista de modelos; sem erros.
+
 === QA (13/12/2026, 24ª rodada)
 - 94 de 94 testes (novos: subcircuitos prontos sem ponto solto; divisor 3,33 V; relé/driver/high-side/conversor/INA; KiCad com
   parênteses fechados, folha por subcircuito e número de pino = número do furo).

@@ -1195,6 +1195,67 @@ teste('KiCad: esquemático e placa com parênteses fechados, folha por subcircui
     });
 });
 
+// ---------------------------------------------------------------- relés comerciais e CIs das aulas
+/** Caixa SPICE de um CI da biblioteca com elementos extras ligados pelos nomes dos pinos: f(P) devolve a lista. */
+function simularCI(modelo, f, passos, dt) {
+    const L = lib(), box = { id: 'U1', tipo: 'caixa', pos: [0, 0], rot: 0, props: { modelo, simbolo: 'caixa' } };
+    const ps = Comp.pinos(box, L), nomes = L.subckt(modelo).pinos, P = (n) => ps[nomes.indexOf(n)];
+    const T = (id, p, V) => ({ id, tipo: 'trilho', pos: p, rot: 0, props: Object.assign({}, Comp.DEFS.trilho.props, { V: String(V) }) });
+    const net = Circuito.construir([box].concat(f(P, T)), L), m = new Motor(net);
+    const v = (n) => m.v(net.pinos.U1[nomes.indexOf(n)]);
+    return { m, v, rodar: (cada) => { for (let i = 0; i < passos; i++) { m.passo(dt); if (cada) cada(i, v); } } };
+}
+teste('Relés SRD/SLA: bobina da folha de dados (liga com 75 % e não liga abaixo) e pegadas de 5 e 6 furos', () => {
+    const L = lib();
+    const rele = (modelo, V) => {
+        const k = { id: 'K1', tipo: 'rele', pos: [0, 0], rot: 0, props: Object.assign({}, Comp.DEFS.rele.props, { modelo }) }, ps = Comp.pinos(k);
+        const net = Circuito.construir([k, { id: 'V1', tipo: 'trilho', pos: ps[0], rot: 0, props: Object.assign({}, Comp.DEFS.trilho.props, { V: String(V) }) }, { id: 'G', tipo: 'terra', pos: ps[1], rot: 0, props: {} }], L);
+        const m = rodar(new Motor(net), 1e-5, 0.05); return { lig: m.prim(net.papeis.K1.rele).ligado, i: m.prim('K1').i };
+    };
+    let r = rele('SRD-05VDC-SL-C', 5); ok(r.lig, 'SRD-05 a 5 V liga'); perto(r.i, 5 / 70, 1e-3);
+    ok(!rele('SRD-24VDC-SL-C', 12).lig, 'SRD-24 a 12 V não liga'); ok(rele('SRD-24VDC-SL-C', 18.5).lig, 'SRD-24 a 18,5 V (77 %) liga');
+    perto(rele('SLA-12VDC-SL-C', 12).i, 12 / 160, 1e-3);
+    ok(Object.keys(Comp.DEFS.rele.RELES).length === 15, 'SRD 3–48 V e SLA 5–48 V');
+    const peg = (m) => PF_.pegada({ id: 'K1', tipo: 'rele', pos: [0, 0], rot: 0, props: { modelo: m } }, L);
+    ok(peg('SRD-12VDC-SL-C').pads.length === 5 && peg('SLA-24VDC-SL-C').pads.length === 6, 'furos');
+    ok(peg('SLA-24VDC-SL-C').pads.filter((p) => p.pino === 2).length === 2, 'dois comuns no SLA');
+});
+teste('Relé com transistor e diodo de roda livre (BV do 1N4007) liga sem pico falso na partida', () => {
+    const L = lib(), it = PRONTOS.find((p) => p.nome.startsWith('Acionamento de relé')), box = SC.instanciar(it, [0, 0], 'SC1');
+    box.interno.els.find((e) => e.tipo === 'rele').props.modelo = 'SRD-24VDC-SL-C';
+    const ps = Comp.pinos(box, L), T = (id, p, V) => ({ id, tipo: 'trilho', pos: p, rot: 0, props: Object.assign({}, Comp.DEFS.trilho.props, { V: String(V) }) });
+    const net = Circuito.construir(SC.achatar([box, T('V1', ps[0], 12), T('V2', ps[1], 3.3), { id: 'G', tipo: 'terra', pos: ps[2], rot: 0, props: {} }], L), L);
+    const m = new Motor(net); let imax = 0;
+    for (let i = 0; i < 4000; i++) { m.passo(5e-6); imax = Math.max(imax, Math.abs(m.prim('SC1.K1').i)); }
+    ok(imax < 0.01, 'pico na bobina ' + imax); ok(!m.prim(net.papeis['SC1.K1'].rele).ligado, 'bobina de 24 V com 12 V não liga'); ok(m.naoConvergiu === 0, 'convergiu');
+});
+teste('CIs das aulas: LM358, LM324, 555 astável, CD4066 e ULN2003/ULN2803', () => {
+    let c = simularCI('LM358', (P, T) => [T('V1', P('VCC'), 12), { id: 'G', tipo: 'terra', pos: P('GND'), rot: 0, props: {} }, T('V2', P('INA+'), 2), { id: 'W', tipo: 'fio', p: [P('INA-'), [P('INA-')[0] - 32, P('INA-')[1]]], props: { R: '0' } }, { id: 'RF', tipo: 'resistor', p: [[P('INA-')[0] - 32, P('INA-')[1]], [P('OUTA')[0] - 32, P('OUTA')[1]]], props: { R: '10k' } }, { id: 'W2', tipo: 'fio', p: [[P('OUTA')[0] - 32, P('OUTA')[1]], P('OUTA')], props: { R: '0' } }], 2000, 1e-6);
+    c.rodar(); perto(c.v('OUTA'), 2, 0.01, 'seguidor LM358');
+    c = simularCI('LM324', (P, T) => [T('V1', P('VCC'), 5), { id: 'G', tipo: 'terra', pos: P('GND'), rot: 0, props: {} }, T('V2', P('IN1+'), 4.5), T('V3', P('IN1-'), 0)], 2000, 1e-6);
+    c.rodar(); perto(c.v('OUT1'), 3.6, 0.2, 'saturação em VCC − 1,5 V');
+    // 555: RA = 1 k, RB = 10 k, C = 100 nF → f = 1,44/((RA + 2RB)C) ≈ 686 Hz
+    c = simularCI('LM555', (P, T) => {
+        const g = (id, p) => ({ id, tipo: 'terra', pos: p, rot: 0, props: {} }), tr = P('TRIG'), ct = P('CTRL');
+        return [T('V1', P('VCC'), 9), T('V2', P('RESET'), 9), g('G1', P('GND')), { id: 'RA', tipo: 'resistor', p: [P('VCC'), P('DIS')], props: { R: '1k' } }, { id: 'RB', tipo: 'resistor', p: [P('DIS'), P('THR')], props: { R: '10k' } },
+            { id: 'W', tipo: 'fio', p: [P('THR'), tr], props: { R: '0' } }, { id: 'C1', tipo: 'capacitor', p: [tr, [tr[0] - 64, tr[1]]], props: { C: '100n' } }, g('G2', [tr[0] - 64, tr[1]]),
+            { id: 'C2', tipo: 'capacitor', p: [ct, [ct[0] - 64, ct[1] + 16]], props: { C: '10n' } }, g('G3', [ct[0] - 64, ct[1] + 16])];
+    }, 20000, 2e-6);
+    const bordas = []; let ant = 0; c.rodar((i, v) => { const o = v('OUT'); if (o > 4.5 && ant <= 4.5) bordas.push(i * 2e-6); ant = o; });
+    const T = (bordas[bordas.length - 1] - bordas[1]) / (bordas.length - 2); perto(1 / T, 686, 30, '555 f');
+    c = simularCI('CD4066', (P, T) => [T('V1', P('VDD'), 5), { id: 'G', tipo: 'terra', pos: P('VSS'), rot: 0, props: {} }, T('V2', P('A1'), 2), T('V3', P('C1'), 5), T('V4', P('A2'), 2), T('V5', P('C2'), 0),
+        { id: 'R1', tipo: 'resistor', p: [P('B1'), [P('B1')[0] - 64, P('B1')[1]]], props: { R: '10k' } }, { id: 'G1', tipo: 'terra', pos: [P('B1')[0] - 64, P('B1')[1]], rot: 0, props: {} },
+        { id: 'R2', tipo: 'resistor', p: [P('B2'), [P('B2')[0] - 64, P('B2')[1]]], props: { R: '10k' } }, { id: 'G2', tipo: 'terra', pos: [P('B2')[0] - 64, P('B2')[1]], rot: 0, props: {} }], 500, 1e-6);
+    c.rodar(); perto(c.v('B1'), 2 * 10000 / 10125, 0.02, 'chave fechada'); ok(Math.abs(c.v('B2')) < 0.01, 'chave aberta');
+    ['ULN2003', 'ULN2803'].forEach((u) => {
+        c = simularCI(u, (P, T) => [T('V1', P('COM'), 12), { id: 'G', tipo: 'terra', pos: P('GND'), rot: 0, props: {} }, T('V2', P('IN1'), 3.3), { id: 'RL', tipo: 'resistor', p: [P('OUT1'), [P('OUT1')[0] + 64, P('OUT1')[1]]], props: { R: '120' } }, T('V3', [P('OUT1')[0] + 64, P('OUT1')[1]], 12)], 500, 1e-6);
+        c.rodar(); ok(c.v('OUT1') > 0.5 && c.v('OUT1') < 1.2, `${u} satura com 3,3 V: ${c.v('OUT1')}`);
+    });
+    const L = lib(); [['LM358', 'DIP-8'], ['LM324', 'DIP-14'], ['LM555', 'DIP-8'], ['CD4066', 'DIP-14'], ['ULN2003', 'DIP-16'], ['ULN2803', 'DIP-18']].forEach(([m, e]) => {
+        const pg = PF_.pegada({ id: 'U1', tipo: 'caixa', pos: [0, 0], rot: 0, props: { modelo: m } }, L); ok(pg && pg.enc === e && pg.pads.length === +e.slice(4), m + ' ' + (pg && pg.enc));
+    });
+});
+
 // ---------------------------------------------------------------- ngspice (assíncrono, roda o netlist exportado)
 let passou = 0;
 TESTES.forEach((t) => {

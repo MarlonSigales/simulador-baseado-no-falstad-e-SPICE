@@ -69,7 +69,8 @@
         try { peg = PF.pegada(el, lib); } catch (e) { peg = null; }
         const num = {};
         const extras = [];
-        if (peg) peg.pads.forEach((p, i) => { if (typeof p.pino === 'number') { if (num[p.pino] === undefined) num[p.pino] = numPad(p, i); } else extras.push({ nome: String(p.rotulo || p.pino || 'NC'), num: numPad(p, i), gnd: p.pino === 'GND' }); });
+        const duplos = []; // furos a mais do mesmo pino (os dois comuns do relé SLA): pinos empilhados no símbolo
+        if (peg) peg.pads.forEach((p, i) => { if (typeof p.pino === 'number') { if (num[p.pino] === undefined) num[p.pino] = numPad(p, i); else duplos.push({ pino: p.pino, num: numPad(p, i) }); } else extras.push({ nome: String(p.rotulo || p.pino || 'NC'), num: numPad(p, i), gnd: p.pino === 'GND' }); });
         const usados = new Set(Object.values(num));
         let k = 1;
         const lista = ps.map((p, i) => {
@@ -77,7 +78,7 @@
             if (n === undefined) { while (usados.has(String(k))) k++; n = String(k); usados.add(n); }
             return { pt: p, nome: nomes[i] || '', num: n };
         });
-        return { lista, extras, peg };
+        return { lista, extras, peg, duplos };
     }
 
     // ------------------------------------------------------------------ símbolos
@@ -204,6 +205,7 @@
         pontas.forEach((p, i) => {
             const ang = p.dx > 0 ? 0 : p.dx < 0 ? 180 : p.dy > 0 ? 270 : 90;
             pinoS(p.x, p.y, ang, comp, info.lista[i].nome, info.lista[i].num, false);
+            (info.duplos || []).filter((x) => x.pino === i).forEach((x) => pinoS(p.x, p.y, ang, comp, info.lista[i].nome, x.num, true));
         });
         return { def: corpoSimbolo(nome, graf, pinos, false), ancora, fios, extrasAbs, pinosAbs: info.lista.map((p) => [p.pt[0] * MM, p.pt[1] * MM]), ret: [x0, y0, x1, y1 + (info.extras.length ? comp + 1.27 : 0)] };
     }
@@ -288,7 +290,7 @@
                 const [ax, ay] = s.ancora;
                 const valor = valorDe(el, info.peg);
                 const bordo = naPlaca ? naPlaca.has(idPlano) : true;
-                const pinosTxt = info.lista.map((p) => `(pin ${q(p.num)} (uuid ${q(novoUuid())}))`).concat(info.extras.map((p) => `(pin ${q(p.num)} (uuid ${q(novoUuid())}))`)).join(' ');
+                const pinosTxt = info.lista.map((p) => `(pin ${q(p.num)} (uuid ${q(novoUuid())}))`).concat((info.duplos || []).map((p) => `(pin ${q(p.num)} (uuid ${q(novoUuid())}))`), info.extras.map((p) => `(pin ${q(p.num)} (uuid ${q(novoUuid())}))`)).join(' ');
                 // posição dos textos: acima/abaixo; bipolo vertical, à direita; caixa, fora do retângulo
                 let pr = [ax, ay - 3.2, ''], pv = [ax, ay + 3.2, ''];
                 if (s.textos === 'direita') { pr = [ax + 2.54, ay - 1.27, ' (justify left)']; pv = [ax + 2.54, ay + 1.27, ' (justify left)']; }
@@ -426,12 +428,24 @@ ${prefixo ? '' : `  (sheet_instances (path "/" (page "1")))\n`})
         placa.trilhas.forEach((t) => rede(t.rede));
         (placa.barras || []).forEach((b) => rede(b.rede)); Object.values(placa.faixas || {}).forEach(rede);
         const refs = (esq && esq.refs) || {};
-        const out = [];
+        const out = [], desvios = [];
         placa.pecas.forEach((pc) => {
             if (pc.x === null || pc.fora) return;
             const ref = refs[pc.ref] || pc.ref;
             const baixo = pc.face === 'baixo', L = baixo ? 'B' : 'F';
-            const furos = pc.peg.pads.map((p, i) => { const [dx, dy] = PF.girarPad(p.dx, p.dy, pc.rot); return { p, n: numPad(p, i), x: X(pc.x + dx), y: Y(pc.y + dy) }; });
+            // pegada com a posição exata dos pinos em mm (relés): a placa do KiCad usa a medida real, em volta do furo do pino de referência
+            const exato = pc.peg.pads.every((p) => p.mm), ref0 = exato && pc.peg.pads.find((p) => p.mm[0] === 0 && p.mm[1] === 0);
+            const furos = pc.peg.pads.map((p, i) => {
+                if (exato && ref0) {
+                    const [gx, gy] = PF.girarPad(ref0.dx, ref0.dy, pc.rot), [mx2, my2] = PF.girarPad(p.mm[0], p.mm[1], pc.rot), [dx, dy] = PF.girarPad(p.dx, p.dy, pc.rot);
+                    const f = { p, n: numPad(p, i), x: r4(X(pc.x + gx) + mx2), y: r4(Y(pc.y + gy) + my2) };
+                    // a trilha da placa perfurada chega no furo da grade: um trecho curto leva até o pino real
+                    const g = [X(pc.x + dx), Y(pc.y + dy)];
+                    if (p.rede && Math.hypot(g[0] - f.x, g[1] - f.y) > 0.01) desvios.push({ de: g, para: [f.x, f.y], rede: p.rede, grade: `${pc.x + dx},${pc.y + dy}` });
+                    return f;
+                }
+                const [dx, dy] = PF.girarPad(p.dx, p.dy, pc.rot); return { p, n: numPad(p, i), x: X(pc.x + dx), y: Y(pc.y + dy) };
+            });
             const [ax, ay] = [furos[0].x, furos[0].y];
             const e = PF.extensao(pc.peg, pc.rot);
             const bx0 = X(pc.x + e.x0) - 1.2, bx1 = X(pc.x + e.x1) + 1.2, by0 = Y(pc.y + e.y0) - 1.2, by1 = Y(pc.y + e.y1) + 1.2;
@@ -451,7 +465,7 @@ ${prefixo ? '' : `  (sheet_instances (path "/" (page "1")))\n`})
                     txt('value', valor, (bx0 + bx1) / 2, by1 + 1.2, Lc + '.Fab'),
                     ln2(bx0, by0, bx1, by0, sk2), ln2(bx1, by0, bx1, by1, sk2), ln2(bx1, by1, bx0, by1, sk2), ln2(bx0, by1, bx0, by0, sk2),
                     ln2(bx0 - m, by0 - m, bx1 + m, by0 - m, cy2, 0.05), ln2(bx1 + m, by0 - m, bx1 + m, by1 + m, cy2, 0.05), ln2(bx1 + m, by1 + m, bx0 - m, by1 + m, cy2, 0.05), ln2(bx0 - m, by1 + m, bx0 - m, by0 - m, cy2, 0.05)
-                ].concat(furos.map(({ p, n, x, y }) => `(pad ${q(n)} thru_hole ${n === '1' ? 'rect' : 'circle'} (at ${R(x, y)}) (size 1.8 1.8) (drill 1) (layers "*.Cu" "*.Mask")${!lib && p.rede ? ` (net ${rede(p.rede)} ${q(p.rede)})` : ''} (pinfunction ${q(p.rotulo || '')}) (pintype "passive") (tstamp ${q(novoUuid())}))`)).join('\n    ');
+                ].concat(furos.map(({ p, n, x, y }) => `(pad ${q(n)} thru_hole ${n === '1' ? 'rect' : 'circle'} (at ${R(x, y)}) (size ${r4(Math.max(1.8, (p.furo || 1) + 0.9))} ${r4(Math.max(1.8, (p.furo || 1) + 0.9))}) (drill ${p.furo || 1}) (layers "*.Cu" "*.Mask")${!lib && p.rede ? ` (net ${rede(p.rede)} ${q(p.rede)})` : ''} (pinfunction ${q(p.rotulo || '')}) (pintype "passive") (tstamp ${q(novoUuid())}))`)).join('\n    ');
             };
             if (modulos) modulos[ref + '.kicad_mod'] = `(footprint ${q(ref)} (version 20221018) (generator simulador_falstad_spice) (layer "F.Cu")
   (descr ${q(pc.peg.enc || '')})
@@ -473,6 +487,11 @@ ${prefixo ? '' : `  (sheet_instances (path "/" (page "1")))\n`})
                 if (a[0] === b[0] && a[1] === b[1]) continue;
                 out.push(`(segment (start ${X(a[0])} ${Y(a[1])}) (end ${X(b[0])} ${Y(b[1])}) (width ${larg}) (layer ${q(camada)}) (net ${rede(t.rede)}) (tstamp ${q(novoUuid())}))`);
             }
+        });
+        // pinos fora da grade (relés): trecho da ponta da trilha (furo da grade) até o pino, na camada em que a trilha chega
+        desvios.forEach((dv) => {
+            const toca = (camadaTop) => placa.trilhas.some((t) => (t.camada === 'top') === camadaTop && t.rede === dv.rede && t.pontos.some((pt) => `${pt[0]},${pt[1]}` === dv.grade));
+            [['B.Cu', toca(false) || !toca(true)], ['F.Cu', toca(true)]].forEach(([camada, usa]) => { if (usa) out.push(`(segment (start ${dv.de[0]} ${dv.de[1]}) (end ${dv.para[0]} ${dv.para[1]}) (width 0.8) (layer ${q(camada)}) (net ${rede(dv.rede)}) (tstamp ${q(novoUuid())}))`); });
         });
         // barramentos de alimentação nas bordas (placa com faixas) e as ligações até eles, como no Gerber
         (placa.barras || []).forEach((br) => { const [i, j] = br.furo; const [i2, j2] = br.lado === 'cima' ? [i, -2] : br.lado === 'baixo' ? [i, placa.M + 1] : br.lado === 'esq' ? [-2, j] : [placa.N + 1, j]; out.push(`(segment (start ${X(i)} ${Y(j)}) (end ${X(i2)} ${Y(j2)}) (width 1) (layer "B.Cu") (net ${rede(br.rede)}) (tstamp ${q(novoUuid())}))`); });

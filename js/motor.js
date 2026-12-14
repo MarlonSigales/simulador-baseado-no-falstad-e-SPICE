@@ -237,11 +237,12 @@
         tensao(no) { return this.v(no); }
 
         /** Avança um passo dt. Devolve true se resolveu. */
-        passo(dt) {
+        passo(dt, prof = 0) {
             const t1 = this.t + dt;
             const n = this.n;
             if (n === 0) { this.t = t1; return true; }
             let convergiu = false;
+            if (this.naoLineares) { if (!this.x0 || this.x0.length !== this.x.length) this.x0 = new Float64Array(this.x.length); this.x0.set(this.x); }
             for (let it = 0; it < (this.naoLineares ? MAX_ITER : 1); it++) {
                 this.montar(dt, t1, it);
                 const A = this.A, b = this.b;
@@ -272,6 +273,13 @@
                 }
                 this.x.set(b);
                 if (!this.naoLineares || (it > 0 && perto)) { convergiu = true; break; }
+            }
+            // Newton não convergiu (ex.: transistor ligando com indutor): refaz o passo em duas metades, até 4 vezes
+            // (passo/16), em vez de aceitar uma solução errada que pode disparar um relé ou um diodo de ruptura
+            if (!convergiu && prof < 4 && dt > 1e-12) {
+                this.x.set(this.x0);
+                const ok = this.passo(dt / 2, prof + 1);
+                return this.passo(dt / 2, prof + 1) && ok;
             }
             if (!convergiu) this.naoConvergiu++;
             this.aceitar(dt, t1);
@@ -429,8 +437,9 @@
             let vd = this.v(p) - this.v(q);
             const vcrit = nvt * Math.log(nvt / (Math.SQRT2 * m.IS));
             vd = pnjlim(vd, e.vd, nvt, vcrit);
-            if (isFinite(m.BV) && vd < -m.BV + 5 * nvt && e.vd < -m.BV) {
-                // limita também na ruptura (espelhado)
+            if (isFinite(m.BV) && vd < Math.min(0, -m.BV + 10 * nvt)) {
+                // limita também na ruptura (espelhado, como no SPICE): sem isso, um salto de iteração para muito abaixo de −BV
+                // dava exp(80) na condutância e a matriz ficava singular (diodo de roda livre com BV ao ligar um relé)
                 const vr = -vd - m.BV, vro = -e.vd - m.BV;
                 vd = -(m.BV + pnjlim(vr, vro, nvt, vcrit));
             }

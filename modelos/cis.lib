@@ -1,0 +1,112 @@
+* © 2026 Simulador de Circuitos (Falstad + SPICE) — Marlon Sigales.
+* Circuitos integrados das aulas (amp-ops, 555, chave analógica, drivers Darlington): modelos comportamentais escritos para
+* este simulador a partir dos valores típicos das folhas de dados (TI/ON/ST). Servem para estudar o circuito; para projeto,
+* confira na folha de dados do fabricante. A ordem dos pinos do .subckt é a dos pinos físicos (DIP, vista de cima).
+
+* ---------------- Amp-op de alimentação simples (um canal do LM358/LM324)
+* GBW ~1 MHz, saída de ~0 V a VCC − 1,5 V, entrada até 0 V
+.subckt LM358_CANAL INP INM VCC VEE OUT
+RIN INP INM 10MEG
+G1 VEE N1 INP INM 1m
+R1 N1 VEE 100MEG
+C1 N1 VEE 159p
+VP VCC NA 2.1
+VN NB VEE 0.72
+D1 N1 NA DLM
+D2 NB N1 DLM
+E1 N2 VEE N1 VEE 1
+ROUT N2 OUT 50
+.model DLM D(IS=1e-15 N=1)
+.ends LM358_CANAL
+
+* LM358: dois amp-ops, alimentação simples de 3 a 32 V (ou ±1,5 a ±16 V)
+* encapsulamento: DIP-8 1 2 3 4 5 6 7 8 V+ no pino 8 e GND (V−) no pino 4
+.subckt LM358 OUTA INA- INA+ GND INB+ INB- OUTB VCC
+XA INA+ INA- VCC GND OUTA LM358_CANAL
+XB INB+ INB- VCC GND OUTB LM358_CANAL
+RQ VCC GND 7k
+.ends LM358
+
+* LM324: quatro amp-ops, alimentação simples de 3 a 32 V
+* encapsulamento: DIP-14 1 2 3 4 5 6 7 8 9 10 11 12 13 14 V+ no pino 4 e GND no pino 11
+.subckt LM324 OUT1 IN1- IN1+ VCC IN2+ IN2- OUT2 OUT3 IN3- IN3+ GND IN4+ IN4- OUT4
+X1 IN1+ IN1- VCC GND OUT1 LM358_CANAL
+X2 IN2+ IN2- VCC GND OUT2 LM358_CANAL
+X3 IN3+ IN3- VCC GND OUT3 LM358_CANAL
+X4 IN4+ IN4- VCC GND OUT4 LM358_CANAL
+RQ VCC GND 7k
+.ends LM324
+
+* ---------------- Temporizador 555
+* LM555/NE555: divisor 5k-5k-5k, comparadores em 2/3 e 1/3 de VCC (CTRL muda o 2/3), flip-flop SR, saída a VCC − 1,7 V,
+* descarga (DIS) a 10 Ω com a saída em 0; RESET abaixo de 0,7 V zera. Alimentação 4,5 a 16 V.
+* encapsulamento: DIP-8 1 2 3 4 5 6 7 8 ligue um capacitor de 10 nF do CTRL (5) ao GND
+.subckt LM555 GND TRIG OUT RESET CTRL THR DIS VCC
+R1 VCC CTRL 5k
+R2 CTRL N2 5k
+R3 N2 GND 5k
+BS NS GND V=((V(TRIG,GND)<V(N2,GND))&&(V(RESET,GND)>0.7))?1:0
+BR NR GND V=(((V(THR,GND)>V(CTRL,GND))&&(V(TRIG,GND)>V(N2,GND)))||(V(RESET,GND)<0.7))?1:0
+A1 NS NR 0 0 0 QB Q GND SRFLOP
+BO NOUT GND V=(V(Q,GND)>0.5)?(V(VCC,GND)-1.7):0.1
+RO NOUT OUT 10
+S1 DIS GND QB GND SWDIS
+RQ VCC GND 1.7k
+.model SWDIS SW(RON=10 ROFF=1G VT=0.5 VH=0.1)
+.ends LM555
+
+* ---------------- Chave analógica
+* CD4066: quatro chaves bilaterais; a chave fecha com o controle (C) acima da metade de VDD−VSS. Ron ~125 Ω (VDD 10 V).
+* encapsulamento: DIP-14 1 2 3 4 5 6 7 8 9 10 11 12 13 14 VDD no pino 14 e VSS no pino 7
+.subckt CD4066 A1 B1 B2 A2 C2 C3 VSS A3 B3 B4 A4 C4 C1 VDD
+RM1 VDD MID 1MEG
+RM2 MID VSS 1MEG
+S1 A1 B1 C1 MID SW4066
+S2 A2 B2 C2 MID SW4066
+S3 A3 B3 C3 MID SW4066
+S4 A4 B4 C4 MID SW4066
+RQ VDD VSS 10MEG
+.model SW4066 SW(RON=125 ROFF=1G VT=0 VH=0.05)
+.ends CD4066
+
+* ---------------- Drivers Darlington (relés, solenoides, motores de passo)
+* Um canal do ULN2003/ULN2803: 2,7 k na base, Darlington com 7,2 k e 3 k, diodo de roda livre da saída ao COM.
+* Saturação ~0,9 V a 100 mA; até 500 mA por canal e 50 V; fuga de saída representada por 10 MΩ.
+.subckt ULN_CANAL IN OUT GND COM
+R1 IN B1 2.7k
+R2 B1 GND 7.2k
+R3 B2 GND 3k
+Q1 OUT B1 B2 NPN_ULN
+Q2 OUT B2 GND NPN_ULN
+D1 OUT COM DULN
+RL OUT GND 10MEG
+.model NPN_ULN NPN(IS=1e-13 BF=150 BR=1 VAF=100)
+.model DULN D(IS=2.5n N=1.8 RS=0.05)
+.ends ULN_CANAL
+
+* ULN2003: 7 canais; entradas para lógica de 5 V (TTL/CMOS). Ligue o COM (9) na alimentação da carga.
+* encapsulamento: DIP-16 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 COM (9) na alimentação da carga
+.subckt ULN2003 IN1 IN2 IN3 IN4 IN5 IN6 IN7 GND COM OUT7 OUT6 OUT5 OUT4 OUT3 OUT2 OUT1
+X1 IN1 OUT1 GND COM ULN_CANAL
+X2 IN2 OUT2 GND COM ULN_CANAL
+X3 IN3 OUT3 GND COM ULN_CANAL
+X4 IN4 OUT4 GND COM ULN_CANAL
+X5 IN5 OUT5 GND COM ULN_CANAL
+X6 IN6 OUT6 GND COM ULN_CANAL
+X7 IN7 OUT7 GND COM ULN_CANAL
+RC COM GND 10MEG
+.ends ULN2003
+
+* ULN2803: 8 canais; entradas para lógica de 5 V. Ligue o COM (10) na alimentação da carga.
+* encapsulamento: DIP-18 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 COM (10) na alimentação da carga
+.subckt ULN2803 IN1 IN2 IN3 IN4 IN5 IN6 IN7 IN8 GND COM OUT8 OUT7 OUT6 OUT5 OUT4 OUT3 OUT2 OUT1
+X1 IN1 OUT1 GND COM ULN_CANAL
+X2 IN2 OUT2 GND COM ULN_CANAL
+X3 IN3 OUT3 GND COM ULN_CANAL
+X4 IN4 OUT4 GND COM ULN_CANAL
+X5 IN5 OUT5 GND COM ULN_CANAL
+X6 IN6 OUT6 GND COM ULN_CANAL
+X7 IN7 OUT7 GND COM ULN_CANAL
+X8 IN8 OUT8 GND COM ULN_CANAL
+RC COM GND 10MEG
+.ends ULN2803
