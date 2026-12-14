@@ -302,6 +302,19 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    aparece no topo e nas propriedades. Dentro de subcircuito a caixa explode junto ("QUEIMOU POR DENTRO"). Microcontrolador
    queimado pela alimentação também explode. Reiniciar ou mudar um valor troca o componente.
 
+102 [resolvido 14/12/2026] (Allan) Tamanhos das pegadas na placa: ao selecionar resistor, capacitor, eletrolítico, LED, diodo,
+   zener ou transistor aparece "Encapsulamento". Resistor 1/8 a 10 W e em pé (automático pela potência nominal); cerâmico
+   2,54/5,08 mm e poliéster 5 a 22,5 mm; eletrolítico Ø5 a Ø35 mm (automático pelo C × V); LED 3/5/8/10 mm; diodo DO-35/
+   DO-41/DO-201 (pelo modelo); transistor TO-92/TO-126/TO-220 (pelo modelo, com a pinagem de cada um). Vale para o Gerber
+   e o KiCad.
+103 [resolvido 14/12/2026] (Allan) Placa personalizada: "Personalizada (furos X × Y)" com a medida em cm (estima os furos,
+   passo 2,54 mm) e os furos editáveis — ex.: 10 × 5 cm = 38 × 19 furos.
+
+=== QA (14/12/2026, 27ª rodada)
+- 99 de 99 testes (novo: pegadas por potência/C×V/modelo, escolha manual, placa 10 × 5 cm = 38 × 19).
+- Playwright: placa personalizada 10 × 5 cm montada; R1 com Pn = 1 W sai com vão de 15,24 mm e troca para 2 W pela lista;
+  eletrolítico 2200 µF/25 V Ø16 mm; TIP120 em TO-220 (B-C-E); sem erros.
+
 === QA (14/12/2026, 26ª rodada)
 - 98 de 98 testes (novo: limites — resistor 1,44 W queima, 0,36 W só avisa, eletrolítico invertido, VGS do 2N7000).
 - Playwright: resistor de 100 Ω em 12 V, LED direto em 5 V e eletrolítico em −12 V explodem e ficam abertos, resistor de 1 k

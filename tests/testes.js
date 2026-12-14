@@ -1266,6 +1266,19 @@ teste('Danos: resistor acima de 2× a potência queima, entre 1× e 2× só avis
     r = roda({ id: 'M1', tipo: 'nmos', props: { modelo: '2N7000' } }, 1, 0.01, 1000, [0, 5, 25, 0]); ok(r && /VGS/.test(r.queima), 'porta');
 });
 
+teste('Placa perfurada: tamanho da pegada (resistor 1 W, eletrolítico pelo C×V, TO-220) e placa personalizada 10 × 5 cm', () => {
+    const PF = PF_, peg = (tipo, props, perfEnc) => PF.pegada({ id: 'X', tipo, props, perfEnc }, null);
+    ok(/1\/4 W/.test(peg('resistor', { R: '1k' }).enc) && peg('resistor', { R: '1k' }).pads[1].dx === 4, 'padrão 1/4 W');
+    ok(/1 W/.test(peg('resistor', { R: '10', Pn: '1' }).enc) && peg('resistor', { R: '10', Pn: '1' }).pads[1].dx === 6, 'Pn = 1 W → vão 15,24 mm');
+    ok(/5 W/.test(peg('resistor', { R: '10' }, '5W').enc), 'escolha manual');
+    ok(/Ø18/.test(peg('eletrolitico', { C: '4700u', Vn: '25' }).enc) && /Ø5 /.test(peg('eletrolitico', { C: '10u', Vn: '16' }).enc), 'eletrolítico pelo C × V');
+    ok(/TO-220/.test(peg('npn', { modelo: 'TIP120' }).enc) && /TO-126/.test(peg('npn', { modelo: 'BD139' }).enc) && /TO-220/.test(peg('npn', { modelo: '2N3904' }, 'TO-220').enc), 'transistores');
+    ok(peg('diodo', { modelo: '1N4148' }).enc === 'DO-35' && peg('diodo', { modelo: '1N5408' }).enc === 'DO-201', 'diodos');
+    ok(PF.furosNaMedida(100) === 38 && PF.furosNaMedida(50) === 19, 'furos pela medida');
+    const p = PF.montar([{ id: 'R1', tipo: 'resistor', p: [[0, 0], [64, 0]], props: { R: '1k' } }], lib(), { tamanho: 'pers', pers: { N: 38, M: 19, w: 100, h: 50 } });
+    ok(p.N === 38 && p.M === 19 && p.W === 100 && p.H === 50 && !p.barramentos, 'placa ' + p.N + '×' + p.M);
+});
+
 // ---------------------------------------------------------------- ngspice (assíncrono, roda o netlist exportado)
 let passou = 0;
 TESTES.forEach((t) => {

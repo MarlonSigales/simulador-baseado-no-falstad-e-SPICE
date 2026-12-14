@@ -108,11 +108,11 @@
             lista.forEach((el) => {
                 if (!DEFS[el.tipo]) return;
                 if (!prefixo && el.tipo !== 'subcircuito') { out.push(el); return; } // nível de cima: o próprio elemento
-                const c = mover(clonar(Object.assign({}, el, { interno: undefined, props: undefined, perf: undefined, perfRot: undefined, perfDesac: undefined, perfBorne: undefined })), off);
+                const c = mover(clonar(Object.assign({}, el, { interno: undefined, props: undefined, perf: undefined, perfRot: undefined, perfDesac: undefined, perfBorne: undefined, perfEnc: undefined })), off);
                 c.id = prefixo + el.id;
                 c.props = el.props; // mesmo objeto: o que a placa muda (fileiras, borne) fica no componente de dentro
                 // posição na placa perfurada: fica no elemento de dentro do subcircuito (vai junto no arquivo)
-                ['perf', 'perfRot', 'perfDesac', 'perfBorne'].forEach((k) => Object.defineProperty(c, k, { enumerable: true, configurable: true, get: () => el[k], set: (v) => { if (v === undefined) delete el[k]; else el[k] = v; } }));
+                ['perf', 'perfRot', 'perfDesac', 'perfBorne', 'perfEnc'].forEach((k) => Object.defineProperty(c, k, { enumerable: true, configurable: true, get: () => el[k], set: (v) => { if (v === undefined) delete el[k]; else el[k] = v; } }));
                 if (el.tipo !== 'subcircuito') { out.push(c); return; }
                 c.interno = el.interno; // a caixa precisa das portas para saber os pinos
                 out.push(c);

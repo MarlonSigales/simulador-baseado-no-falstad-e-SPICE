@@ -42,7 +42,14 @@
                     </div>
                     <div class="pf-lado">
                         <div class="pf-escolhas">
-                            <label class="campo"><span>Tamanho</span><select id="pf-tamanho">${Object.values(PF.TAMANHOS).map((t) => `<option value="${t.id}">${esc(t.nome)} — ${t.N} × ${t.M} furos</option>`).join('')}</select></label>
+                            <label class="campo"><span>Tamanho</span><select id="pf-tamanho">${Object.values(PF.TAMANHOS).map((t) => `<option value="${t.id}">${esc(t.nome)} — ${t.N} × ${t.M} furos</option>`).join('')}<option value="pers">Personalizada (furos X × Y)…</option></select></label>
+                            <div class="pf-pers" id="pf-pers" hidden>
+                                <label class="campo"><span>Medida X (cm)</span><input type="text" id="pf-pers-w" inputmode="decimal" placeholder="ex.: 10"></label>
+                                <label class="campo"><span>Medida Y (cm)</span><input type="text" id="pf-pers-h" inputmode="decimal" placeholder="ex.: 5"></label>
+                                <label class="campo"><span>Furos X</span><input type="number" id="pf-pers-n" min="4" max="200"></label>
+                                <label class="campo"><span>Furos Y</span><input type="number" id="pf-pers-m" min="4" max="200"></label>
+                                <small class="dica-campo">Digite a medida da sua placa: os furos são estimados (passo 2,54 mm); conte os furos da placa e corrija se for diferente.</small>
+                            </div>
                             <label class="campo"><span>Tipo</span><select id="pf-tipo"><option value="ilhas">ilhada (furos soltos, fios por baixo)</option><option value="tiras">stripboard (tiras de cobre)</option></select></label>
                         </div>
                         <div class="prop-botoes">
@@ -125,7 +132,10 @@
             // o Esc usado para sair de uma ferramenta não fecha a janela da placa
             d.addEventListener('cancel', (ev) => { if (this.engolirEsc || this.janela) { ev.preventDefault(); this.engolirEsc = false; } });
             const tela = $('#pf-tela');
-            d.addEventListener('change', (ev) => { const c = ev.target.dataset && ev.target.dataset.pfBorne; if (c) this.trocarBorne(c, ev.target.value); });
+            d.addEventListener('change', (ev) => {
+                const c = ev.target.dataset && ev.target.dataset.pfBorne; if (c) this.trocarBorne(c, ev.target.value);
+                if (ev.target.dataset && ev.target.dataset.pfEnc) this.trocarEnc(ev.target.value);
+            });
             tela.addEventListener('pointerdown', (ev) => this.baixo(ev));
             tela.addEventListener('wheel', (ev) => {
                 if (this.desenho && !ev.ctrlKey && !ev.metaKey) { // desenhando: a roda do mouse troca de face (como o J)
@@ -137,11 +147,36 @@
                 if (!ev.ctrlKey && !ev.metaKey) return; ev.preventDefault(); this.mudarZoom(this.zoom * (ev.deltaY < 0 ? 1.2 : 1 / 1.2), ev); }, { passive: false });
             try { Object.assign(this.op, JSON.parse(localStorage.getItem('sim-perfurada') || '{}')); } catch (e) { /* sem armazenamento */ }
             $('#pf-tamanho').value = this.op.tamanho; $('#pf-tipo').value = this.op.tipo;
+            // placa personalizada: medida em cm → furos estimados (editáveis)
+            this.op.pers = Object.assign({ N: 38, M: 19, w: 100, h: 50 }, this.op.pers || {});
+            const pers = () => {
+                $('#pf-pers').hidden = this.op.tamanho !== 'pers';
+                $('#pf-pers-w').value = String(this.op.pers.w / 10).replace('.', ','); $('#pf-pers-h').value = String(this.op.pers.h / 10).replace('.', ',');
+                $('#pf-pers-n').value = this.op.pers.N; $('#pf-pers-m').value = this.op.pers.M;
+            };
+            pers();
+            const guardarOp = () => { try { localStorage.setItem('sim-perfurada', JSON.stringify(this.op)); } catch (e) { /* sem armazenamento */ } };
+            [['w', 'N'], ['h', 'M']].forEach(([k, f]) => $('#pf-pers-' + k).addEventListener('change', (ev) => {
+                const cm = parseFloat(String(ev.target.value).replace(',', '.'));
+                if (!(cm > 0)) { pers(); return; }
+                this.op.pers[k] = cm * 10; this.op.pers[f] = PF.furosNaMedida(cm * 10);
+                pers(); guardarOp(); this.refazer(true);
+            }));
+            ['n', 'm'].forEach((k) => $('#pf-pers-' + k).addEventListener('change', (ev) => {
+                const n = Math.max(4, Math.min(200, parseInt(ev.target.value, 10) || 0));
+                if (!n) { pers(); return; }
+                this.op.pers[k.toUpperCase()] = n;
+                // a medida tem que caber os furos
+                const dim = k === 'n' ? 'w' : 'h'; if (this.op.pers[dim] < (n - 1) * PF.PASSO + 2) this.op.pers[dim] = Math.round(((n - 1) * PF.PASSO + 6) * 10) / 10;
+                pers(); guardarOp(); this.refazer(true);
+            }));
+            this.mostrarPers = pers;
             // fator de segurança da lista de materiais: no mínimo 25 % acima do calculado
             $('#pf-fs').addEventListener('change', (ev) => { const v = Math.max(25, parseFloat(String(ev.target.value).replace(',', '.')) || 25); ev.target.value = v; this.fs = 1 + v / 100; this.desenhar(); });
             ['tamanho', 'tipo'].forEach((k) => $('#pf-' + k).addEventListener('change', (ev) => {
                 this.op[k] = ev.target.value;
                 try { localStorage.setItem('sim-perfurada', JSON.stringify(this.op)); } catch (e) { /* sem armazenamento */ }
+                if (this.mostrarPers) this.mostrarPers();
                 this.refazer(true);
             }));
             tela.addEventListener('contextmenu', (ev) => {
@@ -184,7 +219,7 @@
             if (auto) this.app.perfLivres = null;
             this.livre = !!this.app.perfLivre;
             if (!this.livre) this.modo = 'mover'; else if (!this.modo) this.modo = 'trilha';
-            this.placa = PF.montar(els, this.app.lib, { auto, tamanho: this.op.tamanho, tipo: this.op.tipo, livre: this.livre, manuais: (this.livre ? this.app.perfLivres : this.app.perfTrilhas) || {}, desacoplar: this.desacoplar !== false });
+            this.placa = PF.montar(els, this.app.lib, { auto, tamanho: this.op.tamanho, pers: this.op.pers, tipo: this.op.tipo, livre: this.livre, manuais: (this.livre ? this.app.perfLivres : this.app.perfTrilhas) || {}, desacoplar: this.desacoplar !== false });
             const bl = document.querySelector('[data-pf="livre"]'); if (bl) { bl.textContent = '✎ Roteamento livre: ' + (this.livre ? 'sim' : 'não'); bl.classList.toggle('ativo', this.livre); }
             const bx = document.querySelector('[data-pf="livre-limpar"]'); if (bx) bx.hidden = !this.livre;
             // guarda as posições no circuito (vão junto no .json); borne no canto guarda o canto
@@ -255,10 +290,23 @@
                 <div class="pf-escolhas"><label class="campo"><span>Passo</span><select data-pf-borne="passo">${PASSOS.map(([v, t]) => `<option value="${v}" ${Math.abs(parseFloat(v) - pcB.peg.passoMm) < 1e-9 ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
                 ${this.placa.barramentos && pcB.peg.vias === 2 && pcB.peg.k === 2 ? `<label class="campo"><span>Canto</span><select data-pf-borne="canto"><option value="">fora do canto</option>${Object.entries(PF.CANTOS).map(([k, c]) => `<option value="${k}" ${pcB.canto === k ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label>` : ''}
                 <label class="campo"><span>Vias</span><select data-pf-borne="vias">${Array.from({ length: 12 - minV + 1 }, (_, i) => i + minV).map((n) => `<option value="${n}" ${n === pcB.peg.vias ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div></div>` : '';
-            $('#pf-fileiras').innerHTML = htmlBorne + mods.map((pc) => `<div class="pf-fileiras"><b>${esc(pc.ref)}</b> ${esc(pc.peg.valor)} — distância entre as fileiras:
+            // tamanho da pegada do componente selecionado (resistor 1 W, eletrolítico grande, TO-220...)
+            const pcE = this.placa.pecas.find((pc) => pc.ref === this.sel && pc.el && PF.opcoesEnc(pc.el));
+            const htmlEnc = pcE ? `<div class="pf-fileiras"><b>${esc(pcE.ref)}</b> tamanho da pegada${pcE.peg.encAuto ? ' <small>(automático pelo valor)</small>' : ''}:
+                <div class="pf-escolhas"><label class="campo"><span>Encapsulamento</span><select data-pf-enc="1"><option value="">automático (${esc((PF.opcoesEnc(pcE.el).find(([k]) => k === PF.encAuto(pcE.el)) || ['', ''])[1])})</option>${PF.opcoesEnc(pcE.el).map(([k, t]) => `<option value="${esc(k)}" ${pcE.el.perfEnc === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div></div>` : '';
+            $('#pf-fileiras').innerHTML = htmlEnc + htmlBorne + mods.map((pc) => `<div class="pf-fileiras"><b>${esc(pc.ref)}</b> ${esc(pc.peg.valor)} — distância entre as fileiras:
                 <div class="prop-botoes">${pc.peg.larguras.map((l) => `<button type="button" class="btn btn-sm ${l === pc.peg.largura ? 'btn-primary' : 'btn-secondary'}" data-pf="fileiras" data-ref="${esc(pc.ref)}" data-larg="${l}">${(l / 10).toFixed(1).replace('.', ',')}" (${(l * 2.54).toFixed(2).replace('.', ',')} mm)</button>`).join('')}</div></div>`).join('');
         },
         /** Muda o passo ou o número de vias do borne selecionado (componente Borne ou o borne de uma fonte). */
+        /** Muda o tamanho da pegada do componente selecionado ("" = automático pelo valor). */
+        trocarEnc(valor) {
+            const pc = this.placa.pecas.find((p) => p.ref === this.sel);
+            if (!pc || !pc.el) return;
+            this.app.antes();
+            if (valor) pc.el.perfEnc = valor; else { pc.el.perfEnc = undefined; delete pc.el.perfEnc; }
+            pc.el.perf = undefined; delete pc.el.perf; // tamanho mudou: posição nova
+            this.refazer();
+        },
         trocarBorne(campo, valor) {
             const pc = this.placa.pecas.find((p) => p.ref === this.sel);
             if (!pc) return;

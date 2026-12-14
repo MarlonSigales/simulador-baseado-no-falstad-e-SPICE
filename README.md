@@ -99,6 +99,13 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
 - "Meus subcircuitos" ficam no navegador; exporte/importe o .json para levar a outro computador.
 - Rótulos de nó e terra dentro da caixa são globais (como no KiCad).
 
+## Tamanho das pegadas e placa personalizada
+
+- Na janela da placa, com uma peça selecionada, "Encapsulamento" troca o tamanho: resistor de 1/8 a 10 W (automático pela
+  potência nominal), capacitor cerâmico/poliéster, eletrolítico de Ø5 a Ø35 mm (automático pelo C × V), LED de 3 a 10 mm,
+  diodo DO-35/DO-41/DO-201 e transistor TO-92/TO-126/TO-220 (pelo modelo).
+- Tamanho "Personalizada": digite a medida da placa em cm (os furos são estimados) e corrija a quantidade de furos X × Y.
+
 ## Componentes que queimam
 
 Com **Queimar** marcado (barra de cima), um componente fora da faixa de operação explode no desenho, sai do circuito

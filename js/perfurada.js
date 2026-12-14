@@ -27,6 +27,18 @@
     [['2x8', 20, 80, 8, 28], ['3x7', 30, 70, 10, 24], ['4x6', 40, 60, 14, 20], ['5x7', 50, 70, 18, 24], ['7x9', 70, 90, 24, 30],
         ['8x12', 80, 120, 28, 42, true], ['9x15', 90, 150, 32, 56, true], ['10x10', 100, 100, 34, 34, false, true], ['10x15', 100, 150, 36, 56, true], ['12x18', 120, 180, 44, 68, true]]
         .forEach(([id, w, h, N, M, confira, barramentos]) => { TAMANHOS[id] = { id, w, h, N, M, barramentos: !!barramentos, nome: `${w / 10} × ${h / 10} cm${barramentos ? ' (com barramentos)' : ''}${confira ? ' — confira os furos' : ''}` }; });
+    /**
+     * Placa personalizada: furos X × Y escolhidos (passo 2,54 mm); a medida, se não for dada, é a dos furos mais 3 mm de
+     * margem de cada lado. Sem barramentos.
+     */
+    function personalizada(pers) {
+        const N = Math.max(4, Math.min(200, parseInt(pers && pers.N, 10) || 20)), M = Math.max(4, Math.min(200, parseInt(pers && pers.M, 10) || 20));
+        const w = parseFloat(pers && pers.w) > 0 ? parseFloat(pers.w) : Math.round(((N - 1) * PASSO + 6) * 10) / 10;
+        const h = parseFloat(pers && pers.h) > 0 ? parseFloat(pers.h) : Math.round(((M - 1) * PASSO + 6) * 10) / 10;
+        return { id: 'pers', w: Math.max(w, (N - 1) * PASSO + 2), h: Math.max(h, (M - 1) * PASSO + 2), N, M, barramentos: false, nome: `personalizada ${String(w / 10).replace('.', ',')} × ${String(h / 10).replace('.', ',')} cm` };
+    }
+    /** Furos que cabem numa medida (mm), com ~2 mm de margem em cada borda. */
+    const furosNaMedida = (mm) => Math.max(1, Math.floor((mm - 4) / PASSO) + 1);
     const comprimento = (ps) => ps.reduce((a, p, i) => (i ? a + Math.abs(p[0] - ps[i - 1][0]) + Math.abs(p[1] - ps[i - 1][1]) : 0), 0);
     /*
      * Barramentos (como na placa 10-10 comum): 4 faixas de cobre, uma em cada lado, fora da matriz. Cada faixa tem um furo em
@@ -122,17 +134,72 @@
         const b = el.perfBorne || {}, vias = Math.max(pinos.length, parseInt(b.vias, 10) || pinos.length), passo = parseFloat(b.passo) || 5.08;
         return Object.assign(bornePeg(vias, passo, pinos, rotulos), { valor });
     }
+    /*
+     * Tamanhos das pegadas (encapsulamentos). Cada tipo tem uma lista [id, rótulo, vão em furos, corpo]; a escolha fica em
+     * el.perfEnc (janela da placa) e, sem escolha, vem do valor do componente: potência nominal do resistor, C × V do
+     * eletrolítico, modelo do diodo e do transistor. Medidas dos corpos: típicas de catálogo (mm → furos de 2,54 mm).
+     */
+    const MM = (mm) => mm / PASSO;
+    // resistor axial: vão (furos), comprimento e diâmetro do corpo (mm)
+    const ENC_RES = [['1/8W', '1/8 W — 3,5 × 1,8 mm, vão 7,62 mm', 3, 3.5, 1.8], ['1/4W', '1/4 W — 6,3 × 2,5 mm, vão 10,16 mm', 4, 6.3, 2.5], ['1/2W', '1/2 W — 9 × 3,2 mm, vão 12,7 mm', 5, 9, 3.2],
+        ['1W', '1 W — 11 × 4,5 mm, vão 15,24 mm', 6, 11, 4.5], ['2W', '2 W — 15 × 5 mm, vão 20,32 mm', 8, 15, 5], ['3W', '3 W — 17 × 6 mm, vão 22,86 mm', 9, 17, 6], ['5W', '5 W cerâmico — 22 × 9,5 mm, vão 27,94 mm', 11, 22, 9.5],
+        ['10W', '10 W cerâmico — 48 × 9,5 mm, vão 53,34 mm', 21, 48, 9.5], ['vert', 'em pé (vertical) — vão 2,54 mm', 1, 0, 2.5]];
+    // capacitor cerâmico / poliéster: vão (furos), largura × espessura do corpo (mm)
+    const ENC_CAP = [['d2.5', 'disco cerâmico, vão 2,54 mm', 1, 4, 2.5], ['d5', 'disco cerâmico, vão 5,08 mm', 2, 5, 2.5], ['p5', 'poliéster, vão 5 mm (7,2 × 3,5)', 2, 7.2, 3.5],
+        ['p7.5', 'poliéster, vão 7,5 mm (10 × 4,5)', 3, 10, 4.5], ['p10', 'poliéster, vão 10 mm (13 × 5)', 4, 13, 5], ['p15', 'poliéster, vão 15 mm (18 × 7)', 6, 18, 7], ['p22.5', 'poliéster, vão 22,5 mm (26,5 × 9)', 9, 26.5, 9]];
+    // eletrolítico radial: diâmetro (mm), vão (furos)
+    const ENC_ELE = [['5', 'Ø5 mm, vão 2 mm', 5, 1], ['6.3', 'Ø6,3 mm, vão 2,5 mm', 6.3, 1], ['8', 'Ø8 mm, vão 3,5 mm', 8, 1], ['10', 'Ø10 mm, vão 5 mm', 10, 2], ['12.5', 'Ø12,5 mm, vão 5 mm', 12.5, 2],
+        ['16', 'Ø16 mm, vão 7,5 mm', 16, 3], ['18', 'Ø18 mm, vão 7,5 mm', 18, 3], ['22', 'Ø22 mm (snap-in), vão 10 mm', 22, 4], ['25', 'Ø25 mm (snap-in), vão 10 mm', 25, 4], ['30', 'Ø30 mm (snap-in), vão 10 mm', 30, 4], ['35', 'Ø35 mm (snap-in), vão 10 mm', 35, 4]];
+    const ENC_LED = [['3', 'LED 3 mm', 3], ['5', 'LED 5 mm', 5], ['8', 'LED 8 mm', 8], ['10', 'LED 10 mm', 10]];
+    const ENC_DIO = [['DO-35', 'DO-35 (1N4148) — vão 7,62 mm', 3, 3.8, 1.9], ['DO-41', 'DO-41 (1N4007, 1N5819) — vão 10,16 mm', 4, 5.2, 2.7], ['DO-201', 'DO-201AD (1N5408, 1N5822) — vão 15,24 mm', 6, 9.5, 5.3]];
+    const ENC_TR = [['TO-92', 'TO-92'], ['TO-126', 'TO-126 (BD139/140)'], ['TO-220', 'TO-220 (TIP, IRF)']];
+    /** Opções de tamanho da pegada de um componente (para a janela da placa), ou null. */
+    function opcoesEnc(el) {
+        const L = { resistor: ENC_RES, capacitor: ENC_CAP, eletrolitico: ENC_ELE, led: ENC_LED, diodo: ENC_DIO, zener: ENC_DIO, npn: ENC_TR, pnp: ENC_TR, nmos: ENC_TR, pmos: ENC_TR }[el.tipo];
+        return L ? L.map((x) => [x[0], x[1]]) : null;
+    }
+    function encAuto(el) {
+        const p = el.props || {}, m = String(p.modelo || '').toUpperCase();
+        switch (el.tipo) {
+            case 'resistor': { const w = S.valor(String(p.Pn || '0.25')); return w <= 0.125 ? '1/8W' : w <= 0.25 ? '1/4W' : w <= 0.5 ? '1/2W' : w <= 1 ? '1W' : w <= 2 ? '2W' : w <= 3 ? '3W' : w <= 5 ? '5W' : '10W'; }
+            case 'capacitor': return 'd5';
+            case 'eletrolitico': { // pelo produto C × V (µF·V), como nos catálogos de alumínio de uso geral
+                const cv = S.valor(String(p.C || '100u')) * 1e6 * (S.valor(String(p.Vn || '25')) || 25);
+                return cv <= 500 ? '5' : cv <= 3000 ? '6.3' : cv <= 6000 ? '8' : cv <= 15000 ? '10' : cv <= 30000 ? '12.5' : cv <= 60000 ? '16' : cv <= 130000 ? '18' : cv <= 260000 ? '22' : cv <= 500000 ? '25' : cv <= 900000 ? '30' : '35';
+            }
+            case 'led': return '5';
+            case 'diodo': case 'zener': return /^1N(4148|914)|^1N47|^BZX|^1N52/.test(m) || el.tipo === 'zener' && !/^1N53/.test(m) ? 'DO-35' : /^1N54|^1N58(2|3)|^1N53/.test(m) ? 'DO-201' : 'DO-41';
+            case 'npn': case 'pnp': return /^TIP|^2N3055|^MJE/.test(m) ? 'TO-220' : /^BD1[34]/.test(m) ? 'TO-126' : 'TO-92';
+            case 'nmos': case 'pmos': return /2N7000|BS170|BS250|TP06|VP0|BSS/.test(m) ? 'TO-92' : 'TO-220';
+            default: return null;
+        }
+    }
+    const encDe = (el) => { const o = opcoesEnc(el); const e = el.perfEnc; return o && e && o.some(([k]) => k === e) ? e : encAuto(el); };
+    /** Axial: vão em furos, corpo comprimento × diâmetro (mm); vão 1 = em pé. */
+    function axialEnc(span, compMm, diaMm, pinos, rot) {
+        if (span <= 1) return { pads: [pad(0, 0, pinos[0], rot && rot[0]), pad(1, 0, pinos[1], rot && rot[1])], corpo: { t: 'circ', cx: 0, cy: 0, r: MM(diaMm) / 2 + 0.05 } };
+        const c = MM(compMm) / 2, r = MM(diaMm) / 2;
+        return { pads: [pad(0, 0, pinos[0], rot && rot[0]), pad(span, 0, pinos[1], rot && rot[1])], corpo: { t: 'rect', x0: span / 2 - c, y0: -r, x1: span / 2 + c, y1: r } };
+    }
     function pegada(el, lib) {
+        const pg = pegadaBase(el, lib);
+        if (pg && opcoesEnc(el)) { pg.encId = encDe(el); pg.encAuto = !el.perfEnc || el.perfEnc === encAuto(el); }
+        return pg;
+    }
+    function pegadaBase(el, lib) {
         const d = C.DEFS[el.tipo], p = el.props || {};
         const v = (x, u) => S.formatar(S.valor(x), u).replace(' ', '');
         switch (el.tipo) {
-            case 'resistor': return Object.assign(axial(4, [0, 1]), { valor: v(p.R, 'Ω'), enc: 'axial 10 mm' });
+            case 'resistor': { const e = ENC_RES.find((x) => x[0] === encDe(el)); return Object.assign(axialEnc(e[2], e[3], e[4], [0, 1]), { valor: v(p.R, 'Ω'), enc: 'resistor ' + e[1] }); }
             case 'indutor': return Object.assign(axial(4, [0, 1]), { valor: v(p.L, 'H'), enc: 'axial 10 mm' });
-            case 'diodo': return Object.assign(axial(4, [0, 1], ['A', 'K']), { valor: p.modelo || 'diodo', enc: 'DO-41', faixa: true });
-            case 'zener': return Object.assign(axial(4, [0, 1], ['A', 'K']), { valor: p.modelo || 'zener', enc: 'DO-35', faixa: true });
-            case 'capacitor': return Object.assign(radial(2, 0.9, [0, 1]), { valor: v(p.C, 'F'), enc: 'cerâmico 5 mm' });
-            case 'eletrolitico': return Object.assign(radial(1, 1.25, [0, 1], ['+', '−']), { valor: v(p.C, 'F'), enc: 'radial 2,5 mm' });
-            case 'led': return Object.assign(radial(1, 1, [0, 1], ['A', 'K']), { valor: 'LED ' + (p.modelo || p.cor || ''), enc: 'LED 5 mm' });
+            case 'diodo': case 'zener': { const e = ENC_DIO.find((x) => x[0] === encDe(el)); return Object.assign(axialEnc(e[2], e[3], e[4], [0, 1], ['A', 'K']), { valor: p.modelo || (el.tipo === 'zener' ? 'zener' : 'diodo'), enc: e[0], faixa: true }); }
+            case 'capacitor': {
+                const e = ENC_CAP.find((x) => x[0] === encDe(el)), disco = e[0][0] === 'd';
+                const pg = disco ? radial(e[2], Math.max(MM(e[3]) / 2, e[2] / 2 + 0.35), [0, 1]) : { pads: [pad(0, 0, 0), pad(e[2], 0, 1)], corpo: { t: 'rect', x0: e[2] / 2 - MM(e[3]) / 2, y0: -MM(e[4]) / 2, x1: e[2] / 2 + MM(e[3]) / 2, y1: MM(e[4]) / 2 } };
+                return Object.assign(pg, { valor: v(p.C, 'F'), enc: 'capacitor ' + e[1] });
+            }
+            case 'eletrolitico': { const e = ENC_ELE.find((x) => x[0] === encDe(el)); return Object.assign(radial(e[3], MM(e[2]) / 2, [0, 1], ['+', '−']), { valor: v(p.C, 'F'), enc: 'eletrolítico ' + e[1] }); }
+            case 'led': { const e = ENC_LED.find((x) => x[0] === encDe(el)); return Object.assign(radial(1, Math.max(0.55, MM(e[2]) / 2), [0, 1], ['A', 'K']), { valor: 'LED ' + (p.modelo || p.cor || ''), enc: e[1] }); }
             case 'lampada': return Object.assign(radial(2, 1.4, [0, 1]), { valor: `${p.Vn}V ${p.Pn}W`, enc: 'lâmpada' });
             case 'chave': return Object.assign(emLinha([0, 1], null, 1.2), { valor: 'chave', enc: 'chave 2 pinos' });
             case 'chave2': return Object.assign(emLinha([1, 0, 2], ['A', 'C', 'B'], 1.2), { valor: 'chave 1P2T', enc: 'SPDT 3 pinos' });
@@ -150,16 +217,20 @@
                 return Object.assign(emLinha([0, 1, 2, 3, 4], ['B1', 'B2', 'C', 'NA', 'NF'], 3), { valor: 'relé', enc: 'relé genérico (escolha o modelo nas propriedades para a pegada certa)' });
             }
             case 'npn': case 'pnp': {
-                const m = String(p.modelo || '').toUpperCase(), cbe = /^BC/.test(m);
-                return Object.assign(emLinha(cbe ? [0, 1, 2] : [2, 1, 0], cbe ? ['C', 'B', 'E'] : ['E', 'B', 'C'], 0.9), { valor: p.modelo || el.tipo.toUpperCase(), enc: 'TO-92', meiaLua: true });
+                const m = String(p.modelo || '').toUpperCase(), cbe = /^BC/.test(m), e = encDe(el), val = p.modelo || el.tipo.toUpperCase();
+                // pinagens: TO-220 (TIP) B-C-E; TO-126 (BD139/140) E-C-B; TO-92 C-B-E nos BC, E-B-C nos 2N
+                if (e === 'TO-220') return Object.assign(emLinha([1, 0, 2], ['B', 'C', 'E'], 1.8), { valor: val, enc: 'TO-220 (B-C-E)' });
+                if (e === 'TO-126') return Object.assign(emLinha([2, 0, 1], ['E', 'C', 'B'], 1.2), { valor: val, enc: 'TO-126 (E-C-B)' });
+                return Object.assign(emLinha(cbe ? [0, 1, 2] : [2, 1, 0], cbe ? ['C', 'B', 'E'] : ['E', 'B', 'C'], 0.9), { valor: val, enc: 'TO-92', meiaLua: true });
             }
             case 'njfet': case 'pjfet': { // TO-92 na ordem D-S-G (J310, J175); outros JFET mudam: confira a folha de dados
                 return Object.assign(emLinha([0, 2, 1], ['D', 'S', 'G'], 0.9), { valor: p.modelo || (el.tipo === 'njfet' ? 'JFET N' : 'JFET P'), enc: 'TO-92 (confira a ordem dos pinos na folha de dados)', meiaLua: true });
             }
             case 'nmos': case 'pmos': {
-                const m = String(p.modelo || '').toUpperCase(), to92 = /2N7000|BS170|BS250|TP06|VP0/.test(m);
-                return to92 ? Object.assign(emLinha([2, 1, 0], ['S', 'G', 'D'], 0.9), { valor: p.modelo, enc: 'TO-92', meiaLua: true })
-                    : Object.assign(emLinha([1, 0, 2], ['G', 'D', 'S'], 1.8), { valor: p.modelo || el.tipo.toUpperCase(), enc: 'TO-220' });
+                const e = encDe(el), val = p.modelo || el.tipo.toUpperCase();
+                if (e === 'TO-92') return Object.assign(emLinha([2, 1, 0], ['S', 'G', 'D'], 0.9), { valor: val, enc: 'TO-92 (S-G-D)', meiaLua: true });
+                if (e === 'TO-126') return Object.assign(emLinha([2, 0, 1], ['S', 'D', 'G'], 1.2), { valor: val, enc: 'TO-126 (confira a pinagem)' });
+                return Object.assign(emLinha([1, 0, 2], ['G', 'D', 'S'], 1.8), { valor: val, enc: 'TO-220 (G-D-S)' });
             }
             case 'ampop': return Object.assign(dipPeg(8, 3, { 2: 2, 3: 1, 6: 0, 4: 'V-', 7: 'V+' }, { 2: '−', 3: '+', 6: 'S', 4: 'V−', 7: 'V+' }), { valor: 'amp-op (741/TL071)', enc: 'DIP-8', nota: 'ligue V+ (7) e V− (4) na alimentação' });
             case 'caixa': {
@@ -362,7 +433,7 @@
      * ligações e avisos.
      */
     function montar(els, lib, opcoes = {}) {
-        const tam = TAMANHOS[opcoes.tamanho] || TAMANHOS['10x10'];
+        const tam = opcoes.tamanho === 'pers' ? personalizada(opcoes.pers) : TAMANHOS[opcoes.tamanho] || TAMANHOS['10x10'];
         const N = opcoes.furos || tam.N, M = opcoes.furos || tam.M;
         const tiras = opcoes.tipo === 'tiras';
         const { r, rede } = redes(els, lib);
@@ -1592,7 +1663,7 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         Object.entries(CANTOS).forEach(([k, c]) => { const [cx, cy] = c.pos(N, M), d = Math.abs(cx - x) + Math.abs(cy + 1 - y); if (d <= 4 && (!melhor || d < melhor.d)) melhor = { k, d }; });
         return melhor && melhor.k;
     }
-    const API = { barramentos, virarPeg, pivoGiro, girarEmVolta, verificar, centroPeca, fioCimaValido, sobreposicao, e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
+    const API = { opcoesEnc, encAuto, personalizada, furosNaMedida, barramentos, virarPeg, pivoGiro, girarEmVolta, verificar, centroPeca, fioCimaValido, sobreposicao, e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
     if (nodeJS) module.exports = API;
     else raiz.Perfurada = API;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -289,7 +289,7 @@ void loop() {
             const nome = (this.nomeProjeto || 'circuito').replace(/[^\w.-]+/g, '_');
             try {
                 const UI = window.PerfuradaUI;
-                if (!placa && window.Perfurada) placa = window.Perfurada.montar(this.plano(), this.lib, { tamanho: (UI && UI.op.tamanho) || '10x10', tipo: (UI && UI.op.tipo) || 'ilhas', livre: !!this.perfLivre, manuais: (this.perfLivre ? this.perfLivres : this.perfTrilhas) || {}, desacoplar: !UI || UI.desacoplar !== false });
+                if (!placa && window.Perfurada) placa = window.Perfurada.montar(this.plano(), this.lib, { tamanho: (UI && UI.op.tamanho) || '10x10', pers: UI && UI.op.pers, tipo: (UI && UI.op.tipo) || 'ilhas', livre: !!this.perfLivre, manuais: (this.perfLivre ? this.perfLivres : this.perfTrilhas) || {}, desacoplar: !UI || UI.desacoplar !== false });
                 const arq = window.KiCad.exportar(this.ed.raiz, this.lib, { nome, placa, titulo: nome });
                 const pasta = {};
                 Object.entries(arq).forEach(([k, v]) => { pasta[`${nome}/${k}`] = v; });
