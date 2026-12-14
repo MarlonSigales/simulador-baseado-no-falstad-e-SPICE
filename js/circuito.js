@@ -179,8 +179,10 @@
             },
             novoNo: (suf) => { const n = `N_${idAtual}_${suf}`; nosUsados.add(n); return n; },
             acFonte: opcoes.acFonte || null,
-            usarSubckt(nome) { subUsados.add(String(nome).toUpperCase()); }
+            usarSubckt(nome) { subUsados.add(String(nome).toUpperCase()); },
+            subcktTexto(t) { if (!subTextos.includes(t)) subTextos.push(t); }
         };
+        const subTextos = [];
         const linhas = [`* ${opcoes.titulo || 'Circuito'} — exportado pelo Simulador de Circuitos (Falstad + SPICE), Marlon Sigales`];
         elementos.forEach((el0) => {
             const d = C.DEFS[el0.tipo];
@@ -210,6 +212,7 @@
             else linhas.push(m.texto);
         });
         subUsados.forEach((n) => { const s = lib && lib.subckt(n); if (s) linhas.push(s.texto); });
+        subTextos.forEach((t) => linhas.push(t.trim()));
         linhas.push('');
         // análises: resistência enorme de cada nó ao terra, para nó solto não travar o ngspice (matriz singular)
         if (opcoes.shunt) { linhas.push('* resistências de 1 TΩ ao terra (evitam nó solto)'); [...nosUsados].forEach((n, i) => linhas.push(`RSH${i + 1} ${n} 0 1e12`)); }

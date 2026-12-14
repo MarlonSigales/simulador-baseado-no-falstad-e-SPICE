@@ -1311,6 +1311,88 @@ teste('Placa: pegada pelo dimensionamento da lista e cantos a 45° sem curto nem
 
 // ---------------------------------------------------------------- ngspice (assíncrono, roda o netlist exportado)
 let passou = 0;
+
+// ---------------------------------------------------------------- blocos sensores
+const SEN = require('../js/sensores.js');
+/** Sensor alimentado: pino 0 na fonte (direto, ou por Rserie em sensores de 2 fios), último no terra, pinos do meio em aberto. */
+function sensorCirc(modelo, x, Vs, opc = {}) {
+    const D = Comp.DEFS.sensor, el = { tipo: 'sensor', pos: [400, 0], rot: 0, props: Object.assign({}, D.props, { modelo, x: String(x) }, opc.props || {}) };
+    const pins = D.pinos(el), n = pins.length, els = [el];
+    els.push({ tipo: 'fonteV', p: [[0, 200], [0, -200]], props: { forma: 'dc', V: String(Vs) } }, { tipo: 'terra', pos: [0, 200], rot: 0, props: {} });
+    const W = (a, b) => els.push({ tipo: 'fio', p: [a, b], props: {} });
+    if (n === 2) { els.push({ tipo: 'resistor', p: [[0, -200], [100, -200]], props: { R: opc.Rserie || '1k' } }); W([100, -200], [pins[0][0], -200]); W([pins[0][0], -200], pins[0]); W(pins[1], [pins[1][0], 200]); W([pins[1][0], 200], [0, 200]); }
+    else {
+        W([0, -200], [pins[0][0], -200]); W([pins[0][0], -200], pins[0]);
+        (opc.gnd || [n - 1]).forEach((k, j) => { const u = pins[k], gx = u[0] - 48 - 16 * j; W(u, [gx, u[1]]); W([gx, u[1]], [gx, 200]); W([gx, 200], [0, 200]); });
+    }
+    const r = montar(els);
+    rodar(r.m, 1e-6, 2e-4);
+    const nos = r.net.pinos[r.e[0].id];
+    return { v: (i) => r.m.v(nos[i]), r, el };
+}
+
+teste('Sensor PT100: Callendar–Van Dusen (IEC 60751) — 138,51 Ω a 100 °C, 60,26 Ω a −100 °C', () => {
+    const M = SEN.MODELOS.PT100;
+    perto(M.f(100), 138.5055, 0.001); perto(M.f(-100), 60.2558, 0.001); perto(M.f(0), 100, 1e-9);
+    // no circuito: 5 V, 1 kΩ em série → V = 5·R/(1000+R)
+    const c = sensorCirc('PT100', 100, 5);
+    perto(c.v(0) - c.v(1), 5 * 138.5055 / 1138.5055, 1e-4, 'divisor com PT100');
+});
+
+teste('Sensor HIH-4000: Vout = VS·(0,0062·UR + 0,16); sem alimentação mínima (4 V) a saída fica em 0', () => {
+    const c = sensorCirc('HIH-4000', 75.3, 5);
+    perto(c.v(1), 5 * (0.0062 * 75.3 + 0.16), 0.01, 'saída a 5 V');
+    const b = sensorCirc('HIH-4000', 75.3, 3);
+    perto(b.v(1), 0, 0.01, 'subalimentado');
+});
+
+teste('Sensores de tensão: LM35 10 mV/°C, ACS712-05B 185 mV/A, transmissor 4–20 mA em 250 Ω, módulo de tensão ÷5', () => {
+    perto(sensorCirc('LM35', 50, 12).v(1), 0.5, 0.005, 'LM35');
+    perto(sensorCirc('ACS712-05B', 2, 5).v(1), 2.5 + 2 * 0.185, 0.01, 'ACS712');
+    const t = sensorCirc('TX-4-20', 50, 24, { Rserie: '250' });
+    perto(24 - t.v(0), 0.012 * 250, 0.01, '12 mA no resistor de 250 Ω');
+    perto(sensorCirc('SENS-TENSAO-25V', 0, 20).v(1), 4, 0.01, 'divisor 30k/7,5k');
+});
+
+teste('Sensores: célula de carga 2 mV/V, termopar K, reed, LVDT e extensômetro', () => {
+    const c = sensorCirc('CELULA', 50, 5, { props: { xmin: '0', xmax: '50' }, gnd: [1] });
+    perto(c.v(2) - c.v(3), 0.010, 1e-4, 'célula a plena carga: 10 mV a 5 V');
+    perto(SEN.MODELOS.TERMOPAR_K.seebeck * (100 - 25), 3.096e-3, 1e-5);
+    const k = sensorCirc('TERMOPAR_K', 1000, 5, { props: { tfria: '0' } });
+    perto(k.v(0) - k.v(1), 0.041276, 1e-5, 'termopar K a 1000 °C');
+    perto(sensorCirc('REED', 5, 5).v(0), 5 * 0.1 / 1000.1, 1e-3, 'reed fechado');
+    perto(sensorCirc('REED', 30, 5).v(0), 5, 1e-3, 'reed aberto');
+    const l = sensorCirc('LVDT', 5, 5, { gnd: [1, 3] });
+    perto(l.v(2) - l.v(3), 0.1 * 5 * 5, 0.01, 'LVDT: 0,1·x·Vexc');
+    perto(SEN.MODELOS['EXT-350'].f(1000), 350.7, 1e-9, 'extensômetro: GF 2 a 1000 µε');
+    perto(SEN.MODELOS.LDR.f(10), 15000, 1e-6); perto(SEN.MODELOS.LDR.f(0), 1e6, 1e-6);
+});
+
+teste('Sensor: todos os modelos montam, exportam o .subckt e viram borne na placa', () => {
+    const D = Comp.DEFS.sensor, PFx = require('../js/perfurada.js');
+    Object.keys(SEN.MODELOS).forEach((k) => {
+        const c = sensorCirc(k, SEN.MODELOS[k].x0 ?? 0, 5);
+        ok(c.r.net.prims.some((q) => q.dono === c.r.e[0].id), k + ' sem primitivos');
+        const peg = PFx.pegada(c.el, lib(), {});
+        ok(peg && peg.borne && peg.pads.length === D.nomesPinosDe(c.el).length, k + ' não virou borne');
+    });
+    const sp = Circuito.exportarSpice(comIds([{ tipo: 'sensor', pos: [0, 0], rot: 0, props: Object.assign({}, D.props) }]), lib(), {});
+    ok(/\.subckt SENSOR_\w+ P1 P2/.test(sp) && /\nXS?\w* /.test(sp), 'netlist do sensor');
+});
+
+teste('Sensor: controle deslizante no bloco (girado) e queima por sobretensão de alimentação', () => {
+    const D = Comp.DEFS.sensor, el = { tipo: 'sensor', pos: [0, 0], rot: 1, props: Object.assign({}, D.props) };
+    const t = D.trilho();
+    // girado 90°: (dx, dy) → (−dy, dx)
+    const fim = D.valorNoPonto(el, [-t.y, t.x1]), ini = D.valorNoPonto(el, [-t.y, t.x0]);
+    perto(fim, 850, 1e-6, 'fim da escala'); perto(ini, -200, 1e-6, 'início');
+    ok(D.valorNoPonto(el, [100, 100]) === null, 'fora do controle');
+    const Dn = require('../js/danos.js');
+    const L = Dn.limites({ tipo: 'sensor', props: { modelo: 'HIH-4000' } }, lib());
+    ok(L.pares && Math.abs(L.pares[0][2] - 6.96) < 1e-9, 'HIH-4000: 5,8 V + 20 %');
+    ok(Dn.limites({ tipo: 'sensor', props: { modelo: 'ACS712-05B' } }, lib()).pares[0][2] === 8, 'ACS712: 8 V absoluto');
+});
+
 TESTES.forEach((t) => {
     try { t.f(); passou++; console.log('  ok  ' + t.nome); } catch (e) { console.log('FALHOU ' + t.nome + '\n      ' + e.message); }
 });

@@ -124,6 +124,16 @@ CIs também queimam por sobrecarga (corrente das saídas e potência do encapsul
 - Relés Songle: escolha o modelo nas propriedades do relé — SRD-03 a 48VDC-SL-C (10 A, 5 pinos) e SLA-05 a 48VDC-SL-C
   (30 A, 6 pinos). A bobina vem da folha de dados (liga com 75 % e solta com 10 % da tensão nominal) e a pegada é a real.
 
+## Sensores
+
+- Grupo **Sensores** no menu: um bloco com controle deslizante na escala física (°C, %UR, lux, A, G, mm, kg, µε...). Arraste
+  o controle no próprio bloco ou nas propriedades; a equação da folha de dados (mostrada com a fonte) dá a saída elétrica.
+- Padrão: PT100 (Callendar–Van Dusen, IEC 60751). Também: PT1000, NTC 10 kΩ β 3950, LDR GL5528, HIH-4000, LM35, ACS712,
+  SS49E, Hall digital, reed, indutivo/capacitivo NPN, 4–20 mA, 0–10 V, SCT-013, célula de carga, extensômetro, termopar K/J,
+  shunt, sensor de tensão 0–25 V, capacitivos, potenciométrico, LVDT, RVDT e um personalizado com a sua equação.
+- Saída em tensão só funciona alimentada dentro da faixa da folha de dados; alimentação acima do máximo queima o sensor.
+- Na placa perfurada e no KiCad o sensor vira um borne (o sensor fica fora da placa, ligado por fios).
+
 ## Exportar para o KiCad
 
 Botão **Exportar para o KiCad** (lateral) ou **KiCad (.zip)** na janela da placa perfurada. O .zip tem o projeto
@@ -182,6 +192,7 @@ js/exemplos.js           circuitos de exemplo
 js/subcircuitos.js       subcircuitos desenhados (caixa, portas, achatar, Meus subcircuitos)
 js/subcircuitos-prontos.js subcircuitos das aulas de Eletrônica Embarcada para Agricultura
 js/kicad.js              exportação para o KiCad (esquemático hierárquico, placa, bibliotecas)
+js/sensores.js           blocos sensores (escala física → equação da folha de dados → subcircuito SPICE)
 vendor/                  JSCPP, avr8js, avr-gcc (Arduino em WebAssembly), eecircuit-engine/ngspice e lz-string, com as licenças
 js/modelos-embutidos.js  cópia de modelos/*.lib (para abrir do disco)
 modelos/                 pasta de modelos SPICE (+ indice.json)

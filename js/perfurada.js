@@ -238,6 +238,10 @@
             case 'fonteV': return borneDe(el, [1, 0], ['+', '−'], (p.forma === 'dc' ? v(p.V, 'V') : 'sinal'));
             case 'fonteI': return borneDe(el, [0, 1], ['1', '2'], 'fonte de corrente');
             case 'trilho': return borneDe(el, [0, 'GND'], ['+', 'G'], (p.forma === 'dc' ? v(p.V, 'V') : 'sinal'));
+            case 'sensor': { // o sensor fica fora da placa: na placa entra só o borne para os fios dele
+                const d = C.DEFS.sensor, nomes = d.nomesPinosDe(el);
+                return Object.assign(borneDe(el, nomes.map((_, i) => i), nomes, `sensor ${p.modelo || 'PT100'}`), { nota: `sensor ${p.modelo || 'PT100'} fora da placa, ligado pelo borne` });
+            }
             case 'transformador': return Object.assign(borneDe(el, [0, 1, 2, 3], ['P1', 'P2', 'S1', 'S2'], `1:${p.n}`), { nota: 'trafo fora da placa, ligado pelo borne' });
             case 'borne': { const n = Math.max(1, parseInt(p.vias, 10) || 2); return Object.assign(bornePeg(n, parseFloat(p.passo) || 5.08, Array.from({ length: n }, (_, i) => i), Array.from({ length: n }, (_, i) => String(i + 1))), { valor: p.titulo || 'conector' }); }
             case 'entradaLogica': return Object.assign(emLinha([0, 'GND'], ['S', 'G'], 1), { valor: 'entrada lógica', enc: 'barra 2 pinos' });
@@ -931,7 +935,7 @@
     const acima = (tab, x) => tab.find((v) => v >= x * (1 - 1e-9));
     const NOME_W = { 0.125: '1/8 W', 0.25: '1/4 W', 0.5: '1/2 W' };
     const txtW = (w) => NOME_W[w] || fmtN(w, 'W');
-    const NOME_TIPO = { resistor: 'Resistor', potenciometro: 'Potenciômetro', capacitor: 'Capacitor', eletrolitico: 'Capacitor eletrolítico', indutor: 'Indutor', diodo: 'Diodo', zener: 'Zener', led: 'LED', npn: 'Transistor NPN', pnp: 'Transistor PNP', nmos: 'MOSFET N', pmos: 'MOSFET P', njfet: 'JFET N', pjfet: 'JFET P', fonteV: 'Fonte (borne)', trilho: 'Alimentação (borne)', fonteI: 'Fonte de corrente (borne)', lampada: 'Lâmpada', chave: 'Chave', chave2: 'Chave 1P2T', rele: 'Relé', ampop: 'Amp-op', caixa: 'CI / subcircuito', externo: 'Borne de saída', mcu: 'Microcontrolador', arduino: 'Arduino', borne: 'Borne', transformador: 'Transformador (borne)' };
+    const NOME_TIPO = { resistor: 'Resistor', potenciometro: 'Potenciômetro', capacitor: 'Capacitor', eletrolitico: 'Capacitor eletrolítico', indutor: 'Indutor', diodo: 'Diodo', zener: 'Zener', led: 'LED', npn: 'Transistor NPN', pnp: 'Transistor PNP', nmos: 'MOSFET N', pmos: 'MOSFET P', njfet: 'JFET N', pjfet: 'JFET P', fonteV: 'Fonte (borne)', trilho: 'Alimentação (borne)', fonteI: 'Fonte de corrente (borne)', lampada: 'Lâmpada', chave: 'Chave', chave2: 'Chave 1P2T', rele: 'Relé', ampop: 'Amp-op', caixa: 'CI / subcircuito', externo: 'Borne de saída', mcu: 'Microcontrolador', arduino: 'Arduino', borne: 'Borne', transformador: 'Transformador (borne)', sensor: 'Sensor (borne)' };
     const VALOR_E = { resistor: ['R', 'Ω'], potenciometro: ['R', 'Ω'], capacitor: ['C', 'F'], eletrolitico: ['C', 'F'], indutor: ['L', 'H'] };
     /**
      * Medidas da simulação de uma peça: e = { vmax, vrev, imax, i2, iabs, ppico, energia, t, ciclos } (app.esforcos).

@@ -321,6 +321,21 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
 106 [resolvido 14/12/2026] Trilhas a 45°: as automáticas cortam as curvas de 90° na diagonal quando o furo do canto é só delas e
    o do lado oposto está livre ou é da mesma rede (botão "Cantos a 45°"); à mão, o trecho vai reto, a 45° ou em dois trechos
    (45° e depois reto; com Shift, reto e depois 45°).
+107 [resolvido 14/12/2026] Blocos sensores (grupo "Sensores"): controle deslizante na escala física, no bloco e nas propriedades,
+   e a equação da folha de dados converte para a saída elétrica. PT100 por padrão; também PT1000, NTC 10k, LDR GL5528,
+   HIH-4000, LM35, ACS712 (5/20/30 A), SS49E, Hall digital, reed, indutivo e capacitivo NPN, transmissor 4–20 mA e 0–10 V,
+   trafo de corrente SCT-013 (000/030), célula de carga (mV/V ajustável), extensômetros 120/350 Ω, termopar K/J, shunt 75 mV,
+   módulo sensor de tensão 0–25 V, capacitivo de placas e de umidade do solo, régua potenciométrica, LVDT, RVDT e personalizado
+   (sua equação). Sensores de saída em tensão precisam de alimentação (abaixo do mínimo a saída vai a 0; acima do máximo queimam).
+108 [resolvido 14/12/2026] Na placa perfurada o sensor vira borne (fica fora da placa); vai também para o KiCad como conector.
+
+=== QA (14/12/2026, 29ª rodada)
+- 107 de 107 testes (novos: PT100 pela IEC 60751 — 138,51 Ω a 100 °C; HIH-4000 a 5 V e subalimentado; LM35, ACS712, 4–20 mA,
+  módulo de tensão; célula de carga 10 mV a 5 V; termopar K 41,28 mV a 1000 °C; reed; LVDT; todos os 32 modelos montam,
+  exportam .subckt e viram borne; controle deslizante com o bloco girado; limite de alimentação).
+- KiCad (pcbnew 7) com PT100 + HIH-4000: rede do esquema = placa, 0 ligações por fazer, só avisos de serigrafia.
+- Playwright: arrastar o controle do PT100 até 850 °C dá 1,404 V no divisor com 1 kΩ (R = 390,5 Ω); trocar para LDR põe 100 lux
+  (3,75 V); HIH-4000 ligado errado (GND solto) queima por alimentação; sem erro no console e sem emojis.
 
 === QA (14/12/2026, 28ª rodada)
 - 101 de 101 testes (novos: sobrecarga do LM358/ULN2003/555/pino do MCU; pegada pelo dimensionamento; cantos a 45° em 3

@@ -1057,6 +1057,15 @@ void loop() {
                     <span class="prop-botoes"><button type="button" class="btn btn-primary btn-sm" data-acao="editar-ino" title="Escreva o sketch e compile aqui mesmo (avr-gcc do Arduino no navegador)">✎ Sketch .ino (compilar)</button><button type="button" class="btn btn-secondary btn-sm" data-acao="carregar-hex">📂 Abrir .hex</button><button type="button" class="btn btn-secondary btn-sm" data-acao="hex-exemplo">Exemplo: pisca D13</button></span>
                     <small class="dica-campo">No Arduino IDE: Sketch → Exportar binário compilado (use o .hex sem "with_bootloader").</small></div>`;
                 if (c.tipo === 'faixa') return `<label class="campo"><span>${esc(c.r)}: <b data-faixa-txt="${c.k}">${Math.round((parseFloat(v) || 0) * 100)} %</b></span><input type="range" min="0" max="1" step="0.01" id="${id}" data-faixa="${c.k}" value="${esc(v)}"></label>`;
+                if (c.tipo === 'escala') {
+                    const m = d.modelo(el), [a, b] = d.faixa(el), x = d.valorX(el);
+                    if (m.semSlider) return `<p class="muted">${esc(m.eq)} <small>(${esc(m.fonte)})</small></p>`;
+                    const pos = m.log ? Math.log10(Math.max(x, 0.1) / 0.1) / Math.log10(Math.max(b, 1) / 0.1) : (x - a) / ((b - a) || 1);
+                    return `<label class="campo"><span>${esc(m.grandeza)}: <b data-escala-txt>${esc(String(x).replace('.', ','))} ${esc(m.un)}</b> → <b data-escala-el>${esc(d.leitura(el))}</b></span>
+                        <input type="range" min="0" max="1000" step="1" id="${id}" data-escala value="${Math.round(pos * 1000)}">
+                        <input type="text" data-campo="x" value="${esc(v)}" spellcheck="false" title="Digite o valor (${a} a ${b} ${esc(m.un)})"></label>
+                        <p class="muted">${esc(m.eq)}<br><small>Fonte: ${esc(m.fonte)}</small></p>`;
+                }
                 if (c.tipo === 'bool') return `<label class="campo campo-bool"><input type="checkbox" id="${id}" data-campo="${c.k}" ${v ? 'checked' : ''}> ${esc(c.r)}</label>`;
                 if (c.tipo === 'sel') return `<label class="campo"><span>${esc(c.r)}</span><select id="${id}" data-campo="${c.k}">${(typeof c.op === 'function' ? c.op(el.props) : c.op).map(([o, t]) => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
                 if (c.tipo === 'modelo') {
@@ -1118,6 +1127,21 @@ void loop() {
                 });
                 inp.addEventListener('change', () => { marcado = false; });
             });
+            box.querySelectorAll('[data-escala]').forEach((inp) => {
+                let marcado = false;
+                inp.addEventListener('input', () => {
+                    if (!marcado) { this.antes(); marcado = true; }
+                    const m = d.modelo(el), [a, b] = d.faixa(el), fr = inp.value / 1000;
+                    let v = m.log ? 0.1 * Math.pow(Math.max(b, 1) / 0.1, fr) : a + fr * (b - a);
+                    v = Number(Math.min(b, Math.max(a, m.log ? Number(v.toPrecision(2)) : a + Math.round((v - a) / ((b - a) / 200)) * ((b - a) / 200))).toPrecision(6));
+                    el.props.x = String(v);
+                    box.querySelector('[data-escala-txt]').textContent = `${String(v).replace('.', ',')} ${m.un}`;
+                    box.querySelector('[data-escala-el]').textContent = d.leitura(el);
+                    const tx = box.querySelector('input[data-campo="x"]'); if (tx) tx.value = String(v);
+                    this.reconstruir(); this.guardar();
+                });
+                inp.addEventListener('change', () => { marcado = false; });
+            });
             box.querySelectorAll('[data-campo]').forEach((inp) => {
                 inp.addEventListener('change', () => {
                     this.antes();
@@ -1127,6 +1151,7 @@ void loop() {
                     if (c && c.tipo === 'modelo') val = val.toUpperCase();
                     else if (inp.type === 'text' && !['pinos', 'titulo', 'pontos'].includes(k) && !(c && c.texto) && isNaN(c && c.ni ? C.num(val) : S.valor(val))) { this.aviso(`Valor inválido em ${c.r}: use número com sufixo SPICE (ex.: 4.7k, 10u, 1meg)${c.ni ? ' ou ∞' : ''}.`); inp.value = el.props[k]; return; }
                     el.props[k] = val;
+                    if (el.tipo === 'sensor' && k === 'modelo') { const m = d.MODELOS[val]; if (m) { el.props.x = String(m.x0 ?? m.min ?? 0); if (m.faixa) { el.props.xmin = String(m.min); el.props.xmax = String(m.max); } el.props.limiar = ''; } }
                     this.mudouValor(el);
                 });
             });

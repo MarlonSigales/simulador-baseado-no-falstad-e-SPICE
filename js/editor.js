@@ -222,6 +222,10 @@
                 return;
             }
             const h = this.acertar(pt, ev.ctrlKey || ev.metaKey);
+            if (h && h.el && C.DEFS[h.el.tipo] && C.DEFS[h.el.tipo].valorNoPonto && !ev.shiftKey) { // controle deslizante do bloco sensor
+                const v = C.DEFS[h.el.tipo].valorNoPonto(h.el, pt);
+                if (v !== null) { this.app.antes(); this.selecionarSo(h.el); this.app.selecionou(h.el); this.arrasto = { tipo: 'escala', el: h.el, moveu: false }; this.mudarEscala(h.el, v); return; }
+            }
             if (h && h.tamanho) { this.app.antes(); this.selecionarSo(h.el); this.app.selecionou(h.el); this.arrasto = { tipo: 'tamanho', el: h.el, inicio: h.el.pos.slice(), moveu: false }; return; }
             if (h && h.ponta !== undefined) { this.app.antes(); this.selecionarSo(h.el); this.app.selecionou(h.el); this.arrasto = { tipo: 'ponta', el: h.el, ponta: h.ponta, moveu: false }; return; }
             if (h) {
@@ -244,6 +248,13 @@
             this.arrasto = { tipo: 'pan', x: ev.clientX, y: ev.clientY, ox: this.vista.ox, oy: this.vista.oy };
         }
 
+        /** Novo valor da escala física do sensor: refaz só o circuito (o motor é remontado com o novo valor elétrico). */
+        mudarEscala(el, v) {
+            const s = String(v);
+            if (el.props.x === s) return;
+            el.props.x = s;
+            this.app.reconstruir();
+        }
         mover(ev) {
             const pt = this.mundo(ev), gp = this.grade(pt);
             this.mouse = pt;
@@ -274,6 +285,7 @@
                 if (q[0] !== a.el.p[1][0] || q[1] !== a.el.p[1][1]) { a.el.p[1] = q; a.moveu = true; }
                 return;
             }
+            if (a.tipo === 'escala') { const v = C.DEFS[a.el.tipo].valorNoPonto(a.el, pt, true); if (v !== null) { a.moveu = true; this.mudarEscala(a.el, v); } return; }
             if (a.tipo === 'tamanho') {
                 const w = Math.max(32, gp[0] - a.el.pos[0]), h = Math.max(32, gp[1] - a.el.pos[1]);
                 if (String(w) !== a.el.props.largura || String(h) !== a.el.props.altura) { a.el.props.largura = String(w); a.el.props.altura = String(h); a.moveu = true; }
@@ -320,6 +332,7 @@
                 const d = C.DEFS[a.el.tipo];
                 if (d.clicavel) { this.app.antes(); d.clicar(a.el); this.app.mudouValor(a.el); }
                 else if (this.sels.size > 1) { this.selecionarSo(a.el); this.app.selecionou(a.el); }
+            } else if (a.tipo === 'escala') { this.app.guardar(); this.app.mostrarPropriedades(a.el);
             } else if (a.tipo === 'tamanho') {
                 if (a.criado && !a.moveu) { a.el.props.largura = '160'; a.el.props.altura = '112'; } // só um clique: tamanho padrão
                 this.selecionarSo(a.el); this.app.selecionou(a.el); this.app.mudouTopologia();
