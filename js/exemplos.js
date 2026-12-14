@@ -228,7 +228,7 @@ void loop() {
      */
     function comIds(els, ligar) {
         const cont = {};
-        const letra = { fio: 'W', resistor: 'R', capacitor: 'C', indutor: 'L', chave: 'S', fonteV: 'V', trilho: 'V', fonteI: 'I', terra: 'GND', diodo: 'D', zener: 'DZ', led: 'LED', mcu: 'MCU', arduino: 'UNO', potenciometro: 'P', eletrolitico: 'C', chave2: 'S', transformador: 'T', lampada: 'LP', rele: 'K', amperimetro: 'AM', entradaLogica: 'IN', saidaLogica: 'OUT', rotuloNo: 'LBL', texto: 'TXT', porta_not: 'U', porta_and: 'U', porta_nand: 'U', porta_or: 'U', porta_nor: 'U', porta_xor: 'U', porta_xnor: 'U', npn: 'Q', pnp: 'Q', nmos: 'M', pmos: 'M', njfet: 'J', pjfet: 'J', ampop: 'U', caixa: 'X', voltimetro: 'VM', borne: 'CN' };
+        const letra = { sensor: 'S', fio: 'W', resistor: 'R', capacitor: 'C', indutor: 'L', chave: 'S', fonteV: 'V', trilho: 'V', fonteI: 'I', terra: 'GND', diodo: 'D', zener: 'DZ', led: 'LED', mcu: 'MCU', arduino: 'UNO', potenciometro: 'P', eletrolitico: 'C', chave2: 'S', transformador: 'T', lampada: 'LP', rele: 'K', amperimetro: 'AM', entradaLogica: 'IN', saidaLogica: 'OUT', rotuloNo: 'LBL', texto: 'TXT', porta_not: 'U', porta_and: 'U', porta_nand: 'U', porta_or: 'U', porta_nor: 'U', porta_xor: 'U', porta_xnor: 'U', npn: 'Q', pnp: 'Q', nmos: 'M', pmos: 'M', njfet: 'J', pjfet: 'J', ampop: 'U', caixa: 'X', voltimetro: 'VM', borne: 'CN' };
         const C = (typeof module !== 'undefined' && module.exports) ? require('./componentes.js') : raiz.Componentes;
         const M = (typeof module !== 'undefined' && module.exports) ? require('./mcu.js') : raiz.MCU;
         const lista = els.map((e0) => {
@@ -248,6 +248,10 @@ void loop() {
         });
         return lista;
     }
+
+    // exemplos de sensores com ESP32 (exemplos-sensores.js)
+    const sens = (typeof module !== 'undefined' && module.exports) ? require('./exemplos-sensores.js') : raiz.ExemplosSensores;
+    if (sens) EXEMPLOS.push(...sens());
 
     const API = { EXEMPLOS, comIds };
     if (typeof module !== 'undefined' && module.exports) module.exports = API;

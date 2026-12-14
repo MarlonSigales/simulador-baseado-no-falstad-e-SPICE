@@ -333,6 +333,28 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    DS18B20 (OneWire/DallasTemperature), DHT11/DHT22 (DHT), BME280/BMP280 (Adafruit, I²C 0x76/0x77) e SHT45 (Adafruit_SHT4x,
    0x44). O firmware só recebe o valor com o sensor alimentado, ligado ao pino certo e com pull-up no fio de dados (senão −127/nan).
    Serial.print(float) e isnan(float) passaram a funcionar; NAN em float/double é aceito como no C.
+110 [resolvido 14/12/2026] Exemplos de todos os sensores com ESP32 e condicionamento (grupo "Sensores com ESP32" no menu, 16
+   exemplos): RTD em ponte + amp diferencial e em divisor; NTC/PTC/KTY81 em divisores com alarme; LM35 + termopares K/J com
+   amp não inversor e junção fria; DS18B20/DHT com pull-ups; BME280/BMP280/SHT45 na I²C; HIH-4000 com divisor 5→3,3 V e
+   capacitivos pelo tempo de carga RC; LDR e BPW34 em transimpedância; ACS712 + módulo de tensão; SCT-013 com carga e
+   polarização em 1,65 V (RMS no firmware); shunts com amp de ganho 40 (cargas fora da placa); célula de carga (G 400);
+   extensômetros em ¼ de ponte (G 500); régua, LVDT e RVDT com excitação de 1 kHz e demodulação síncrona; SS49E, Hall
+   digital e reed; Sharp, TCRT5000, PIR e TSOP; 4–20 mA, 0–10 V e proximidade NPN em 24 V. Cada firmware converte de
+   volta para a grandeza física e o teste confere o monitor serial (erro < 2 %).
+111 [resolvido 14/12/2026] Realce de sintaxe no editor do firmware com as cores das IDEs (comentário, diretiva, tipo,
+   controle, comando do Arduino, função, variável, constante, número, texto) e legenda das cores ao lado.
+112 [resolvido 14/12/2026] Achados ao montar os exemplos: o pré-processador do interpretador C mexia dentro das aspas
+   (trocava macros, colava ", " e travava com acento); Serial.print('a') dava erro; "cantos a 45°" tirava o furo onde
+   chegava um fio por cima (ligação aberta); o furo da borda de um fio por cima não ficava reservado (curto com a trilha GND);
+   fio por cima passava sobre pino de outra rede que já tinha trilha embaixo; no KiCad faltava via na ponta do fio por
+   cima. Amp-op ganhou "alimentação na placa" (rótulos de V+ e V−).
+
+=== QA (14/12/2026, 31ª rodada)
+- 114 de 114 testes (novos: os 16 exemplos de sensores pelo monitor serial; realce de sintaxe; textos com acento/vírgula/macro).
+- Placa perfurada: os 26 exemplos sem curto, sem ligação aberta e sem jumper reto; KiCad (pcbnew 7): 0 ligações por fazer
+  em todos, só avisos de serigrafia na borda e ponta de trilha solta.
+- Playwright: menu com o grupo "Sensores com ESP32" (16); exemplos rodam no navegador (RTD 24,96/25,13 °C; shunt 19,93 A;
+  LVDT 3,99 mm); editor com cores alinhadas ao texto digitado; sem erro no console.
 
 === QA (14/12/2026, 30ª rodada)
 - 111 de 111 testes (novos: DS18B20 23,375 °C e DHT22 −5,3 °C/61,3 %UR pelo firmware, sem pull-up −127/nan; BME280 com

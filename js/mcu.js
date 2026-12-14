@@ -230,13 +230,15 @@ void loop() {
                     rt.regFunc((rt) => rt.val(D, eu.t), g, 'tempo', [], D); // tempo simulado em segundos (extra)
                     // Serial do Arduino (Serial.begin/print/println viram estas funções antes de compilar; a saída vai para o monitor serial)
                     const P = rt.normalPointerType(rt.charTypeLiteral), escr = (t) => { eu.serial = (eu.serial + t).slice(-8000); };
+                    const txt = (rt, x) => rt.getStringFromCharArray(x).replace(/\x01([0-9a-f]{5})/g, (m, h) => String.fromCodePoint(parseInt(h, 16)));
                     const num = (x) => (Number.isNaN(x) ? 'nan' : Number.isInteger(x) ? String(x) : x.toFixed(2)); // como o Arduino: 2 casas e "nan"
                     rt.regFunc(() => {}, g, '_serial_begin', [I], V);
                     [['_serial_print', ''], ['_serial_println', '\r\n']].forEach(([nome, fim]) => {
                         rt.regFunc((rt, _t, x) => escr(num(x.v) + fim), g, nome, [I], V);
                         rt.regFunc((rt, _t, x) => escr(num(x.v) + fim), g, nome, [D], V);
                         rt.regFunc((rt, _t, x) => escr(num(x.v) + fim), g, nome, [rt.floatTypeLiteral], V); // float também (senão fica ambíguo)
-                        rt.regFunc((rt, _t, x) => escr(rt.getStringFromCharArray(x) + fim), g, nome, [P], V);
+                        rt.regFunc((rt, _t, x) => escr(String.fromCharCode(x.v) + fim), g, nome, [rt.charTypeLiteral], V); // Serial.print('a')
+                        rt.regFunc((rt, _t, x) => escr(txt(rt, x) + fim), g, nome, [P], V);
                     });
                     rt.regFunc(() => escr('\r\n'), g, '_serial_println', [], V);
                     rt.regFunc((rt) => rt.val(I, eu.entrada.length), g, '_serial_available', [], I);
@@ -311,11 +313,11 @@ void loop() {
                     const lcdTxt = (t) => { const d = eu.lcd; if (!d) return; let ln = d.txt[d.y] || ''; for (const ch of t) { if (d.x < d.col) ln = ln.slice(0, d.x) + ch + ln.slice(d.x + 1); d.x++; } d.txt[d.y] = ln; };
                     rt.regFunc((rt, _t, l, x) => lcdTxt(num(x.v)), g, '_lcd_print', [I, I], V);
                     rt.regFunc((rt, _t, l, x) => lcdTxt(num(x.v)), g, '_lcd_print', [I, D], V);
-                    rt.regFunc((rt, _t, l, x) => lcdTxt(rt.getStringFromCharArray(x)), g, '_lcd_print', [I, P], V);
+                    rt.regFunc((rt, _t, l, x) => lcdTxt(txt(rt, x)), g, '_lcd_print', [I, P], V);
                 }
             };
             const config = {
-                stdio: { drain: () => '', write: (s) => { eu.serial = (eu.serial + s).slice(-8000); } },
+                stdio: { drain: () => '', write: (s) => { eu.serial = (eu.serial + String(s).replace(/\x01([0-9a-f]{5})/g, (m, h) => String.fromCodePoint(parseInt(h, 16)))).slice(-8000); } },
                 includes: Object.assign({}, L.includes, { 'microcontrolador.h': hal, 'stdio.h': L.includes.cstdio, 'stdlib.h': L.includes.cstdlib, 'math.h': L.includes.cmath }),
                 unsigned_overflow: 'warn'
             };
@@ -327,7 +329,16 @@ void loop() {
             const cod = traduzirArduino(this.codigo);
             let fonte = cab + cod;
             if (!/\bint\s+main\s*\(/.test(cod)) fonte += '\nint main() { setup(); while (1) { loop(); } return 0; }\n';
+            // o pré-processador do JSCPP mexe dentro das aspas (troca macros, cola ", " e trava com acentos): os textos saem
+            // antes e voltam depois, com cada acento como \x01 + código (5 dígitos hexadecimais), que as funções de impressão decodificam
+            const textos = [];
+            fonte = fonte.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\\n])*'|"((?:\\.|[^"\\\n])*)"/g, (m, corpo) => {
+                if (corpo === undefined) return m;
+                textos.push(corpo); return `"__TXT${textos.length - 1}__"`;
+            });
             fonte = L.preprocessor.parse(rt, fonte);
+            const ascii = (t) => t.replace(/[^\x00-\x7f]/g, (ch) => '\\x01' + ch.codePointAt(0).toString(16).padStart(5, '0'));
+            fonte = fonte.replace(/"__TXT(\d+)__"/g, (m, k) => `"${ascii(textos[k])}"`);
             const res = L.PEGUtil.parse(L.ast, fonte);
             if (res.error) throw new Error(L.PEGUtil.errorMessage(res.error, true));
             const it = new L.Interpreter(rt);

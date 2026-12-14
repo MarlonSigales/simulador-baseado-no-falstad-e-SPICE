@@ -473,12 +473,24 @@
         const tiras = opcoes.tipo === 'tiras';
         const { r, rede } = redes(els, lib);
         const pecas = [], avisos = [], semPegada = [];
+        // rótulos de nó pelo nome (para ligar V+/V− do amp-op a "3V3", "GND"...)
+        const porNome = {};
+        els.forEach((el) => { if (el.tipo === 'rotuloNo' && r.pinos[el.id] && el.props.nome) porNome[String(el.props.nome).trim().toUpperCase()] = rede(r.pinos[el.id][0]); });
         const ctxDim = opcoes.esforcos ? { esforcos: opcoes.esforcos, fs: opcoes.fs || 1.25 } : null;
         els.forEach((el) => {
             const peg = pegada(el, lib, ctxDim);
             if (!peg) { if (!['fio', 'terra', 'rotuloNo', 'texto', 'voltimetro', 'amperimetro', 'externo', 'subcircuito', 'porta'].includes(el.tipo)) semPegada.push(el.id); return; }
             const nos = r.pinos[el.id] || [];
             peg.pads.forEach((p) => { p.rede = typeof p.pino === 'number' ? rede(nos[p.pino]) : p.pino === 'GND' ? 'GND' : null; if (typeof p.pino === 'string' && p.pino !== 'GND') p.livre = p.pino; });
+            // amp-op com a alimentação dita nas propriedades: V+ e V− vão às redes desses rótulos
+            if (el.tipo === 'ampop' && String(el.props.alimPlaca || '').trim()) {
+                const [vp, vn] = String(el.props.alimPlaca).split(',').map((x) => x.trim().toUpperCase());
+                const alvo = (n) => (n === 'GND' || n === '0' ? 'GND' : porNome[n] || null);
+                let ok = 0;
+                peg.pads.forEach((p) => { const n = p.livre === 'V+' ? vp : p.livre === 'V-' ? vn : null; const rr = n && alvo(n); if (rr) { p.rede = rr; delete p.livre; ok++; } });
+                if (ok === 2) peg.nota = null;
+                else peg.nota = `alimentação "${el.props.alimPlaca}": não achei ${[vp, vn].filter((n) => !alvo(n)).join(' e ')} entre os rótulos do circuito`;
+            }
             pecas.push({ el, peg, ref: el.id, x: null, y: null, rot: 0 });
             if (peg.nota) avisos.push(`${el.id}: ${peg.nota}`);
         });
@@ -1107,12 +1119,13 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
     function rotear(pecas, N, M, prioridade = [], faixas = {}, manuais = {}, avisos = null, livre = false) {
         const barras = [];
         const dono = Array.from({ length: N }, () => new Array(M).fill(null));
-        const padsPorRede = {};
+        const padsPorRede = {}, ehPad = new Set();
         pecas.forEach((pc) => {
             if (pc.x === null || pc.fora) return;
             pc.peg.pads.forEach((p) => {
                 const [dx, dy] = girarPad(p.dx, p.dy, pc.rot), x = pc.x + dx, y = pc.y + dy;
                 if (x < 0 || y < 0 || x >= N || y >= M) return;
+                ehPad.add(x + ',' + y);
                 dono[x][y] = p.rede || '#' + pc.ref + p.num; // pad sem rede ainda ocupa o furo
                 if (p.rede) (padsPorRede[p.rede] = padsPorRede[p.rede] || []).push([x, y]);
             });
@@ -1161,7 +1174,7 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
                 for (const [dx, dy] of V4) {
                     const nx = x + dx, ny = y + dy, k = nx + ',' + ny;
                     if (!dentro(nx, ny) || ant.has(k)) continue;
-                    const d = dono[nx][ny], ehPino = d !== null && trilhaEm[nx][ny] === null;
+                    const d = dono[nx][ny], ehPino = d !== null && (trilhaEm[nx][ny] === null || ehPad.has(k)); // pino (com ou sem trilha embaixo) não deixa o fio de cima passar
                     if ((ehPino && d !== nome) || (cima[nx][ny] !== null && cima[nx][ny] !== nome)) continue;
                     ant.set(k, x + ',' + y);
                     if (alvo.has(k)) { const cam = []; for (let q = k; q; q = ant.get(q)) cam.push(q.split(',').map(Number)); return cam.reverse(); }
@@ -1224,7 +1237,11 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
                 }
                 marcaBarra(cam[0]);
                 if (camada === 'bottom') cam.forEach(([x, y]) => { if (dono[x][y] === null) { dono[x][y] = nome; trilhaEm[x][y] = nome; } });
-                else cam.slice(1, -1).forEach(([x, y]) => { cima[x][y] = nome; });
+                else {
+                    cam.slice(1, -1).forEach(([x, y]) => { cima[x][y] = nome; });
+                    // as pontas do fio por cima são soldadas: o furo fica da rede (ex.: furo da borda junto da faixa, que não era de ninguém)
+                    [cam[0], cam[cam.length - 1]].forEach(([x, y]) => { if (dono[x][y] === null) dono[x][y] = nome; });
+                }
                 cam.forEach(([x, y]) => { const k = x + ',' + y; if (!naArvore.has(k) && (camada === 'bottom' || k === cam[cam.length - 1].join(','))) { naArvore.add(k); arvore.push([x, y]); } });
                 trilhas.push({ rede: nome, pontos: simplificar(cam), camada });
                 const fim = cam[cam.length - 1].join(','), i = resta.findIndex((p) => p.join(',') === fim);
@@ -1293,6 +1310,8 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         pecas.forEach((pc) => { if (pc.x === null || pc.fora) return; pc.peg.pads.forEach((p) => { const [dx, dy] = girarPad(p.dx, p.dy, pc.rot), c = [pc.x + dx, pc.y + dy]; pads.add(k(c)); dono.set(k(c), p.rede || '#'); }); });
         const cel = trilhas.map((t) => (t.camada === 'top' ? [] : celulas(t.pontos)));
         cel.forEach((cs, i) => cs.forEach((c) => { const q = k(c); uso.set(q, (uso.get(q) || 0) + 1); if (!dono.has(q)) dono.set(q, trilhas[i].rede); }));
+        // furos onde chegam fios por cima (camada top): são soldados, o canto não pode sair dali
+        trilhas.forEach((t) => { if (t.camada !== 'top' || !t.pontos.length) return; [t.pontos[0], t.pontos[t.pontos.length - 1]].forEach((c) => { const q = k(c); pads.add(q); if (!dono.has(q)) dono.set(q, t.rede); }); });
         trilhas.forEach((t, i) => {
             if (t.camada === 'top' || t.manual || t.faixa) return;
             let cs = cel[i], mudou = false;

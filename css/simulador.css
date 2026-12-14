@@ -135,13 +135,30 @@ body.area-grande .sim-tela { height: calc(100vh - 170px); }
 .fw-topo h2 { margin: 0; color: var(--teal); font-size: 1.1rem; }
 .fw-corpo { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 0.8rem; margin-top: 0.6rem; }
 #fw-codigo { width: 100%; height: min(60vh, 520px); font: 0.85rem/1.45 Consolas, 'Courier New', monospace; padding: 0.6rem; border: 1px solid var(--borda); border-radius: 6px; resize: vertical; tab-size: 2; color: #e8f3ef; background: #0d2b2c; }
+/* realce de sintaxe: o <pre> colorido fica por baixo do <textarea> transparente (mesma fonte, mesmo recuo, sem quebra de linha) */
+.cr-editor { position: relative; min-width: 0; }
+.cr-editor #fw-codigo { position: relative; z-index: 1; display: block; background: transparent; color: transparent; caret-color: #f5fff9; white-space: pre; overflow: auto; overflow-wrap: normal; }
+.cr-editor #fw-codigo::selection { background: rgba(120, 170, 255, 0.35); color: transparent; }
+.cr-realce { position: absolute; top: 0; left: 0; right: 0; margin: 0; box-sizing: border-box; height: min(60vh, 520px); overflow: hidden; pointer-events: none;
+    font: 0.85rem/1.45 Consolas, 'Courier New', monospace; padding: 0.6rem; border: 1px solid transparent; border-radius: 6px; tab-size: 2; white-space: pre; color: #e8f3ef; background: #0d2b2c; }
+.cr-comentario { color: #6a9955; font-style: italic; }
+.cr-diretiva { color: #c586c0; }
+.cr-tipo { color: #569cd6; }
+.cr-controle { color: #c586c0; font-weight: 600; }
+.cr-comando { color: #f0a640; }
+.cr-funcao { color: #dcdcaa; }
+.cr-constante { color: #4fc1ff; }
+.cr-variavel { color: #9cdcfe; }
+.cr-numero { color: #b5cea8; }
+.cr-texto { color: #ce9178; }
+.fw-cores { display: flex; flex-wrap: wrap; gap: 0.25rem 0.6rem; padding: 0.4rem 0.5rem; border-radius: 6px; background: #0d2b2c; font: 0.78rem Consolas, 'Courier New', monospace; }
 .fw-ajuda { font-size: 0.82rem; }
 .fw-ajuda ul { padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.2rem; }
 .fw-msg { min-height: 1.3rem; margin: 0.5rem 0; font-size: 0.85rem; }
 .fw-msg.erro { color: var(--perigo); font-weight: 600; white-space: pre-wrap; }
 .fw-msg.ok { color: var(--verde-escuro); font-weight: 600; }
 .fw-botoes { display: flex; gap: 0.4rem; justify-content: flex-end; }
-@media (max-width: 760px) { .fw-corpo { grid-template-columns: 1fr; } #fw-codigo { height: 45vh; } }
+@media (max-width: 760px) { .fw-corpo { grid-template-columns: 1fr; } #fw-codigo, .cr-realce { height: 45vh; } }
 
 /* análises SPICE */
 .dlg-analises { width: min(1200px, 97vw); max-height: 94vh; border: 0; border-radius: 10px; padding: 0.9rem 1rem; box-shadow: 0 10px 40px rgba(0,0,0,.3); }

@@ -76,7 +76,7 @@
         GP2Y0A21: { nome: 'Sharp GP2Y0A21YK0F (distância IR, 10–80 cm)', grandeza: 'Distância', un: 'cm', min: 10, max: 80, x0: 30, saida: 'V', pinos: ['VCC', 'VO', 'GND'],
             a: () => 0, b: (d) => Math.pow(27.86 / d, 1 / 1.15), vmin: 4.5, vmax: 5.5, vabs: 7, iq: 30e-3, eq: 'Vo = (27,86/d)^(1/1,15) — regressão de d = 27,86·Vo^−1,15 (0,4 V a 80 cm)', fonte: 'Sharp GP2Y0A21YK0F (4,5–5,5 V, 30 mA, 0,4 V a 80 cm)' },
         TCRT5000: { nome: 'TCRT5000 (módulo IR refletivo, saída DO)', grandeza: 'Distância do objeto', un: 'mm', min: 0, max: 30, x0: 20, saida: 'chaveAlim', pinos: ['VCC', 'DO', 'GND'],
-            liga: (d, p) => d <= num(p.limiar, 10), vmin: 3.3, vmax: 5.5, iq: 20e-3, pullup: 10000, eq: 'DO vai a 0 com objeto (branco) a menos do limiar (trimpot do LM393)', fonte: 'módulo TCRT5000 + LM393 (alcance útil de 1 a 25 mm)' },
+            liga: (d, p) => d <= num(p.limiar, 10), vmin: 3.0, vmax: 5.5, iq: 20e-3, pullup: 10000, eq: 'DO vai a 0 com objeto (branco) a menos do limiar (trimpot do LM393)', fonte: 'módulo TCRT5000 + LM393 (alcance útil de 1 a 25 mm)' },
         'HC-SR501': { nome: 'PIR HC-SR501 (presença)', grandeza: 'Distância da pessoa', un: 'm', min: 0, max: 10, x0: 9, saida: 'V', pinos: ['VCC', 'OUT', 'GND'],
             a: () => 0, b: (d, p) => (d <= num(p.limiar, 7) ? 3.3 : 0), vmin: 4.5, vmax: 20, iq: 50e-6, eq: 'OUT = 3,3 V com alguém a menos de 7 m (alcance ajustável)', fonte: 'HC-SR501 (4,5–20 V, saída 3,3 V/0 V, até 7 m)' },
         TSOP38238: { nome: 'Receptor IR 38 kHz TSOP38238 (controle remoto)', grandeza: 'Distância do controle', un: 'm', min: 0, max: 50, x0: 40, saida: 'chaveAlim', pinos: ['VS', 'OUT', 'GND'],
@@ -142,7 +142,7 @@
             case 'I': { const i = 0.004 + 0.016 * (x - xmin) / ((xmax - xmin) || 1); L.push(`B1 P1 P2 I=${n6(i)}*min(1,max(0,V(P1,P2))/${m.vmin})`); L.push('RF P1 P2 10MEG'); break; }
             case 'Iac': L.push(`B1 P2 P1 I=${n6(x * Math.SQRT2 * m.ganho)}*sin(2*pi*60*time)`); L.push('RF P1 P2 1MEG'); break;
             case 'Vac': L.push(`B1 N1 P2 V=${n6(x * Math.SQRT2 * m.ganho)}*sin(2*pi*60*time)`); L.push('RO N1 P1 10'); break;
-            case 'C': L.push(`C1 P1 P2 ${n6(m.f(x, p))}`, 'RF P1 P2 1G'); break;
+            case 'C': L.push(`C1 P1 P2 ${n6(m.f(x, p))}`, 'RF P1 P2 1T'); break; // fuga de 1 TΩ (o tempo de carga com R de centenas de MΩ não muda)
             case 'pot': { const fr = Math.min(0.999, Math.max(0.001, (x - xmin) / ((xmax - xmin) || 1))); L.push(`R1 P1 P2 ${n6(m.R * fr)}`, `R2 P2 P3 ${n6(m.R * (1 - fr))}`); break; }
             case 'divisor': L.push('R1 P1 P2 30k', 'R2 P2 P3 7.5k'); break;
             case 'chaveAlim': if (m.pullup) L.push(`RU P1 P2 ${m.pullup}`); L.push(`RQ P1 P3 ${n6(((m.vmin + m.vmax) / 2) / m.iq)}`, `B1 P2 P3 I=V(P2,P3)/(${m.liga(x, p) ? 25 : 1e9})*(V(P1,P3)>=${m.vmin}?1:1e-8)`, 'RF P2 P3 1G'); break;

@@ -420,8 +420,8 @@
         njfet: transistorJFET('NJF'),
         pjfet: transistorJFET('PJF'),
         ampop: {
-            icone: '△', nome: 'Amp-op ideal (− em cima)', curto: 'Amp-op ideal', grupo: 'integrados', bipolo: false, tecla: 'a', props: { ganho: '100k', vmax: '15', vmin: '-15', Rin: '∞', Rout: '0', GBW: '∞', SR: '∞', Vos: '0', Ib: '0' },
-            campos: [{ k: 'ganho', r: 'Ganho em malha aberta' }, { k: 'vmax', r: 'Saturação positiva', u: 'V' }, { k: 'vmin', r: 'Saturação negativa', u: 'V' },
+            icone: '△', nome: 'Amp-op ideal (− em cima)', curto: 'Amp-op ideal', grupo: 'integrados', bipolo: false, tecla: 'a', props: { ganho: '100k', vmax: '15', vmin: '-15', Rin: '∞', Rout: '0', GBW: '∞', SR: '∞', Vos: '0', Ib: '0', alimPlaca: '' },
+            campos: [{ k: 'ganho', r: 'Ganho em malha aberta' }, { k: 'vmax', r: 'Saturação positiva', u: 'V' }, { k: 'vmin', r: 'Saturação negativa', u: 'V' }, { k: 'alimPlaca', r: 'Alimentação na placa perfurada (rótulos de V+ e V−, ex.: 3V3, GND)', texto: true, dica: '3V3, GND' },
                 NI('Rin', 'Resistência de entrada (diferencial)', 'Ω', '∞ = ideal'), NI('Rout', 'Resistência de saída', 'Ω', '0 = ideal'),
                 NI('GBW', 'Produto ganho × banda (GBW)', 'Hz', '∞ = ideal'), NI('SR', 'Taxa de subida (slew rate)', 'V/s', '∞ = ideal; ex.: 0.5meg = 0,5 V/µs'),
                 NI('Vos', 'Tensão de offset', 'V', '0 = ideal'), NI('Ib', 'Corrente de polarização das entradas', 'A', '0 = ideal')],

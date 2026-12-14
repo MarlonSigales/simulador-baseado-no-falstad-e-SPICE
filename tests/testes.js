@@ -1498,6 +1498,48 @@ void loop(){ sensors_event_t humidity, temp; sht4.getEvent(&humidity, &temp);
     ok(/^0 nan nan/.test(roda(0).serial.trim()), 'sem alimentação');
 });
 
+
+teste('Exemplos de sensores com ESP32: cada um roda e o firmware mostra a grandeza física certa no monitor serial', () => {
+    // [id, tempo simulado (s), valores esperados na ordem em que aparecem, tolerância relativa]
+    const CASOS = [
+        ['esp32-rtd', 0.1, [25, 25], 0.02], ['esp32-termistores', 0.1, [25, 25, 25], 0.01], ['esp32-lm35-termopar', 0.1, [25, 300, 200], 0.01],
+        ['esp32-ds18b20-dht', 0.9, [25, 25, 65, 25, 40], 0.01], ['esp32-i2c-ambiente', 0.1, [25, 50, 1013.25, 950, 540.43, 25, 55], 0.01],
+        ['esp32-umidade-capacitivo', 0.1, [25, 25, 1], 0.03], ['esp32-luz', 0.1, [25, 25], 0.02], ['esp32-corrente-hall', 0.1, [1.5, -8, 20, 12], 0.02],
+        ['esp32-trafo-corrente', 0.4, [40, 12], 0.04], ['esp32-shunt', 0.1, [20, 60], 0.01], ['esp32-celula-carga', 0.1, [20], 0.01],
+        ['esp32-extensometros', 0.1, [800, 1500], 0.02], ['esp32-posicao', 0.05, [35, 4, -15], 0.01], ['esp32-magnetico', 0.1, [300], 0.01],
+        ['esp32-infravermelho', 0.1, [35, 1, 1, 1], 0.01], ['esp32-industrial', 0.1, [13.6, 60, 3.5, 35, 1, 0], 0.01]
+    ];
+    const ids = EXEMPLOS.filter((e) => e.grupo === 'Sensores com ESP32').map((e) => e.id);
+    ok(ids.length === CASOS.length && CASOS.every(([id]) => ids.includes(id)), 'lista de exemplos: ' + ids.join(','));
+    CASOS.forEach(([id, T, esp, tol]) => {
+        const ex = EXEMPLOS.find((e) => e.id === id), els = comIds(ex.els, ex.ligar), net = Circuito.construir(els, lib()), m = new Motor(net), g = new MCU.Gerente();
+        g.sincronizar(els); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);
+        rodar(m, ex.passo, T);
+        const st = g.estado(els[0].id);
+        ok(st && !st.erro && st.alim.liga, `${id}: ${st && (st.erro || JSON.stringify(st.alim))}`);
+        const linhas = st.serial.split('\n').filter((l) => l.trim());
+        // só os valores: tira números colados em letras ou que fazem parte do rótulo antes de ":" (PT1000:, 5 A:, 4-20 mA:)
+        const nums = (linhas.slice(id === 'esp32-i2c-ambiente' ? -3 : -1).join(' ').match(/(?<![\w.-])-?\d+(?:\.\d+)?(?![-\w.]* ?[A-Za-z]* ?:)/g) || []).map(Number);
+        esp.forEach((v, i) => ok(Math.abs(nums[i] - v) <= Math.max(tol * Math.abs(v), 0.02), `${id}: valor ${i} = ${nums[i]}, esperado ${v} — "${linhas.slice(-3).join(' | ')}"`));
+    });
+});
+
+teste('Realce de sintaxe do firmware: mantém o texto e separa comentário, diretiva, tipo, comando, variável, número e texto', () => {
+    const R = require('../js/realce-c.js');
+    const cod = '#include <DHT.h>\n// leitura\nint valor = analogRead(34); /* bloco */\nfloat t = 2.5;\nvoid loop() { if (valor > LIMITE) Serial.println("oi"); minha(valor); }';
+    const h = R.realcar(cod);
+    ok(h.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') === cod + '\n', 'texto igual');
+    [['diretiva', '#include'], ['comentario', '// leitura'], ['comentario', '/* bloco */'], ['tipo', 'int'], ['tipo', 'float'], ['comando', 'analogRead'], ['comando', 'Serial'],
+        ['variavel', 'valor'], ['numero', '34'], ['numero', '2.5'], ['controle', 'if'], ['constante', 'LIMITE'], ['texto', '"oi"'], ['funcao', 'minha']]
+        .forEach(([c, t]) => ok(h.includes(`<span class="cr-${c}">${t.replace(/</g, '&lt;')}</span>`), `${c}: ${t}`));
+});
+
+teste('Firmware: textos com acento, vírgula e nome de macro saem iguais (o pré-processador não mexe dentro das aspas)', () => {
+    const f = new MCU.FirmwareC('#define X 5\nvoid setup(){ Serial.println("ímã não, DHT22 X"); Serial.print(\'a\'); Serial.print(2.5); }\nvoid loop(){ delay(1000); }', { vdd: 5, ips: 1e6 });
+    for (let t = 0; t < 0.05; t += 0.01) f.avancar(t, 0.01);
+    ok(!f.erro, f.erro); ok(f.serial === 'ímã não, DHT22 X\r\na2.50', JSON.stringify(f.serial));
+});
+
 TESTES.forEach((t) => {
     try { t.f(); passou++; console.log('  ok  ' + t.nome); } catch (e) { console.log('FALHOU ' + t.nome + '\n      ' + e.message); }
 });

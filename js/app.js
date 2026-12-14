@@ -791,7 +791,9 @@ void loop() {
             });
             this.escolherFerramenta('selecionar');
             const sel = $('#exemplos');
-            sel.innerHTML = '<option value="">Abrir exemplo…</option>' + Ex.EXEMPLOS.map((e) => `<option value="${e.id}">${esc(e.nome)}</option>`).join('');
+            const opc = (e) => `<option value="${e.id}">${esc(e.nome)}</option>`, grupos = [...new Set(Ex.EXEMPLOS.filter((e) => e.grupo).map((e) => e.grupo))];
+            sel.innerHTML = '<option value="">Abrir exemplo…</option>' + Ex.EXEMPLOS.filter((e) => !e.grupo).map(opc).join('')
+                + grupos.map((g) => `<optgroup label="${esc(g)}">${Ex.EXEMPLOS.filter((e) => e.grupo === g).map(opc).join('')}</optgroup>`).join('');
             sel.addEventListener('change', () => { if (sel.value) { this.abrirExemplo(sel.value); this.jogo('exemplo'); sel.value = ''; document.body.classList.remove('sidebar-aberta'); } });
         },
         escolherFerramenta(f) {
@@ -839,6 +841,7 @@ void loop() {
                 f.text().then((t) => { this.antes(); el.props.hex = t; el.props.nomeHex = f.name; this.mudouValor(el); const st = this.gerente.estado(this.ed.prefixo + el.id); this.aviso(st && st.erro ? 'Erro no .hex: ' + st.erro : `${f.name} carregado no ${el.id}.`); });
             });
             $('#fw-arquivo').addEventListener('change', (ev) => { const f = ev.target.files[0]; ev.target.value = ''; if (f) f.text().then((t) => { $('#fw-codigo').value = t; $('#fw-msg').textContent = `${f.name} aberto: clique em Carregar.`; }); });
+            if (window.RealceC) window.RealceC.ligar($('#fw-codigo'));
             $('#fw-codigo').addEventListener('keydown', (ev) => {
                 if (ev.key === 'Tab') { ev.preventDefault(); const t = ev.target, i = t.selectionStart; t.value = t.value.slice(0, i) + '  ' + t.value.slice(t.selectionEnd); t.selectionStart = t.selectionEnd = i + 2; }
                 if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); this.carregarFirmware(); }

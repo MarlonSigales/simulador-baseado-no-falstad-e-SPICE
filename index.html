@@ -10,7 +10,7 @@
     <link rel="apple-touch-icon" href="img/icone-instagri-180.png">
     <script>try { var t = localStorage.getItem('simfs-tema'); if (t === 'escuro' || (!t && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.tema = 'escuro'; } catch (e) {}</script>
     <link rel="stylesheet" href="css/style.css?v=20261214e">
-    <link rel="stylesheet" href="css/simulador.css?v=20261214e">
+    <link rel="stylesheet" href="css/simulador.css?v=20261214i">
 </head>
 <body>
     <header class="topbar">
@@ -234,8 +234,10 @@
     <dialog id="dlg-firmware" class="dlg-firmware" aria-labelledby="fw-titulo">
         <div class="fw-topo"><h2 id="fw-titulo">Firmware</h2><button type="button" class="link-botao" data-acao="firmware-fechar" aria-label="Fechar">✕</button></div>
         <div class="fw-corpo">
-            <textarea id="fw-codigo" spellcheck="false" aria-label="Código C do firmware"></textarea>
+            <textarea id="fw-codigo" spellcheck="false" wrap="off" aria-label="Código C do firmware"></textarea>
             <aside class="fw-ajuda">
+                <b>Cores do código</b>
+                <div class="fw-cores"><span class="cr-comentario">// comentário</span><span class="cr-diretiva">#diretiva</span><span class="cr-tipo">tipo</span><span class="cr-controle">controle</span><span class="cr-comando">comando</span><span class="cr-funcao">função</span><span class="cr-variavel">variável</span><span class="cr-constante">CONSTANTE</span><span class="cr-numero">123</span><span class="cr-texto">"texto"</span></div>
                 <b>C no estilo Arduino</b>
                 <p>Escreva <code>setup()</code> e <code>loop()</code> (ou um <code>main()</code> seu). O firmware anda junto com o tempo simulado: <code>delay()</code> espera o tempo da simulação.</p>
                 <ul>
@@ -261,33 +263,35 @@
     <script src="js/spice.js?v=20261214e"></script>
     <script src="js/motor.js?v=20261214e"></script>
     <script src="js/componentes-extra.js?v=20261214e"></script>
-    <script src="js/componentes.js?v=20261214e"></script>
+    <script src="js/componentes.js?v=20261214k"></script>
     <script src="vendor/jscpp/jscpp.min.js?v=20261214e"></script>
     <script src="vendor/avr8js/avr8js.min.js?v=20261214e"></script>
     <script src="js/danos.js?v=20261214g"></script>
-    <script src="js/sensores.js?v=20261214h"></script>
+    <script src="js/sensores.js?v=20261214k"></script>
     <script src="js/subcircuitos.js?v=20261214e"></script>
     <script src="js/subcircuitos-prontos.js?v=20261214e"></script>
     <script src="js/placas.js?v=20261214e"></script>
-    <script src="js/mcu.js?v=20261214g"></script>
+    <script src="js/mcu.js?v=20261214j"></script>
     <script src="js/biblioteca.js?v=20261214e"></script>
     <script src="js/circuito.js?v=20261214g"></script>
     <script src="js/modelos-embutidos.js?v=20261214e"></script>
     <script src="vendor/lz-string/lz-string.min.js?v=20261214e"></script>
     <script src="js/importar-falstad.js?v=20261214e"></script>
-    <script src="js/exemplos.js?v=20261214e"></script>
+    <script src="js/realce-c.js?v=20261214j"></script>
+    <script src="js/exemplos-sensores.js?v=20261214k"></script>
+    <script src="js/exemplos.js?v=20261214j"></script>
     <script src="js/editor.js?v=20261214f"></script>
     <script src="js/analises.js?v=20261214e"></script>
     <script src="js/analises-ui.js?v=20261214e"></script>
-    <script src="js/perfurada.js?v=20261214f"></script>
+    <script src="js/perfurada.js?v=20261214k"></script>
     <script src="js/perfurada-ui.js?v=20261214e"></script>
-    <script src="js/kicad.js?v=20261214e"></script>
+    <script src="js/kicad.js?v=20261214k"></script>
     <script src="js/compilador-ino.js?v=20261214e"></script>
     <script src="js/gamificacao.js?v=20261214e"></script>
     <script src="js/atalhos.js?v=20261214e"></script>
     <script src="js/colaboradores.js?v=20261214e"></script>
     <script src="js/movel.js?v=20261214e"></script>
-    <script src="js/app.js?v=20261214h"></script>
+    <script src="js/app.js?v=20261214j"></script>
 <div class="menu-sub" id="menu-sub" hidden role="menu"></div>
 </body>
 </html>

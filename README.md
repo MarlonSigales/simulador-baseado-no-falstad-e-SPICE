@@ -136,6 +136,9 @@ CIs também queimam por sobrecarga (corrente das saídas e potência do encapsul
   BME280/BMP280 (Adafruit_BME280/BMP280) e SHT45 (Adafruit_SHT4x). O valor do bloco chega ao firmware sem simular os bits
   do protocolo, mas só com o sensor alimentado, ligado aos pinos certos e com pull-up; senão vem −127 ou nan, como no real.
   No Arduino Uno com .hex (avr8js) esses sensores digitais ainda não respondem.
+- Exemplos: menu "Abrir exemplo…" → grupo **Sensores com ESP32** (16 circuitos com o condicionamento de cada sensor e o
+  firmware que converte a leitura de volta para a grandeza física).
+- O editor do firmware colore o código como as IDEs (comentário, diretiva, tipo, comando, função, variável, número, texto).
 - Saída em tensão só funciona alimentada dentro da faixa da folha de dados; alimentação acima do máximo queima o sensor.
 - Na placa perfurada e no KiCad o sensor vira um borne (o sensor fica fora da placa, ligado por fios).
 
@@ -198,6 +201,8 @@ js/subcircuitos.js       subcircuitos desenhados (caixa, portas, achatar, Meus s
 js/subcircuitos-prontos.js subcircuitos das aulas de Eletrônica Embarcada para Agricultura
 js/kicad.js              exportação para o KiCad (esquemático hierárquico, placa, bibliotecas)
 js/sensores.js           blocos sensores (escala física → equação da folha de dados → subcircuito SPICE)
+js/exemplos-sensores.js  exemplos de sensores com ESP32 e condicionamento
+js/realce-c.js           realce de sintaxe do C/Arduino no editor de firmware
 vendor/                  JSCPP, avr8js, avr-gcc (Arduino em WebAssembly), eecircuit-engine/ngspice e lz-string, com as licenças
 js/modelos-embutidos.js  cópia de modelos/*.lib (para abrir do disco)
 modelos/                 pasta de modelos SPICE (+ indice.json)

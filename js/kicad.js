@@ -503,6 +503,10 @@ ${prefixo ? '' : `  (sheet_instances (path "/" (page "1")))\n`})
         placa.pecas.forEach((pc) => { if (pc.x === null || pc.fora) return; pc.peg.pads.forEach((p) => { const [dx, dy] = PF.girarPad(p.dx, p.dy, pc.rot); furosPecas.add(`${pc.x + dx},${pc.y + dy}`); }); });
         (placa.pontes || []).forEach((pt) => [pt.de, pt.para].forEach(([i, j]) => { if (!furosPecas.has(`${i},${j}`)) { furosPecas.add(`${i},${j}`); out.push(`(via (at ${X(i)} ${Y(j)}) (size 1.8) (drill 1) (layers "F.Cu" "B.Cu") (net ${rede(pt.rede)}) (tstamp ${q(novoUuid())}))`); } }));
         (placa.pontes || []).forEach((pt) => out.push(`(segment (start ${X(pt.de[0])} ${Y(pt.de[1])}) (end ${X(pt.para[0])} ${Y(pt.para[1])}) (width 0.8) (layer "F.Cu") (net ${rede(pt.rede)}) (tstamp ${q(novoUuid())}))`));
+        // fio por cima que termina num furo sem pino (só trilha embaixo, ou furo da borda junto da faixa): via liga as duas faces
+        const via = ([i, j], nm) => { const kf = `${i},${j}`; if (furosPecas.has(kf) || i < 0 || j < 0) return; furosPecas.add(kf); out.push(`(via (at ${X(i)} ${Y(j)}) (size 1.8) (drill 1) (layers "F.Cu" "B.Cu") (net ${rede(nm)}) (tstamp ${q(novoUuid())}))`); };
+        placa.trilhas.forEach((t) => { if (t.camada === 'top' && t.pontos.length) { via(t.pontos[0], t.rede); via(t.pontos[t.pontos.length - 1], t.rede); } });
+        (placa.jumpers || []).forEach((j) => { via(j.de, j.rede); via(j.para, j.rede); });
         (placa.jumpers || []).forEach((j) => out.push(`(segment (start ${X(j.de[0])} ${Y(j.de[1])}) (end ${X(j.para[0])} ${Y(j.para[1])}) (width 0.8) (layer "F.Cu") (net ${rede(j.rede)}) (tstamp ${q(novoUuid())}))`));
         out.push(`(gr_rect (start ${OX} ${OY}) (end ${r4(OX + W)} ${r4(OY + H)}) (stroke (width 0.1) (type default)) (fill none) (layer "Edge.Cuts") (tstamp ${q(novoUuid())}))`);
         out.push(`(gr_text ${q(`${nome} — placa ${placa.tipo === 'tiras' ? 'de tiras' : 'perfurada'} ${placa.N}×${placa.M || placa.N} furos (passo 2,54 mm)`)} (at ${r4(OX)} ${r4(OY + H + 4)}) (layer "Cmts.User") (tstamp ${q(novoUuid())}) (effects (font (size 1.5 1.5) (thickness 0.2)) (justify left)))`);
