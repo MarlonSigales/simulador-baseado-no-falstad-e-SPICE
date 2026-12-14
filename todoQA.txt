@@ -310,6 +310,26 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
 103 [resolvido 14/12/2026] (Allan) Placa personalizada: "Personalizada (furos X × Y)" com a medida em cm (estima os furos,
    passo 2,54 mm) e os furos editáveis — ex.: 10 × 5 cm = 38 × 19 furos.
 
+104 [resolvido 14/12/2026] Sobrecarga também queima CIs: corrente das saídas (LM358/LM324 40 mA, 555 saída 200 mA e descarga,
+   CD4066 ±10 mA por chave, ULN2003/2803 500 mA por canal) e potência do encapsulamento (soma do que dissipam os resistores,
+   diodos, transistores e chaves de dentro; DIP-8 0,6–0,83 W, DIP-14 0,7–1 W, ULN 1,47/2 W); pinos de E/S do microcontrolador
+   acima de 40 mA. LED, diodos e transistores já queimavam por corrente/potência.
+105 [resolvido 14/12/2026] Pegadas pela lista de materiais: sem escolha manual, o tamanho na placa é o da peça dimensionada
+   (medidas da simulação × fator de segurança, mesmas tabelas da lista): resistor pela potência, eletrolítico pela tensão
+   dimensionada (C × V), cerâmico acima de 100 V vira poliéster, diodo pela IF(AV), zener pela potência, transistor pela Pd
+   (TO-92/TO-126/TO-220); nunca menor que o do modelo/valor. O KiCad usa a mesma pegada da placa.
+106 [resolvido 14/12/2026] Trilhas a 45°: as automáticas cortam as curvas de 90° na diagonal quando o furo do canto é só delas e
+   o do lado oposto está livre ou é da mesma rede (botão "Cantos a 45°"); à mão, o trecho vai reto, a 45° ou em dois trechos
+   (45° e depois reto; com Shift, reto e depois 45°).
+
+=== QA (14/12/2026, 28ª rodada)
+- 101 de 101 testes (novos: sobrecarga do LM358/ULN2003/555/pino do MCU; pegada pelo dimensionamento; cantos a 45° em 3
+  exemplos sem curto nem aberta).
+- Os 10 exemplos montados com cantos a 45°: verificação sem curto e sem ligação aberta; KiCad (pcbnew 7) com 0 ligações por
+  fazer e sem erro de distância.
+- Playwright: LM358 com a saída em curto queima ("saída do amp-op do canal A com 213 mA"); resistor de 0,4 W avisa e sai na
+  placa como 1/2 W [dimensionado]; caminho à mão (0,0)→(3,1) = 45° + reto; sem erros.
+
 === QA (14/12/2026, 27ª rodada)
 - 99 de 99 testes (novo: pegadas por potência/C×V/modelo, escolha manual, placa 10 × 5 cm = 38 × 19).
 - Playwright: placa personalizada 10 × 5 cm montada; R1 com Pn = 1 W sai com vão de 15,24 mm e troca para 2 W pela lista;

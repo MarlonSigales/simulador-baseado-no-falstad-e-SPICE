@@ -174,17 +174,48 @@
             default: return null;
         }
     }
-    const encDe = (el) => { const o = opcoesEnc(el); const e = el.perfEnc; return o && e && o.some(([k]) => k === e) ? e : encAuto(el); };
+    /**
+     * Tamanho pela lista de materiais dimensionada (medidas da simulação × fator de segurança, mesmas tabelas da lista):
+     * a pegada na placa é a da peça que vai ser comprada. Sem medidas, null (fica o automático pelo valor).
+     */
+    function encDimensionado(el, ctx) {
+        const e = ctx && ctx.esforcos && ctx.esforcos[ctx.id || el.id], fs = (ctx && ctx.fs) || 1.25, m = medidas(e);
+        if (!m) return null;
+        const p = el.props || {};
+        const ordem = (lista, a, b) => (lista.findIndex((x) => x[0] === a) >= lista.findIndex((x) => x[0] === b) ? a : b); // o maior dos dois
+        switch (el.tipo) {
+            case 'resistor': {
+                const w = acima(TAB.Wres, Math.max(m.pmed * fs, 1e-6)) || 100;
+                const d = w <= 0.125 ? '1/8W' : w <= 0.25 ? '1/4W' : w <= 0.5 ? '1/2W' : w <= 1 ? '1W' : w <= 2 ? '2W' : w <= 3 ? '3W' : w <= 5 ? '5W' : '10W';
+                return ordem(ENC_RES, d, encAuto(el));
+            }
+            case 'eletrolitico': {
+                const v = acima(TAB.Vcap, Math.max(m.v * fs, 1)) || 450;
+                return ordem(ENC_ELE, encAuto({ tipo: 'eletrolitico', props: { C: p.C, Vn: String(v) } }), encAuto(el));
+            }
+            case 'capacitor': { const v = acima(TAB.Vcap, Math.max(m.v * fs, 1)) || 1000; return v > 100 ? 'p7.5' : null; } // acima de 100 V: poliéster
+            case 'diodo': { const a = acima(TAB.A, m.imed * fs) || 50; return ordem(ENC_DIO, a <= 0.15 ? 'DO-35' : a <= 1 ? 'DO-41' : 'DO-201', encAuto(el)); }
+            case 'zener': { const w = acima(TAB.Wzener, Math.max(m.pmed * fs, 1e-6)) || 50; return ordem(ENC_DIO, w <= 0.5 ? 'DO-35' : w <= 1.3 ? 'DO-41' : 'DO-201', encAuto(el)); }
+            case 'npn': case 'pnp': case 'nmos': case 'pmos': { const w = acima(TAB.Ptr, Math.max(m.pmed * fs, 1e-6)) || 150; return ordem(ENC_TR, w <= 0.625 ? 'TO-92' : w <= 1.5 ? 'TO-126' : 'TO-220', encAuto(el)); }
+            default: return null;
+        }
+    }
+    let CTX = null; // medidas da simulação para a pegada (montar() liga durante a montagem)
+    const encDe = (el) => { const o = opcoesEnc(el); const e = el.perfEnc; if (o && e && o.some(([k]) => k === e)) return e; return (CTX && encDimensionado(el, CTX)) || encAuto(el); };
     /** Axial: vão em furos, corpo comprimento × diâmetro (mm); vão 1 = em pé. */
     function axialEnc(span, compMm, diaMm, pinos, rot) {
         if (span <= 1) return { pads: [pad(0, 0, pinos[0], rot && rot[0]), pad(1, 0, pinos[1], rot && rot[1])], corpo: { t: 'circ', cx: 0, cy: 0, r: MM(diaMm) / 2 + 0.05 } };
         const c = MM(compMm) / 2, r = MM(diaMm) / 2;
         return { pads: [pad(0, 0, pinos[0], rot && rot[0]), pad(span, 0, pinos[1], rot && rot[1])], corpo: { t: 'rect', x0: span / 2 - c, y0: -r, x1: span / 2 + c, y1: r } };
     }
-    function pegada(el, lib) {
-        const pg = pegadaBase(el, lib);
-        if (pg && opcoesEnc(el)) { pg.encId = encDe(el); pg.encAuto = !el.perfEnc || el.perfEnc === encAuto(el); }
-        return pg;
+    /** Pegada; ctx = { esforcos, fs } usa o dimensionamento da lista para o tamanho (quando não há escolha manual). */
+    function pegada(el, lib, ctx) {
+        const ant = CTX; if (ctx) CTX = ctx;
+        try {
+            const pg = pegadaBase(el, lib);
+            if (pg && opcoesEnc(el)) { pg.encId = encDe(el); pg.encAuto = !el.perfEnc; pg.encDim = !el.perfEnc && !!(CTX && encDimensionado(el, CTX)); }
+            return pg;
+        } finally { CTX = ant; }
     }
     function pegadaBase(el, lib) {
         const d = C.DEFS[el.tipo], p = el.props || {};
@@ -438,8 +469,9 @@
         const tiras = opcoes.tipo === 'tiras';
         const { r, rede } = redes(els, lib);
         const pecas = [], avisos = [], semPegada = [];
+        const ctxDim = opcoes.esforcos ? { esforcos: opcoes.esforcos, fs: opcoes.fs || 1.25 } : null;
         els.forEach((el) => {
-            const peg = pegada(el, lib);
+            const peg = pegada(el, lib, ctxDim);
             if (!peg) { if (!['fio', 'terra', 'rotuloNo', 'texto', 'voltimetro', 'amperimetro', 'externo', 'subcircuito', 'porta'].includes(el.tipo)) semPegada.push(el.id); return; }
             const nos = r.pinos[el.id] || [];
             peg.pads.forEach((p) => { p.rede = typeof p.pino === 'number' ? rede(nos[p.pino]) : p.pino === 'GND' ? 'GND' : null; if (typeof p.pino === 'string' && p.pino !== 'GND') p.livre = p.pino; });
@@ -552,6 +584,7 @@
                 if (custo(outra) < custo(lig)) lig = outra;
             }
         }
+        if (!tiras && opcoes.chanfro !== false) chanfrar(pecas, lig.trilhas, N, M);
         const nTop = lig.trilhas.filter((t) => t.camada === 'top').length;
         if (nTop) avisos.push(`${nTop} ligação(ões) sem caminho embaixo com folga: viram fio por cima, do lado dos componentes (laranja).`);
         if (tiras) avisos.push(`Stripboard: ${lig.cortes.length} corte(s) nas tiras (X vermelho) e ${lig.jumpers.length} fio(s) entre tiras (linha azul, do lado dos componentes).`);
@@ -1245,6 +1278,33 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         return { ratsnest: linhas };
     }
     function caixaDe(ps) { const xs = ps.map((p) => p[0]), ys = ps.map((p) => p[1]); return Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys); }
+    /**
+     * Cantos a 45°: em cada curva de 90° de uma trilha automática (por baixo), a trilha corta o canto na diagonal se o furo do
+     * canto for só dela (sem pad nem outra trilha, nem derivação da mesma rede) e o furo do outro lado do quadradinho estiver
+     * livre ou for da mesma rede (assim a diagonal não encosta em nada de outra rede).
+     */
+    function chanfrar(pecas, trilhas, N, M) {
+        const dono = new Map(), uso = new Map(), pads = new Set();
+        const k = (c) => c[0] + ',' + c[1];
+        pecas.forEach((pc) => { if (pc.x === null || pc.fora) return; pc.peg.pads.forEach((p) => { const [dx, dy] = girarPad(p.dx, p.dy, pc.rot), c = [pc.x + dx, pc.y + dy]; pads.add(k(c)); dono.set(k(c), p.rede || '#'); }); });
+        const cel = trilhas.map((t) => (t.camada === 'top' ? [] : celulas(t.pontos)));
+        cel.forEach((cs, i) => cs.forEach((c) => { const q = k(c); uso.set(q, (uso.get(q) || 0) + 1); if (!dono.has(q)) dono.set(q, trilhas[i].rede); }));
+        trilhas.forEach((t, i) => {
+            if (t.camada === 'top' || t.manual || t.faixa) return;
+            let cs = cel[i], mudou = false;
+            for (let j = 1; j < cs.length - 1; j++) {
+                const [a, b, c] = [cs[j - 1], cs[j], cs[j + 1]];
+                const d1 = [b[0] - a[0], b[1] - a[1]], d2 = [c[0] - b[0], c[1] - b[1]];
+                if (Math.abs(d1[0]) + Math.abs(d1[1]) !== 1 || Math.abs(d2[0]) + Math.abs(d2[1]) !== 1 || d1[0] * d2[0] + d1[1] * d2[1] !== 0) continue; // só curva de 90° entre vizinhos
+                const kb = k(b), op = [a[0] + c[0] - b[0], a[1] + c[1] - b[1]], ko = k(op);
+                if (pads.has(kb) || uso.get(kb) !== 1) continue;
+                if (op[0] < 0 || op[1] < 0 || op[0] >= N || op[1] >= M) continue;
+                if (dono.has(ko) && dono.get(ko) !== t.rede) continue;
+                cs = cs.slice(0, j).concat(cs.slice(j + 1)); uso.delete(kb); dono.delete(kb); mudou = true;
+            }
+            if (mudou) t.pontos = simplificar(cs);
+        });
+    }
     /** Tira os pontos do meio dos trechos retos. */
     function simplificar(c) {
         if (c.length < 3) return c;
@@ -1663,7 +1723,7 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         Object.entries(CANTOS).forEach(([k, c]) => { const [cx, cy] = c.pos(N, M), d = Math.abs(cx - x) + Math.abs(cy + 1 - y); if (d <= 4 && (!melhor || d < melhor.d)) melhor = { k, d }; });
         return melhor && melhor.k;
     }
-    const API = { opcoesEnc, encAuto, personalizada, furosNaMedida, barramentos, virarPeg, pivoGiro, girarEmVolta, verificar, centroPeca, fioCimaValido, sobreposicao, e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
+    const API = { chanfrar, encDimensionado, opcoesEnc, encAuto, personalizada, furosNaMedida, barramentos, virarPeg, pivoGiro, girarEmVolta, verificar, centroPeca, fioCimaValido, sobreposicao, e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
     if (nodeJS) module.exports = API;
     else raiz.Perfurada = API;
 })(typeof window !== 'undefined' ? window : globalThis);

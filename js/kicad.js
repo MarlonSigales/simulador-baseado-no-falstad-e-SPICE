@@ -63,10 +63,10 @@
         return el.props.modelo || el.props.nome || d.curto || d.nome;
     }
     /** Pinos do componente no KiCad: um por pino do esquema (número = o do furo na placa) e os furos que só a pegada tem. */
-    function pinosKicad(el, lib) {
+    function pinosKicad(el, lib, pegPlaca) {
         const ps = C.pinos(el, lib), nomes = nomesPinos(el, lib);
-        let peg = null;
-        try { peg = PF.pegada(el, lib); } catch (e) { peg = null; }
+        let peg = pegPlaca || null; // a pegada que está na placa (o tamanho pode ter vindo do dimensionamento)
+        if (!peg) try { peg = PF.pegada(el, lib); } catch (e) { peg = null; }
         const num = {};
         const extras = [];
         const duplos = []; // furos a mais do mesmo pino (os dois comuns do relé SLA): pinos empilhados no símbolo
@@ -281,7 +281,8 @@
             const rotuloGlobal = (pt, nm, ang = 0) => { itens.push(`(global_label ${q(nm)} (shape passive) (at ${X(pt[0])} ${Y(pt[1])} ${ang}) (fields_autoplaced) (effects (font (size 1.27 1.27)) (justify ${ang === 180 ? 'right' : 'left'})) (uuid ${q(novoUuid())}) (property "Intersheetrefs" "\${INTERSHEET_REFS}" (at ${X(pt[0])} ${Y(pt[1])} 0) ${FH()}))`); marca(pt); };
             const componente = (el, idPlano, posExtra) => {
                 const ref = refs[idPlano] || idPlano;
-                const info = pinosKicad(el, lib);
+                const pcPl = placa && placa.pecas.find((q) => q.ref === idPlano && !q.extra);
+                const info = pinosKicad(el, lib, pcPl && pcPl.peg);
                 const nomeLib = 'SimFS:' + ref;
                 const s = simbolo(nomeLib, el, lib, info);
                 lib_.set(nomeLib, s.def);

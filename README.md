@@ -104,6 +104,8 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
 - Na janela da placa, com uma peça selecionada, "Encapsulamento" troca o tamanho: resistor de 1/8 a 10 W (automático pela
   potência nominal), capacitor cerâmico/poliéster, eletrolítico de Ø5 a Ø35 mm (automático pelo C × V), LED de 3 a 10 mm,
   diodo DO-35/DO-41/DO-201 e transistor TO-92/TO-126/TO-220 (pelo modelo).
+- Sem escolha manual, depois de simular a pegada já é a da peça dimensionada na lista de materiais.
+- Trilhas com cantos a 45° (botão "Cantos a 45°"); à mão, reto, 45° ou 45° + reto (Shift inverte a ordem).
 - Tamanho "Personalizada": digite a medida da placa em cm (os furos são estimados) e corrija a quantidade de furos X × Y.
 
 ## Componentes que queimam
@@ -112,7 +114,8 @@ Com **Queimar** marcado (barra de cima), um componente fora da faixa de operaç�
 (fica aberto) e o motivo aparece no topo e nas propriedades: potência acima de 2× a nominal (resistores, diodos,
 transistores), corrente acima de 2× a máxima (LED, diodos, transistores), tensão acima de 1,5× a nominal (capacitores),
 eletrolítico invertido, VGS acima do máximo, bobina de relé muito acima da nominal e alimentação de CI acima do máximo.
-Entre 1× e 2× só avisa. Dentro de um subcircuito, a caixa explode junto. Reiniciar ou mudar um valor troca o componente.
+CIs também queimam por sobrecarga (corrente das saídas e potência do encapsulamento) e o microcontrolador, por pino acima de
+40 mA. Entre 1× e 2× só avisa. Dentro de um subcircuito, a caixa explode junto. Reiniciar ou mudar um valor troca o componente.
 
 ## CIs e relés das aulas
 

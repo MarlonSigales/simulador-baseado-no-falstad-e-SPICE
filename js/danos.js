@@ -42,6 +42,18 @@
 
     /** Pares de pinos com tensão máxima nos CIs (comentário "* limites: VCC-GND 32; ..." no .subckt) e valores conhecidos. */
     const CIS = { LM358: [['VCC', 'GND', 32]], LM324: [['VCC', 'GND', 32]], LM555: [['VCC', 'GND', 16]], NE555: [['VCC', 'GND', 16]], CD4066: [['VDD', 'VSS', 18]], ULN2003: [['COM', 'GND', 50]], ULN2803: [['COM', 'GND', 50]] };
+    /**
+     * Sobrecarga dos CIs: corrente das saídas (primitivos internos pelo nome) e potência do encapsulamento (soma do que os
+     * resistores, diodos, transistores e chaves de dentro dissipam). Valores das folhas de dados (TI/ON).
+     */
+    const CIS_SAIDAS = {
+        LM358: { saidas: [[/\.ROUT$/, 0.04, 'saída do amp-op']], pmax: 0.83 },
+        LM324: { saidas: [[/\.ROUT$/, 0.04, 'saída do amp-op']], pmax: 1.0 },
+        LM555: { saidas: [[/\.RO$/, 0.2, 'saída (pino 3, máx. 200 mA)'], [/\.S1$/, 0.1, 'descarga (pino 7)']], pmax: 0.6 },
+        CD4066: { saidas: [[/\.S\d$/, 0.01, 'chave (máx. ±10 mA)']], pmax: 0.7 },
+        ULN2003: { saidas: [[/\.Q2$/, 0.5, 'canal (máx. 500 mA)']], pmax: 1.47 },
+        ULN2803: { saidas: [[/\.Q2$/, 0.5, 'canal (máx. 500 mA)']], pmax: 2.0 }
+    };
 
     /**
      * Limites do componente (ou null se não queima): pmax (W), imax (A), vmax (V, módulo), vrev (V, reversa máxima),
@@ -68,8 +80,10 @@
                 const sub = lib && m && lib.subckt(m);
                 if (!sub) return null;
                 const lista = (sub.limites || CIS[m] || []).map(([a, b, v]) => [sub.pinos.indexOf(a), sub.pinos.indexOf(b), v, `${a}–${b}`]).filter(([i, j]) => i >= 0 && j >= 0);
-                return lista.length ? { pares: lista, fonte: m } : null;
+                const so = CIS_SAIDAS[m];
+                return lista.length || so ? { pares: lista, saidas: so && so.saidas, pkg: so && so.pmax, fonte: m } : null;
             }
+            case 'mcu': case 'arduino': return { saidas: [[null, 0.04, 'pino de E/S (máx. 40 mA)', 'PINO']], fonte: 'microcontrolador' };
             default: return null;
         }
     }
@@ -99,12 +113,39 @@
         if (L.vce !== undefined && d.v > 1.2 * L.vce) return { queima: `${/mos/.test(x.el.tipo) ? 'VDS' : 'VCE'} de ${V(va)}, acima do máximo de ${V(L.vce)} (${L.fonte})` };
         if (L.vgs !== undefined && d.g > L.vgs) return { queima: `VGS de ${V(d.g)}: a porta rompeu (máximo ±${V(L.vgs)})` };
         if (L.bobina !== undefined) { const vb = Math.abs(m.v(nos[0]) - m.v(nos[1])); d.b = f(d.b || 0, vb, 0.02); if (d.b > 1.8 * L.bobina) return { queima: `bobina com ${V(Math.max(vb, d.b))}, para ${V(L.bobina)} nominais (${L.fonte})` }; if (d.b > 1.3 * L.bobina && !d.avisou) { d.avisou = true; return { aviso: `bobina com ${V(d.b)}, acima de 130 % dos ${V(L.bobina)} nominais` }; } }
+        // sobrecarga dos CIs e dos pinos do microcontrolador (x.internos = primitivos do componente, ligados em app.js)
+        if ((L.saidas || L.pkg) && x.internos) {
+            d.s = d.s || {};
+            let pk = 0;
+            for (const q of x.internos) {
+                const vq = q.nos && q.nos.length >= 2 ? m.v(q.nos[0]) - m.v(q.nos[1]) : 0;
+                if (L.pkg) {
+                    if (q.tipo === 'R' || q.tipo === 'D' || q.tipo === 'SWH') pk += Math.abs(vq * (q.i || 0));
+                    else if (q.tipo === 'Q') pk += Math.abs((m.v(q.nos[0]) - m.v(q.nos[2])) * (q.ic || 0)) + Math.abs((m.v(q.nos[1]) - m.v(q.nos[2])) * (q.ib || 0));
+                }
+                if (!L.saidas) continue;
+                for (const [re, im, nm, tipo] of L.saidas) {
+                    if (tipo ? q.tipo !== tipo : !re.test(q.nome)) continue;
+                    const ii = Math.abs(q.tipo === 'Q' ? q.ic || 0 : q.i || 0), k = q.nome;
+                    d.s[k] = f(d.s[k] || 0, ii, 0.005);
+                    const resto = q.nome.replace(/^X[^.]*\./, ''), mc = resto.match(/^X?(\w+)\.(ROUT|Q2)$/) || resto.match(/^S(\d)$/);
+                    const qual = mc ? (mc[2] ? `do canal ${mc[1]}` : `${mc[1]}`) : resto;
+                    if (d.s[k] > 1.5 * im) return { queima: `sobrecarga: ${nm} ${qual} com ${A(Math.max(ii, d.s[k]))}, máximo ${A(im)} (${L.fonte})` };
+                    if (d.s[k] > im && !d.avisou) { d.avisou = true; return { aviso: `${nm} ${qual} com ${A(ii)}: acima do máximo` }; }
+                }
+            }
+            if (L.pkg) {
+                d.pk = f(d.pk || 0, pk, 0.05);
+                if (d.pk > 2 * L.pkg) return { queima: `sobrecarga: o CI dissipava ${W(Math.max(pk, d.pk))}, mais que o dobro dos ${W(L.pkg)} do encapsulamento (${L.fonte})` };
+                if (d.pk > L.pkg && !d.avisou) { d.avisou = true; return { aviso: `o CI dissipa ${W(pk)}, acima dos ${W(L.pkg)} do encapsulamento: esquenta` }; }
+            }
+        }
         if (L.pares) for (const [a, b, vm, nm] of L.pares) { const vv = Math.abs(m.v(nos[a]) - m.v(nos[b])); if (vv > vm) return { queima: `${nm} = ${V(vv)}, acima do máximo de ${V(vm)} (${L.fonte})` }; }
         if (!d.avisou) {
             let t = '';
-            if (L.pmax !== undefined && d.p > L.pmax) t = `dissipa ${W(d.p)}, acima de ${W(L.pmax)} (${L.fonte}): esquenta e queima com o tempo`;
-            else if (L.imax !== undefined && d.i > L.imax) t = `corrente de ${A(d.i)}, acima de ${A(L.imax)} (${L.fonte})`;
-            else if (L.vmax !== undefined && d.v > L.vmax) t = `tensão de ${V(d.v)}, acima da nominal de ${V(L.vmax)}`;
+            if (L.pmax !== undefined && d.p > L.pmax) t = `dissipa ${W(pa)}, acima de ${W(L.pmax)} (${L.fonte}): esquenta e queima com o tempo`;
+            else if (L.imax !== undefined && d.i > L.imax) t = `corrente de ${A(ia)}, acima de ${A(L.imax)} (${L.fonte})`;
+            else if (L.vmax !== undefined && d.v > L.vmax) t = `tensão de ${V(va)}, acima da nominal de ${V(L.vmax)}`;
             if (t) { d.avisou = true; return { aviso: t }; }
         }
         return null;

@@ -66,6 +66,7 @@
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="nomes-auto" title="Volta os nomes arrastados para a posição automática">↺ Nomes automáticos</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="lado">↔ Ver lado da solda</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="ligacoes">Ligações: sim</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-pf="chanfro" title="Nas trilhas automáticas, as curvas de 90° viram 45° quando o furo do canto e o do lado oposto estão livres">Cantos a 45°: sim</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="desacoplar" title="Par 10 µF eletrolítico + 10 nF cerâmico em cada alimentação, regulador, CI e microcontrolador">Desacoplamento: sim</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="valores" title="Os valores ficam na legenda; ligue para escrever também na placa">Valores na placa: não (na legenda)</button>
                         </div>
@@ -219,7 +220,7 @@
             if (auto) this.app.perfLivres = null;
             this.livre = !!this.app.perfLivre;
             if (!this.livre) this.modo = 'mover'; else if (!this.modo) this.modo = 'trilha';
-            this.placa = PF.montar(els, this.app.lib, { auto, tamanho: this.op.tamanho, pers: this.op.pers, tipo: this.op.tipo, livre: this.livre, manuais: (this.livre ? this.app.perfLivres : this.app.perfTrilhas) || {}, desacoplar: this.desacoplar !== false });
+            this.placa = PF.montar(els, this.app.lib, { auto, chanfro: this.chanfro !== false, esforcos: this.app.esforcos, fs: this.fs, tamanho: this.op.tamanho, pers: this.op.pers, tipo: this.op.tipo, livre: this.livre, manuais: (this.livre ? this.app.perfLivres : this.app.perfTrilhas) || {}, desacoplar: this.desacoplar !== false });
             const bl = document.querySelector('[data-pf="livre"]'); if (bl) { bl.textContent = '✎ Roteamento livre: ' + (this.livre ? 'sim' : 'não'); bl.classList.toggle('ativo', this.livre); }
             const bx = document.querySelector('[data-pf="livre-limpar"]'); if (bx) bx.hidden = !this.livre;
             // guarda as posições no circuito (vão junto no .json); borne no canto guarda o canto
@@ -292,8 +293,8 @@
                 <label class="campo"><span>Vias</span><select data-pf-borne="vias">${Array.from({ length: 12 - minV + 1 }, (_, i) => i + minV).map((n) => `<option value="${n}" ${n === pcB.peg.vias ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div></div>` : '';
             // tamanho da pegada do componente selecionado (resistor 1 W, eletrolítico grande, TO-220...)
             const pcE = this.placa.pecas.find((pc) => pc.ref === this.sel && pc.el && PF.opcoesEnc(pc.el));
-            const htmlEnc = pcE ? `<div class="pf-fileiras"><b>${esc(pcE.ref)}</b> tamanho da pegada${pcE.peg.encAuto ? ' <small>(automático pelo valor)</small>' : ''}:
-                <div class="pf-escolhas"><label class="campo"><span>Encapsulamento</span><select data-pf-enc="1"><option value="">automático (${esc((PF.opcoesEnc(pcE.el).find(([k]) => k === PF.encAuto(pcE.el)) || ['', ''])[1])})</option>${PF.opcoesEnc(pcE.el).map(([k, t]) => `<option value="${esc(k)}" ${pcE.el.perfEnc === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div></div>` : '';
+            const htmlEnc = pcE ? `<div class="pf-fileiras"><b>${esc(pcE.ref)}</b> tamanho da pegada${pcE.peg.encDim ? ' <small>(pela lista de materiais dimensionada)</small>' : pcE.peg.encAuto ? ' <small>(automático pelo valor)</small>' : ''}:
+                <div class="pf-escolhas"><label class="campo"><span>Encapsulamento</span><select data-pf-enc="1"><option value="">automático (${esc((PF.opcoesEnc(pcE.el).find(([k]) => k === (pcE.el.perfEnc ? PF.encAuto(pcE.el) : pcE.peg.encId)) || ['', ''])[1])})</option>${PF.opcoesEnc(pcE.el).map(([k, t]) => `<option value="${esc(k)}" ${pcE.el.perfEnc === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div></div>` : '';
             $('#pf-fileiras').innerHTML = htmlEnc + htmlBorne + mods.map((pc) => `<div class="pf-fileiras"><b>${esc(pc.ref)}</b> ${esc(pc.peg.valor)} — distância entre as fileiras:
                 <div class="prop-botoes">${pc.peg.larguras.map((l) => `<button type="button" class="btn btn-sm ${l === pc.peg.largura ? 'btn-primary' : 'btn-secondary'}" data-pf="fileiras" data-ref="${esc(pc.ref)}" data-larg="${l}">${(l / 10).toFixed(1).replace('.', ',')}" (${(l * 2.54).toFixed(2).replace('.', ',')} mm)</button>`).join('')}</div></div>`).join('');
         },
@@ -536,12 +537,21 @@
             return null;
         },
         /** Do último ponto fixado até o furo do mouse, reto, em qualquer direção (clique fixa o ponto). */
+        /**
+         * Do último ponto fixado até o furo: reto (horizontal, vertical ou 45°) ou, fora dessas direções, um trecho a 45° e
+         * outro reto (com Shift, primeiro o reto e depois o de 45°).
+         */
         caminhoAte(f) {
             const d = this.desenho, u = d.pontos[d.pontos.length - 1];
             if (f[0] === u[0] && f[1] === u[1]) return d.pontos.slice();
-            return d.pontos.concat([f]); // reto do último ponto fixado até o furo, em qualquer direção
+            const dx = f[0] - u[0], dy = f[1] - u[1], ax = Math.abs(dx), ay = Math.abs(dy);
+            if (!dx || !dy || ax === ay) return d.pontos.concat([f]);
+            const n = Math.min(ax, ay), sx = Math.sign(dx), sy = Math.sign(dy);
+            const meio = this.shift ? (ax > ay ? [f[0] - sx * n, u[1]] : [u[0], f[1] - sy * n]) : [u[0] + sx * n, u[1] + sy * n];
+            return d.pontos.concat([meio, f]);
         },
         moverDesenho(ev) {
+            this.shift = !!ev.shiftKey;
             const f = this.furoDe(ev), c = this.caminhoAte(f);
             if (this.previaDesenho && JSON.stringify(this.previaDesenho.pontos) === JSON.stringify(c)) return;
             this.previaDesenho = { pontos: c, ok: c.length < 2 || this.trechoValido(c), cima: this.desenho.cima, feitos: this.desenho.feitos };
@@ -564,6 +574,7 @@
             this.app.aviso(d.cima ? 'Fio por cima (laranja): passa por cima das trilhas; aperte J de novo num furo livre para voltar a rotear por baixo.' : 'De volta à trilha por baixo (verde).');
         },
         cliqueDesenho(ev) {
+            this.shift = !!ev.shiftKey;
             const f = this.furoDe(ev), agora = performance.now(), u = this.ultClique;
             this.ultClique = { t: agora, f };
             // duplo clique (dois cliques no mesmo furo em até 0,45 s): para a trilha ali (o desenho é refeito entre os cliques,
@@ -708,6 +719,7 @@
                 case 'gabarito': this.abrirImpressao(PF.gabarito(), 'Gabarito dos módulos'); break;
                 case 'csv': this.app.baixar('lista-de-materiais.csv', '\ufeff' + PF.materiaisCSV(this.placa, this.app.esforcos, this.fs), 'text/csv'); break;
                 case 'atualizar-lista': this.desenhar(); break;
+                case 'chanfro': this.chanfro = this.chanfro === false; b.textContent = 'Cantos a 45°: ' + (this.chanfro ? 'sim' : 'não'); this.refazer(); break;
                 case 'desacoplar': this.desacoplar = this.desacoplar === false; b.textContent = 'Desacoplamento: ' + (this.desacoplar ? 'sim' : 'não'); this.refazer(); break;
                 case 'valores': this.valores = !this.valores; b.textContent = 'Valores na placa: ' + (this.valores ? 'sim' : 'não (na legenda)'); this.desenhar(); break;
                 case 'fileiras': this.trocarFileiras(b.dataset.ref, +b.dataset.larg); break;

@@ -289,7 +289,7 @@ void loop() {
             const nome = (this.nomeProjeto || 'circuito').replace(/[^\w.-]+/g, '_');
             try {
                 const UI = window.PerfuradaUI;
-                if (!placa && window.Perfurada) placa = window.Perfurada.montar(this.plano(), this.lib, { tamanho: (UI && UI.op.tamanho) || '10x10', pers: UI && UI.op.pers, tipo: (UI && UI.op.tipo) || 'ilhas', livre: !!this.perfLivre, manuais: (this.perfLivre ? this.perfLivres : this.perfTrilhas) || {}, desacoplar: !UI || UI.desacoplar !== false });
+                if (!placa && window.Perfurada) placa = window.Perfurada.montar(this.plano(), this.lib, { chanfro: !UI || UI.chanfro !== false, esforcos: this.esforcos, fs: (UI && UI.fs) || 1.25, tamanho: (UI && UI.op.tamanho) || '10x10', pers: UI && UI.op.pers, tipo: (UI && UI.op.tipo) || 'ilhas', livre: !!this.perfLivre, manuais: (this.perfLivre ? this.perfLivres : this.perfTrilhas) || {}, desacoplar: !UI || UI.desacoplar !== false });
                 const arq = window.KiCad.exportar(this.ed.raiz, this.lib, { nome, placa, titulo: nome });
                 const pasta = {};
                 Object.entries(arq).forEach(([k, v]) => { pasta[`${nome}/${k}`] = v; });
@@ -473,7 +473,8 @@ void loop() {
                 const pp = this.net.papeis && this.net.papeis[el.id];
                 const pot = !d.bipolo && pp ? Object.values(pp).filter((nm) => { const q = this.motor && this.motor.prim(nm); return q && q.tipo === 'R'; }) : null;
                 const lim = window.Danos && this.queimar !== false && !this.queimados[el.id] ? window.Danos.limites(el, this.lib) : null;
-                this.esfLista.push({ e, el, lim, nos, prims, inv: !!d.tensaoInvertida, pot: pot && pot.length ? pot : null, tr: /^(npn|pnp|nmos|pmos|njfet|pjfet)$/.test(el.tipo) });
+                const internos = lim && (lim.saidas || lim.pkg) ? this.net.prims.filter((q) => q.dono === el.id).map((q) => this.motor.prim(q.nome) || q) : null;
+                this.esfLista.push({ e, el, lim, internos, nos, prims, inv: !!d.tensaoInvertida, pot: pot && pot.length ? pot : null, tr: /^(npn|pnp|nmos|pmos|njfet|pjfet)$/.test(el.tipo) });
             });
         },
         medirEsforcos(m) {
