@@ -41,6 +41,10 @@
             ['R ou Tab', 'Gira 90° em volta do centro'], ['X', 'Espelha (esquerda ↔ direita)'], ['Y', 'Espelha (cima ↔ baixo)'],
             ['Duplo clique', 'Abre os parâmetros do modelo']
         ]],
+        ['Subcircuitos', [
+            ['Botão direito', 'Menu: subcircuitos prontos (aulas) e os seus; sobre uma caixa, editar, salvar ou desagrupar'],
+            ['Duplo clique', 'Na caixa do subcircuito, abre o esquemático de dentro'], ['Esc', 'Dentro do subcircuito, volta um nível']
+        ]],
         ['Vista', [
             ['+ / −', 'Zoom'], ['0', 'Zoom 1:1'], ['f', 'Enquadrar o circuito todo'], ['Shift + Z', 'Zoom por janela'], ['Roda do mouse', 'Zoom no ponto do mouse']
         ]]

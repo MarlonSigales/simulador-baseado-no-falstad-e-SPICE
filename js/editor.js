@@ -17,7 +17,8 @@
             this.cv = canvas;
             this.g = canvas.getContext('2d');
             this.app = app;
-            this.els = [];
+            this._raiz = [];
+            this.caminho = [];        // subcircuito aberto para edição: ids das caixas, de fora para dentro
             this.sel = null;          // principal (painel de propriedades)
             this.sels = new Set();    // seleção (vários com área, Shift+clique ou Ctrl+A)
             this.ferramenta = 'selecionar';
@@ -28,6 +29,21 @@
             this.redimensionar();
             new ResizeObserver(() => this.redimensionar()).observe(canvas.parentElement);
         }
+
+        /** Lista em edição: o circuito de cima ou o de dentro do subcircuito aberto (duplo clique). */
+        get els() { const s = this.subAberto(); return s ? s.interno.els : this._raiz; }
+        set els(v) { const s = this.subAberto(); if (s) s.interno.els = v; else this._raiz = v; }
+        /** Circuito de cima (o que é salvo, desfeito e simulado). Trocar a raiz volta para fora dos subcircuitos. */
+        get raiz() { return this._raiz; }
+        set raiz(v) { this._raiz = v; if (this.caminho.length && !this.subAberto()) this.caminho = []; }
+        subAberto() {
+            if (!this.caminho.length) return null;
+            const s = window.Subcircuitos.caminho(this._raiz, this.caminho);
+            if (!s) this.caminho = [];
+            return s;
+        }
+        /** Prefixo dos ids no circuito achatado (o que o motor simula): "SC1.SC2." dentro de subcircuitos. */
+        get prefixo() { return this.caminho.length ? this.caminho.join('.') + '.' : ''; }
 
         // ------------------------------------------------------------ coordenadas
         redimensionar() {
@@ -106,7 +122,7 @@
             cv.addEventListener('pointercancel', (ev) => this.cima(ev));
             cv.addEventListener('pointerleave', () => { this.mouse = null; this.app.infoHover(null); });
             // duplo clique: janela de propriedades com os parâmetros do modelo (como o editar do Falstad)
-            cv.addEventListener('dblclick', (ev) => { const h = this.acertar(this.mundo(ev)); if (h) { this.selecionarSo(h.el); this.app.selecionou(h.el); this.app.abrirPropriedades(h.el); } });
+            cv.addEventListener('dblclick', (ev) => { const h = this.acertar(this.mundo(ev)); if (h && h.el.tipo === 'subcircuito') { this.app.entrarSub(h.el); return; } if (h) { this.selecionarSo(h.el); this.app.selecionou(h.el); this.app.abrirPropriedades(h.el); } });
             cv.addEventListener('wheel', (ev) => {
                 ev.preventDefault();
                 // roda sobre um componente ajustável (potenciômetro) muda o valor, como no Falstad; no resto, zoom
@@ -189,7 +205,7 @@
                 for (const [x, y, f] of this.pontosSobreFio().values()) if (Math.hypot(pt[0] - x, pt[1] - y) <= tol) { this.ligarNoFio(x, y, f); return; }
             }
             // como no Falstad: botão direito/do meio ou Alt+arrastar movem a vista
-            if (ev.button === 1 || ev.button === 2 || ev.altKey) { this.arrasto = { tipo: 'pan', x: ev.clientX, y: ev.clientY, ox: this.vista.ox, oy: this.vista.oy }; return; }
+            if (ev.button === 1 || ev.button === 2 || ev.altKey) { this.arrasto = { tipo: 'pan', direito: ev.button === 2, x: ev.clientX, y: ev.clientY, ox: this.vista.ox, oy: this.vista.oy }; return; }
             if (fer !== 'selecionar') {
                 const d = C.DEFS[fer];
                 this.app.antes();
@@ -284,6 +300,8 @@
             const a = this.arrasto;
             this.arrasto = null;
             if (!a) return;
+            // botão direito sem arrastar: menu de subcircuitos (prontos e os seus); arrastando, só move a vista
+            if (a.tipo === 'pan' && a.direito && ev && Math.hypot(ev.clientX - a.x, ev.clientY - a.y) < 5) { this.app.menuSub(ev, this.grade(this.mundo(ev))); return; }
             if (a.tipo === 'janela') {
                 this.zoomJanela = false; this.app.marcarZoomJanela(false);
                 const [x0, y0] = a.inicio, [x1, y1] = a.atual;
@@ -368,7 +386,7 @@
             if (op && app.net) {
                 const feitos = new Set();
                 g.font = 'bold 10px Segoe UI, Roboto, Arial'; g.textBaseline = 'bottom'; g.textAlign = 'left';
-                this.els.forEach((el) => (app.net.pinos[el.id] || []).forEach((k, i) => {
+                this.els.forEach((el) => (app.net.pinos[this.prefixo + el.id] || []).forEach((k, i) => {
                     if (!k || feitos.has(k) || op[k] === undefined) return;
                     feitos.add(k);
                     const [x, y] = C.pinos(el, app.lib)[i];

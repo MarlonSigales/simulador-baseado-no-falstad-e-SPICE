@@ -386,3 +386,25 @@ h2 svg.ic, h3 svg.ic { vertical-align: -0.14em; color: var(--verde); }
 .sidebar-num svg.ic { width: 0.95em; height: 0.95em; margin: 0; }
 li > svg.ic[data-ic="triangle-alert"] { color: #c77700; }
 li > svg.ic[data-ic="check"] { color: #2e7d32; }
+
+/* subcircuitos: barra do caminho (dentro de qual caixa estou) e menu do botão direito */
+.sub-caminho { position: absolute; left: 8px; top: 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: calc(100% - 16px);
+  background: #085357; color: #fff; border-radius: 8px; padding: 4px 8px; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.18); z-index: 3; }
+.sub-caminho button { background: rgba(255,255,255,.14); color: #fff; border: 0; border-radius: 6px; padding: 3px 8px; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.sub-caminho button:hover { background: rgba(255,255,255,.28); }
+.sub-caminho span { opacity: .7; }
+.menu-sub { position: fixed; z-index: 1000; min-width: 260px; max-width: 380px; max-height: 80vh; overflow: auto; background: #fff; color: #1d2b2b;
+  border: 1px solid #cfdcd8; border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.22); padding: 6px; font-size: 13px; }
+.menu-sub button { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 6px 8px; font: inherit; color: inherit; cursor: pointer; }
+.menu-sub button:hover { background: #e8f3ef; }
+.menu-sub .ms-tit { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #409580; padding: 8px 8px 2px; }
+.menu-sub hr { border: 0; border-top: 1px solid #e2ebe8; margin: 4px 0; }
+.menu-sub .ms-meu { display: flex; }
+.menu-sub .ms-meu .ms-x { width: auto; flex: none; opacity: .6; }
+.menu-sub .ms-meu .ms-x:hover { opacity: 1; background: #fdecea; }
+.menu-sub .ms-vazio { padding: 4px 8px 8px; color: #6b7c79; font-size: 12px; }
+.menu-sub .ms-rod { display: flex; gap: 4px; border-top: 1px solid #e2ebe8; margin-top: 4px; padding-top: 4px; }
+.menu-sub .ms-rod button { justify-content: center; font-size: 12px; }
+html[data-tema="escuro"] .menu-sub { background: #172222; color: #dfe9e6; border-color: #2c3d3b; }
+html[data-tema="escuro"] .menu-sub button:hover { background: #22312f; }
+.sub-caminho[hidden], .menu-sub[hidden] { display: none; }

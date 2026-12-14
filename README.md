@@ -87,6 +87,25 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
 - **📊 Análises SPICE (ngspice no navegador):** ponto de operação (com as tensões no desenho), AC/Bode, varredura DC, transitório,
   ruído, Fourier/THD e as variações paramétrica, temperatura e Monte Carlo. O ngspice (20 MB) é baixado só na primeira análise.
 
+## Subcircuitos
+
+- Uma caixa com entradas (à esquerda) e saídas (à direita); por dentro é um esquemático comum. Cada **Porta** (ferramenta
+  "Porta") vira um pino da caixa, na ordem de cima para baixo.
+- **Duplo clique** na caixa abre o esquemático de dentro (a barra no alto mostra o caminho; `Esc` volta). A simulação continua:
+  as tensões e correntes de dentro aparecem ao vivo.
+- **Botão direito** no esquema (sem arrastar): subcircuitos prontos das aulas de Eletrônica Embarcada para Agricultura
+  (condicionamento de sinais, proteção, acionamento de cargas, interface e alimentação) e os seus. Sobre uma caixa: editar,
+  salvar em "Meus subcircuitos" ou desagrupar. Com vários componentes selecionados: agrupar num subcircuito.
+- "Meus subcircuitos" ficam no navegador; exporte/importe o .json para levar a outro computador.
+- Rótulos de nó e terra dentro da caixa são globais (como no KiCad).
+
+## Exportar para o KiCad
+
+Botão **Exportar para o KiCad** (lateral) ou **KiCad (.zip)** na janela da placa perfurada. O .zip tem o projeto
+(`.kicad_pro`), o esquemático (uma folha hierárquica por subcircuito), a placa (`.kicad_pcb`, com as pegadas nas posições dos
+furos, as trilhas e os fios por cima) e as bibliotecas do projeto `SimFS` (símbolos e pegadas). Formato do KiCad 7, que o
+KiCad 8 e 9 também abrem. As referências e os números dos pinos são iguais no esquema e na placa.
+
 ## Pôr modelos na pasta do repositório
 
 1. Copie o arquivo (`.lib`, `.mod`, `.sub`, `.cir` ou `.txt`) para `modelos/`.
@@ -135,6 +154,9 @@ js/analises.js           análises no ngspice (netlist, resultados, Fourier, Mon
 js/analises-ui.js        janela das análises
 js/importar-falstad.js   importa circuitos do Falstad (texto ou link)
 js/exemplos.js           circuitos de exemplo
+js/subcircuitos.js       subcircuitos desenhados (caixa, portas, achatar, Meus subcircuitos)
+js/subcircuitos-prontos.js subcircuitos das aulas de Eletrônica Embarcada para Agricultura
+js/kicad.js              exportação para o KiCad (esquemático hierárquico, placa, bibliotecas)
 vendor/                  JSCPP, avr8js, avr-gcc (Arduino em WebAssembly), eecircuit-engine/ngspice e lz-string, com as licenças
 js/modelos-embutidos.js  cópia de modelos/*.lib (para abrir do disco)
 modelos/                 pasta de modelos SPICE (+ indice.json)

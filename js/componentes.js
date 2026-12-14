@@ -731,7 +731,7 @@
         return d.bipolo ? el.p : d.pinos ? d.pinos.call(d, el, lib) : [];
     }
 
-    const API = { DEFS, GRUPOS, GRADE, MODELOS_PADRAO, CORES_LED, LED_COR, RMIN, pinos, girar, girarEl, desGiro, rotulo, caixaGirada, num, lerAjustes, comAjustes };
+    const API = { DEFS, GRUPOS, GRADE, MODELOS_PADRAO, CORES_LED, LED_COR, RMIN, pinos, girar, girarEl, desGiro, rotulo, caixaGirada, comGiro, pinosPorOffsets, num, lerAjustes, comAjustes };
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
     else raiz.Componentes = API;
 })(typeof window !== 'undefined' ? window : globalThis);

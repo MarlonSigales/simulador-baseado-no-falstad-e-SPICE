@@ -19,6 +19,8 @@ const TESTES = [];
 const teste = (nome, f) => TESTES.push({ nome, f });
 const ok = (c, msg) => { if (!c) throw new Error(msg || 'condição falsa'); };
 const perto = (a, b, tol, msg) => ok(Math.abs(a - b) <= tol, `${msg || ''} esperado ${b} ± ${tol}, veio ${a}`);
+const SC = require('../js/subcircuitos.js');
+const PRONTOS = require('../js/subcircuitos-prontos.js');
 const lib = () => { const L = new Biblioteca(); Object.entries(EMB).forEach(([k, t]) => L.adicionar(k, t, 'embutido')); return L; };
 const rodar = (m, dt, T) => { const n = Math.round(T / dt); for (let i = 0; i < n; i++) m.passo(dt); return m; };
 
@@ -1116,6 +1118,81 @@ teste('Placa perfurada: cada placa de MCU (exceto Mega) entra como módulo/DIP c
         const placa = PF.montar(els, lib(), { auto: true });
         ok(!placa.pecas[0].fora && placa.pecas[0].x !== null, id + ' não coube');
     }
+});
+
+// ---------------------------------------------------------------- subcircuitos e KiCad
+const PF_ = require('../js/perfurada.js');
+const KiCad = require('../js/kicad.js');
+/** Caixa de um subcircuito pronto ligada a fontes/cargas; devolve as tensões nos pinos da caixa. */
+function simularSub(nome, liga, T = 5e-3, dt = 1e-6) {
+    const L = lib(), it = PRONTOS.find((p) => p.nome.startsWith(nome));
+    ok(it, 'subcircuito ' + nome);
+    const box = SC.instanciar(it, [0, 0], 'SC1'), pins = Comp.pinos(box, L), nomes = Comp.DEFS.subcircuito.nomesPinosDe(box);
+    const els = [box]; let k = 0;
+    const pino = (n) => { const i = nomes.indexOf(n); ok(i >= 0, 'pino ' + n); return pins[i]; };
+    Object.entries(liga).forEach(([n, v]) => {
+        const p = pino(n);
+        if (v === 'gnd') els.push({ id: 'G' + k++, tipo: 'terra', pos: p, rot: 0, props: {} });
+        else if (typeof v === 'object' && v.para) els.push({ id: 'RL' + k++, tipo: 'resistor', p: [p, pino(v.para)], props: { R: v.R } });
+        else if (typeof v === 'object') { const q = [p[0] + (p[0] < 0 ? -64 : 64), p[1]]; els.push({ id: 'RL' + k++, tipo: 'resistor', p: [p, q], props: { R: v.R } }, { id: 'G' + k++, tipo: 'terra', pos: q, rot: 0, props: {} }); }
+        else els.push({ id: 'V' + k++, tipo: 'trilho', pos: p, rot: 0, props: Object.assign({}, Comp.DEFS.trilho.props, { V: String(v) }) });
+    });
+    const net = Circuito.construir(SC.achatar(els, L), L), m = new Motor(net);
+    rodar(m, dt, T);
+    const out = {}; nomes.forEach((n, i) => { out[n] = m.v(net.pinos.SC1[i]); });
+    return out;
+}
+teste('Subcircuitos prontos: todos os pinos ligados, sem fio solto nem ponto no meio de fio', () => {
+    const L = lib();
+    PRONTOS.forEach((s) => {
+        const cont = {};
+        s.interno.els.forEach((e) => Comp.pinos(e, L).forEach((p) => { cont[p] = (cont[p] || 0) + 1; }));
+        Object.entries(cont).forEach(([k, n]) => ok(n >= 2, `${s.nome}: ponto ${k} solto`));
+        const fios = s.interno.els.filter((e) => e.tipo === 'fio');
+        Object.keys(cont).forEach((k) => { const [x, y] = k.split(',').map(Number); fios.forEach((f) => { const [[a, b], [c, d]] = f.p; ok(!((a === c && x === a && y > Math.min(b, d) && y < Math.max(b, d)) || (b === d && y === b && x > Math.min(a, c) && x < Math.max(a, c))), `${s.nome}: ${k} no meio de ${f.id}`); }); });
+        ok(SC.portas({ interno: s.interno }).length >= 2, s.nome + ': portas');
+    });
+});
+teste('Subcircuito: divisor 0–10 V dá 3,33 V no ADC; achatar mantém ids "SC1.R1"', () => {
+    perto(simularSub('Divisor', { IN: 10, GND: 'gnd' }).ADC, 10 / 3, 0.02);
+    const L = lib(), box = SC.instanciar(PRONTOS[0], [0, 0], 'SC1'), plano = SC.achatar([box], L);
+    ok(plano.some((e) => e.id === 'SC1.R1') && plano.some((e) => e.id === 'SC1.~1'), 'ids achatados');
+});
+teste('Subcircuitos: relé liga/desliga, driver low-side, high-side, conversor de nível e amp. de instrumentação', () => {
+    let v = simularSub('Acionamento de relé', { VCC: 5, GPIO: 3.3, GND: 'gnd', COM: 12, NA: { R: '1k' }, NF: { R: '1k' } }, 0.05, 1e-5);
+    perto(v.NA, 12, 0.1, 'NA fechado'); perto(v.NF, 0, 0.1, 'NF aberto');
+    v = simularSub('Acionamento de relé', { VCC: 5, GPIO: 0, GND: 'gnd', COM: 12, NA: { R: '1k' }, NF: { R: '1k' } }, 0.05, 1e-5);
+    perto(v.NF, 12, 0.1, 'NF fechado');
+    v = simularSub('Driver low-side', { VCARGA: 12, GPIO: 3.3, GND: 'gnd', 'CARGA+': { para: 'CARGA−', R: '24' } });
+    ok(v['CARGA−'] < 0.3, 'MOSFET conduz: ' + v['CARGA−']);
+    v = simularSub('Chave high-side', { VIN: 12, GPIO: 3.3, GND: 'gnd', 'SAÍDA': { R: '100' } }); ok(v['SAÍDA'] > 11.5, 'high-side liga');
+    v = simularSub('Chave high-side', { VIN: 12, GPIO: 0, GND: 'gnd', 'SAÍDA': { R: '100' } }); ok(v['SAÍDA'] < 0.1, 'high-side desliga');
+    perto(simularSub('Conversor de nível', { '3V3': 3.3, '5V': 5, LV: 3.3 }).HV, 5, 0.05, 'nível alto');
+    ok(simularSub('Conversor de nível', { '3V3': 3.3, '5V': 5, HV: 0 }).LV < 0.2, 'HV em 0 puxa LV');
+    perto(simularSub('Amplificador de instr', { 'IN+': 2.1, 'IN−': 2.0, REF: 'gnd' }).OUT, 0.1 * (1 + 20 / 2.2), 0.02, 'G ≈ 10,1');
+});
+teste('KiCad: esquemático e placa com parênteses fechados, folha por subcircuito e números de pino = furos', () => {
+    const L = lib();
+    const box = SC.instanciar(PRONTOS.find((p) => p.nome.startsWith('Acionamento de relé')), [0, 0], 'SC1'), pins = Comp.pinos(box, L);
+    const els = [box, { id: 'R1', tipo: 'resistor', p: [pins[1], [pins[1][0] - 64, pins[1][1]]], props: { R: '4.7k' } }, { id: 'GND1', tipo: 'terra', pos: pins[2], rot: 0, props: {} },
+        { id: 'V1', tipo: 'fonteV', p: [[pins[0][0] - 96, pins[0][1] + 96], [pins[0][0] - 96, pins[0][1]]], props: Object.assign({}, Comp.DEFS.fonteV.props) },
+        { id: 'W1', tipo: 'fio', p: [[pins[0][0] - 96, pins[0][1]], pins[0]], props: { R: '0' } }, { id: 'GND2', tipo: 'terra', pos: [pins[0][0] - 96, pins[0][1] + 96], rot: 0, props: {} }];
+    const placa = PF_.montar(SC.achatar(els, L), L, { auto: true });
+    const arq = KiCad.exportar(els, L, { nome: 'teste', placa });
+    ok(arq['teste.kicad_sch'] && arq['teste-SC1.kicad_sch'] && arq['teste.kicad_pcb'] && arq['teste.kicad_pro'], Object.keys(arq).join(','));
+    const bal = (t) => { let d = 0, s = false, e = false; for (const c of t) { if (s) { if (e) e = false; else if (c === '\\') e = true; else if (c === '"') s = false; continue; } if (c === '"') s = true; else if (c === '(') d++; else if (c === ')') { d--; if (d < 0) return -1; } } return d; };
+    Object.entries(arq).forEach(([k, t]) => { if (!k.endsWith('.kicad_pro')) ok(bal(t) === 0, k + ' parênteses'); });
+    ok(/\(sheet \(at/.test(arq['teste.kicad_sch']) && /\(hierarchical_label "VCC"/.test(arq['teste-SC1.kicad_sch']), 'folha e rótulos hierárquicos');
+    // cada furo da pegada tem um pino com o mesmo número no símbolo
+    const pcb = arq['teste.kicad_pcb'], sch = Object.entries(arq).filter(([k]) => k.endsWith('.kicad_sch')).map(([, t]) => t).join('\n');
+    const pegadas = [...pcb.matchAll(/\(footprint "SimFS:([^"]+)"[\s\S]*?\n  \)/g)];
+    ok(pegadas.length >= 8, 'pegadas ' + pegadas.length);
+    pegadas.forEach(([bloco, ref]) => {
+        const i = sch.indexOf(`(symbol "SimFS:${ref}"`); ok(i >= 0, 'símbolo de ' + ref);
+        const def = sch.slice(i, sch.indexOf('\n    (symbol "', i + 10) > 0 ? sch.indexOf('\n    (symbol "', i + 10) : i + 5000);
+        const nums = new Set([...def.matchAll(/\(number "([^"]+)"/g)].map((m) => m[1]));
+        [...bloco.matchAll(/\(pad "([^"]+)"/g)].forEach(([, n]) => ok(nums.has(n), `${ref}: furo ${n} sem pino no símbolo`));
+    });
 });
 
 // ---------------------------------------------------------------- ngspice (assíncrono, roda o netlist exportado)

@@ -67,6 +67,7 @@
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="svg-top">⤓ SVG componentes</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="svg-solda">⤓ SVG solda</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="gerber" title="Cobre, serigrafia, contorno e furação (.zip) para fresar ou mandar fabricar">⤓ Gerber (.zip)</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-pf="kicad" title="Projeto do KiCad: esta placa (.kicad_pcb) e o esquemático (.kicad_sch)">⎘ KiCad (.zip)</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="gabarito" title="Imprima em 1:1 e encaixe a sua placa para descobrir a distância entre as fileiras">📏 Gabarito dos módulos</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="csv" title="Lista de materiais agrupada, abre no Excel/LibreOffice">⤓ Materiais (CSV)</button>
                         </div>
@@ -175,10 +176,11 @@
             this.refazer();
         },
         refazer(auto) {
-            const els = this.app.ed.els;
-            if (auto) els.forEach((e) => { delete e.perf; });
+            const els = this.app.plano(); // subcircuitos abertos: as peças de dentro também vão para a placa
+            const limpar = (k) => els.forEach((e) => { e[k] = undefined; delete e[k]; });
+            if (auto) limpar('perf');
             if (auto) this.app.perfTrilhas = null;
-            if (auto) els.forEach((e) => { delete e.perfDesac; });
+            if (auto) limpar('perfDesac');
             if (auto) this.app.perfLivres = null;
             this.livre = !!this.app.perfLivre;
             if (!this.livre) this.modo = 'mover'; else if (!this.modo) this.modo = 'trilha';
@@ -264,7 +266,7 @@
             if (campo === 'canto') { pc.el.perf = valor ? { canto: valor } : { semCanto: true }; this.refazer(); return; }
             if (pc.el.tipo === 'borne') pc.el.props[campo] = String(valor);
             else pc.el.perfBorne = Object.assign({ passo: String(pc.peg.passoMm), vias: String(pc.peg.vias) }, pc.el.perfBorne || {}, { [campo]: String(valor) });
-            delete pc.el.perf; // tamanho mudou: posição nova
+            pc.el.perf = undefined; delete pc.el.perf; // tamanho mudou: posição nova
             this.refazer();
         },
         trocarFileiras(ref, larg) {
@@ -640,7 +642,7 @@
                 case 'livre-limpar': this.app.antes(); this.app.perfLivres = null; this.desenho = null; this.refazer(); break;
                 case 'auto': this.app.antes(); this.refazer(true); break;
                 case 'trilhas-auto': this.app.antes(); this.app.perfTrilhas = null; this.refazer(); break;
-                case 'nomes-auto': this.app.antes(); this.app.ed.els.forEach((e) => { delete e.perfRot; }); this.refazer(); break;
+                case 'nomes-auto': this.app.antes(); this.app.plano().forEach((e) => { e.perfRot = undefined; delete e.perfRot; }); this.refazer(); break;
                 case 'zoom-mais': this.mudarZoom(this.zoom * 1.25); break;
                 case 'zoom-menos': this.mudarZoom(this.zoom / 1.25); break;
                 case 'zoom-total': this.mudarZoom(1); break;
@@ -653,6 +655,7 @@
                 case 'svg-top': this.app.baixar('placa-componentes.svg', PF.svg(this.placa, { lado: 'componentes', ligacoes: this.ligacoes, valores: this.valores, titulo: 'Simulador de Circuitos' }), 'image/svg+xml'); break;
                 case 'svg-solda': this.app.baixar('placa-solda.svg', PF.svg(this.placa, { lado: 'solda', titulo: 'Simulador de Circuitos' }), 'image/svg+xml'); break;
                 case 'imprimir': this.imprimir(); break;
+                case 'kicad': this.app.exportarKicad(this.placa); break;
                 case 'gerber': this.app.jogo('imprimir'); this.app.baixar('placa-gerber.zip', PF.zip(PF.gerber(this.placa)), 'application/zip'); this.app.aviso('Gerber de uma face: cobre embaixo, serigrafia em cima, contorno e furação (mm).'); break;
                 case 'gabarito': this.abrirImpressao(PF.gabarito(), 'Gabarito dos módulos'); break;
                 case 'csv': this.app.baixar('lista-de-materiais.csv', '\ufeff' + PF.materiaisCSV(this.placa, this.app.esforcos, this.fs), 'text/csv'); break;

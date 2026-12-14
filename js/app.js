@@ -144,7 +144,7 @@ void loop() {
 
         // ------------------------------------------------------------ circuito
         novoId(tipo) {
-            const letra = { fio: 'W', resistor: 'R', capacitor: 'C', indutor: 'L', chave: 'S', fonteV: 'V', trilho: 'V', fonteI: 'I', terra: 'GND', diodo: 'D', zener: 'DZ', led: 'LED', mcu: 'MCU', arduino: 'UNO', potenciometro: 'P', eletrolitico: 'C', chave2: 'S', transformador: 'T', lampada: 'LP', rele: 'K', amperimetro: 'AM', entradaLogica: 'IN', saidaLogica: 'OUT', rotuloNo: 'LBL', texto: 'TXT', porta_not: 'U', porta_and: 'U', porta_nand: 'U', porta_or: 'U', porta_nor: 'U', porta_xor: 'U', porta_xnor: 'U', npn: 'Q', pnp: 'Q', nmos: 'M', pmos: 'M', njfet: 'J', pjfet: 'J', ampop: 'U', caixa: 'X', voltimetro: 'VM', borne: 'CN' }[tipo] || 'E';
+            const letra = { fio: 'W', resistor: 'R', capacitor: 'C', indutor: 'L', chave: 'S', fonteV: 'V', trilho: 'V', fonteI: 'I', terra: 'GND', diodo: 'D', zener: 'DZ', led: 'LED', mcu: 'MCU', arduino: 'UNO', potenciometro: 'P', eletrolitico: 'C', chave2: 'S', transformador: 'T', lampada: 'LP', rele: 'K', amperimetro: 'AM', entradaLogica: 'IN', saidaLogica: 'OUT', rotuloNo: 'LBL', texto: 'TXT', porta_not: 'U', porta_and: 'U', porta_nand: 'U', porta_or: 'U', porta_nor: 'U', porta_xor: 'U', porta_xnor: 'U', npn: 'Q', pnp: 'Q', nmos: 'M', pmos: 'M', njfet: 'J', pjfet: 'J', ampop: 'U', caixa: 'X', voltimetro: 'VM', borne: 'CN', subcircuito: 'SC', porta: 'P' }[tipo] || 'E';
             let n = 1;
             const usados = new Set(this.ed.els.map((e) => e.id));
             while (usados.has(letra + n)) n++;
@@ -153,9 +153,153 @@ void loop() {
         novo(tipo, geo) {
             const d = C.DEFS[tipo];
             const el = Object.assign({ id: this.novoId(tipo), tipo, props: JSON.parse(JSON.stringify(d.props || {})) }, geo);
+            if (tipo === 'subcircuito' && !el.interno) el.interno = window.Subcircuitos.vazio();
             this.ed.els.push(el);
             return el;
         },
+        // ------------------------------------------------------------ subcircuitos (caixa com esquemático dentro)
+        /** Circuito plano (subcircuitos abertos em componentes), que é o que se simula, vai para a placa e para o SPICE. */
+        plano() { return window.Subcircuitos ? window.Subcircuitos.achatar(this.ed.raiz, this.lib) : this.ed.raiz; },
+        entrarSub(el) {
+            if (!el.interno) el.interno = window.Subcircuitos.vazio();
+            this.ed.caminho.push(el.id);
+            this.ed.selecionarSo(null); this.selecionou(null);
+            this.mostrarCaminho(); this.enquadrar();
+            this.aviso(`Editando por dentro de ${el.id} (${el.props.nome}). As portas viram os pinos da caixa. Esc ou a barra no alto voltam.`);
+        },
+        /** Volta para o nível n do caminho (0 = circuito de cima). */
+        sairSub(n) {
+            if (!this.ed.caminho.length) return;
+            const dentro = this.ed.caminho[n] || null;
+            this.ed.caminho = this.ed.caminho.slice(0, Math.max(0, n));
+            this.ed.selecionarSo(null);
+            const el = dentro && this.ed.el(dentro);
+            if (el) { this.ed.selecionarSo(el); this.selecionou(el); } else this.selecionou(null);
+            this.mostrarCaminho(); this.enquadrar();
+        },
+        mostrarCaminho() {
+            const b = $('#sub-caminho');
+            if (!b) return;
+            const cam = this.ed.caminho;
+            b.hidden = !cam.length;
+            if (!cam.length) { b.innerHTML = ''; return; }
+            let lista = this.ed.raiz;
+            const partes = ['<button type="button" data-nivel="0" title="Voltar ao circuito de cima (Esc)">⮤ Circuito</button>'];
+            cam.forEach((id, i) => {
+                const el = lista.find((e) => e.id === id);
+                lista = el && el.interno ? el.interno.els : [];
+                partes.push(`<span>›</span>` + (i === cam.length - 1 ? `<b>${esc(id)} · ${esc(el ? el.props.nome : '')}</b>` : `<button type="button" data-nivel="${i + 1}">${esc(id)}</button>`));
+            });
+            partes.push('<button type="button" data-sub="salvar-atual" title="Guardar este subcircuito em Meus subcircuitos">⊕ Salvar nos meus</button>');
+            b.innerHTML = partes.join(' ');
+        },
+        /** Menu do botão direito no esquema: subcircuitos prontos (aulas) e os do usuário; sobre uma caixa, as ações dela. */
+        menuSub(ev, pos) {
+            const SC = window.Subcircuitos, m = $('#menu-sub');
+            if (!SC || !m) return;
+            const h = this.ed.acertar(this.ed.mundo(ev));
+            const alvo = h && h.el.tipo === 'subcircuito' ? h.el : null;
+            const grupos = {};
+            SC.prontos().forEach((s, i) => { (grupos[s.grupo] = grupos[s.grupo] || []).push(`<button type="button" data-pronto="${i}" title="${esc(s.desc)}">⊞ ${esc(s.nome)}</button>`); });
+            const meus = SC.meus();
+            const sel = this.ed.selecionados().filter((e) => e.tipo !== 'porta');
+            let html = '';
+            if (alvo) html += `<div class="ms-tit">${esc(alvo.id)} · ${esc(alvo.props.nome)}</div><button type="button" data-sub="entrar">✎ Editar por dentro (duplo clique)</button><button type="button" data-sub="salvar">⊕ Salvar em Meus subcircuitos</button><button type="button" data-sub="desfazer-caixa">⇄ Desagrupar (pôr o conteúdo no esquema)</button><hr>`;
+            html += `<button type="button" data-sub="vazio">✚ Subcircuito vazio (com portas IN, OUT e GND)</button>`;
+            if (sel.length > 1 && !alvo) html += `<button type="button" data-sub="agrupar">⊞ Agrupar os ${sel.length} selecionados num subcircuito</button>`;
+            Object.entries(grupos).forEach(([g, bs]) => { html += `<div class="ms-tit">Das aulas · ${esc(g)}</div>${bs.join('')}`; });
+            html += `<div class="ms-tit">Meus subcircuitos</div>`;
+            html += meus.length ? meus.map((s, i) => `<div class="ms-meu"><button type="button" data-meu="${i}" title="${esc(s.desc || '')}">⊞ ${esc(s.nome)}</button><button type="button" class="ms-x" data-meu-x="${i}" title="Excluir dos meus">🗑</button></div>`).join('') : '<div class="ms-vazio">Nenhum ainda: clique com o direito numa caixa e escolha “Salvar em Meus subcircuitos”.</div>';
+            html += `<div class="ms-rod"><button type="button" data-sub="exportar">⤓ Exportar os meus (.json)</button><button type="button" data-sub="importar">⤒ Importar</button></div>`;
+            m.innerHTML = html;
+            m.hidden = false;
+            const W = window.innerWidth, H = window.innerHeight, r = m.getBoundingClientRect();
+            m.style.left = Math.max(4, Math.min(ev.clientX, W - r.width - 8)) + 'px';
+            m.style.top = Math.max(4, Math.min(ev.clientY, H - r.height - 8)) + 'px';
+            const fechar = () => { m.hidden = true; document.removeEventListener('pointerdown', fora, true); document.removeEventListener('keydown', esc1, true); };
+            const fora = (e) => { if (!m.contains(e.target)) fechar(); };
+            const esc1 = (e) => { if (e.key === 'Escape') { e.stopPropagation(); fechar(); } };
+            setTimeout(() => { document.addEventListener('pointerdown', fora, true); document.addEventListener('keydown', esc1, true); }, 0);
+            m.onclick = (e) => {
+                const b = e.target.closest('button');
+                if (!b) return;
+                const colocar = (item) => {
+                    this.antes();
+                    const el = SC.instanciar(item, pos, this.novoId('subcircuito'));
+                    this.ed.els.push(el); this.ed.selecionarSo(el); this.selecionou(el); this.mudouTopologia();
+                };
+                if (b.dataset.pronto !== undefined) colocar(SC.prontos()[+b.dataset.pronto]);
+                else if (b.dataset.meu !== undefined) colocar(meus[+b.dataset.meu]);
+                else if (b.dataset.meuX !== undefined) { const s = meus[+b.dataset.meuX]; if (confirm(`Excluir “${s.nome}” dos seus subcircuitos?`)) { SC.excluirMeu(s.nome); this.aviso('Excluído dos seus subcircuitos.'); } }
+                else this.acaoSub(b.dataset.sub, alvo, pos, sel);
+                fechar();
+            };
+        },
+        acaoSub(acao, alvo, pos, sel) {
+            const SC = window.Subcircuitos;
+            if (acao === 'entrar' && alvo) this.entrarSub(alvo);
+            else if (acao === 'salvar' && alvo) this.salvarMeuSub(alvo);
+            else if (acao === 'salvar-atual') { const el = this.ed.subAberto(); if (el) this.salvarMeuSub(el); }
+            else if (acao === 'vazio') { this.antes(); const el = SC.instanciar({ nome: 'Subcircuito', interno: SC.vazio() }, pos, this.novoId('subcircuito')); this.ed.els.push(el); this.ed.selecionarSo(el); this.selecionou(el); this.mudouTopologia(); }
+            else if (acao === 'agrupar') {
+                this.antes();
+                const ids = new Set(sel.map((e) => e.id));
+                const cx = Math.round(sel.reduce((a, e) => a + (e.pos ? e.pos[0] : (e.p[0][0] + e.p[1][0]) / 2), 0) / sel.length / 16) * 16;
+                const cy = Math.round(sel.reduce((a, e) => a + (e.pos ? e.pos[1] : (e.p[0][1] + e.p[1][1]) / 2), 0) / sel.length / 16) * 16;
+                const el = { id: this.novoId('subcircuito'), tipo: 'subcircuito', pos: [cx, cy], rot: 0, props: { nome: 'Subcircuito', desc: '' }, interno: { els: sel.map((e) => JSON.parse(JSON.stringify(e))) } };
+                this.ed.els = this.ed.els.filter((e) => !ids.has(e.id));
+                this.ed.els.push(el);
+                this.ed.selecionarSo(el); this.selecionou(el); this.mudouTopologia();
+                this.aviso(`${sel.length} componentes foram para dentro de ${el.id}. Abra (duplo clique) e ponha portas onde ele se liga ao resto; depois religue a caixa aqui fora.`);
+            } else if (acao === 'desfazer-caixa' && alvo) {
+                this.antes();
+                const usados = new Set(this.ed.els.map((e) => e.id));
+                const dx = alvo.pos[0] - 256, dy = alvo.pos[1] - 192;
+                const novos = (alvo.interno.els || []).filter((e) => e.tipo !== 'porta').map((e) => {
+                    const c = JSON.parse(JSON.stringify(e));
+                    let id = c.id, n = 1; while (usados.has(id)) id = c.id.replace(/\d+$/, '') + (n++);
+                    usados.add(id); c.id = id;
+                    if (c.pos) c.pos = [c.pos[0] + dx, c.pos[1] + dy]; if (c.p) c.p = c.p.map(([x, y]) => [x + dx, y + dy]);
+                    return c;
+                });
+                this.ed.els = this.ed.els.filter((e) => e.id !== alvo.id).concat(novos);
+                this.ed.sels = new Set(novos.map((e) => e.id)); this.ed.sel = null; this.selecionou(null); this.mudouTopologia();
+                this.aviso('Conteúdo posto no esquema (as portas saíram): ligue os pontos que eram pinos da caixa.');
+            } else if (acao === 'exportar') this.baixar('meus-subcircuitos.json', JSON.stringify({ formato: 'simulador-subcircuitos', versao: 1, subcircuitos: SC.meus() }, null, 1), 'application/json');
+            else if (acao === 'importar') {
+                const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+                inp.onchange = () => { const f = inp.files[0]; if (!f) return; f.text().then((t) => { try { const d = JSON.parse(t); const l = SC.importarMeus(d.subcircuitos || d); this.aviso(`Importados: agora você tem ${l.length} subcircuito(s).`); } catch (e) { this.aviso('Arquivo de subcircuitos inválido.'); } }); };
+                inp.click();
+            }
+        },
+        /**
+         * Projeto do KiCad (.zip): esquemático (folha hierárquica por subcircuito), placa (a da janela da placa perfurada,
+         * ou montada com as posições guardadas) e o .kicad_pro. Símbolos e pegadas vão dentro dos arquivos.
+         */
+        exportarKicad(placa) {
+            if (!window.KiCad) return;
+            const nome = (this.nomeProjeto || 'circuito').replace(/[^\w.-]+/g, '_');
+            try {
+                const UI = window.PerfuradaUI;
+                if (!placa && window.Perfurada) placa = window.Perfurada.montar(this.plano(), this.lib, { tamanho: (UI && UI.op.tamanho) || '10x10', tipo: (UI && UI.op.tipo) || 'ilhas', livre: !!this.perfLivre, manuais: (this.perfLivre ? this.perfLivres : this.perfTrilhas) || {}, desacoplar: !UI || UI.desacoplar !== false });
+                const arq = window.KiCad.exportar(this.ed.raiz, this.lib, { nome, placa, titulo: nome });
+                const pasta = {};
+                Object.entries(arq).forEach(([k, v]) => { pasta[`${nome}/${k}`] = v; });
+                this.baixar(`${nome}-kicad.zip`, window.Perfurada.zip(pasta), 'application/zip');
+                const folhas = Object.keys(arq).filter((k) => k.endsWith('.kicad_sch')).length - 1;
+                this.aviso(`Projeto do KiCad gerado (abre no KiCad 7, 8 e 9): esquemático${folhas ? ` com ${folhas} folha(s) de subcircuito` : ''}${placa ? ' e a placa perfurada' : ''}. Abra o ${nome}.kicad_pro.`);
+            } catch (e) { this.aviso('Não deu para exportar para o KiCad: ' + e.message); }
+        },
+        salvarMeuSub(el) {
+            const nome = prompt('Nome do subcircuito (aparece no menu do botão direito):', el.props.nome || 'Meu subcircuito');
+            if (!nome) return;
+            try {
+                if (window.Subcircuitos.meus().some((s) => s.nome === nome) && !confirm(`Já existe “${nome}”. Substituir?`)) return;
+                window.Subcircuitos.salvarMeu(nome.trim(), el.interno, el.props.desc);
+                this.aviso(`“${nome}” salvo em Meus subcircuitos (neste navegador; exporte o .json para levar a outro computador).`);
+            } catch (e) { this.aviso(e.message); }
+        },
+
         excluir(id) {
             this.ed.els = this.ed.els.filter((e) => e.id !== id);
             this.osc = this.osc.filter((o) => o.el !== id);
@@ -168,7 +312,7 @@ void loop() {
          * tamanho (40 MB no total) além do número de passos (200); estados repetidos não são guardados.
          */
         /** Estado guardado pelo Ctrl+Z: componentes e as trilhas arrastadas da placa perfurada. */
-        estadoDesfazer() { return this.perfTrilhas || this.perfLivres || this.perfLivre ? JSON.stringify({ e: this.ed.els, t: this.perfTrilhas, l: this.perfLivres, lv: !!this.perfLivre }) : JSON.stringify(this.ed.els); },
+        estadoDesfazer() { return this.perfTrilhas || this.perfLivres || this.perfLivre ? JSON.stringify({ e: this.ed.raiz, t: this.perfTrilhas, l: this.perfLivres, lv: !!this.perfLivre }) : JSON.stringify(this.ed.raiz); },
         antes(snapshot) {
             const s = snapshot || this.estadoDesfazer();
             if (this.desfazer.length && this.desfazer[this.desfazer.length - 1] === s) return;
@@ -186,7 +330,7 @@ void loop() {
             outra.push(atual);
             const selAntes = [...this.ed.sels];
             const est = JSON.parse(alvo);
-            if (Array.isArray(est)) { this.ed.els = est; this.perfTrilhas = null; this.perfLivres = null; this.perfLivre = false; } else { this.ed.els = est.e; this.perfTrilhas = est.t || null; this.perfLivres = est.l || null; this.perfLivre = !!est.lv; }
+            if (Array.isArray(est)) { this.ed.raiz = est; this.perfTrilhas = null; this.perfLivres = null; this.perfLivre = false; } else { this.ed.raiz = est.e; this.perfTrilhas = est.t || null; this.perfLivres = est.l || null; this.perfLivre = !!est.lv; }
             // mantém a seleção dos que ainda existem (útil ao desfazer em sistemas grandes)
             this.ed.selecionarSo(null);
             selAntes.forEach((id) => { if (this.ed.el(id)) this.ed.sels.add(id); });
@@ -260,7 +404,7 @@ void loop() {
          */
         passoSugerido() {
             let fmax = 0, borda = Infinity;
-            this.ed.els.forEach((e) => {
+            this.plano().forEach((e) => {
                 const p = e.props || {};
                 if (p.forma === 'seno') fmax = Math.max(fmax, S.valor(p.freq) || 0);
                 if (p.forma === 'quadrada') fmax = Math.max(fmax, 2 * (S.valor(p.freq) || 0));
@@ -280,11 +424,12 @@ void loop() {
             const t = this.motor ? this.motor.t : 0;
             this.erro = '';
             try {
-                this.net = Circ.construir(this.ed.els, this.lib);
+                this.elsPlano = this.plano();
+                this.net = Circ.construir(this.elsPlano, this.lib);
                 this.motor = new window.MotorSim.Motor(this.net, estados);
                 this.motor.t = t;
                 // microcontroladores: o firmware anda junto com o tempo simulado, depois de cada passo do motor
-                this.gerente.sincronizar(this.ed.els);
+                this.gerente.sincronizar(this.elsPlano);
                 this.prepararEsforcos();
                 this.motor.aoPasso = (m) => { this.gerente.passo(m, this.net, m.dtUlt); this.medirEsforcos(m); };
                 this.avisos = this.net.avisos;
@@ -309,7 +454,7 @@ void loop() {
             this.esfLista = [];
             this.esfPassos = 0;
             if (!this.net) return;
-            this.ed.els.forEach((el) => {
+            (this.elsPlano || this.ed.els).forEach((el) => {
                 const d = C.DEFS[el.tipo], nos = this.net.pinos[el.id];
                 if (!d || !nos || !nos.length || ['fio', 'terra', 'rotuloNo', 'texto', 'voltimetro', 'amperimetro', 'osciloscopio'].includes(el.tipo)) return;
                 const soma = this.net.correnteDe && this.net.correnteDe[el.id], pn = this.net.primDe[el.id];
@@ -362,21 +507,22 @@ void loop() {
             e.energia += p * dt; e.i2 += i * i * dt; e.iabs += i * dt;
         },
         /** Tensões nos pinos e corrente do elemento, para desenhar. */
-        info(el) {
+        info(el, idPlano) {
             const vazio = { v: [0, 0, 0, 0, 0, 0, 0, 0], i: 0, cor: (v) => this.cor(v) };
             if (!this.motor || !this.net) return vazio;
-            const nos = this.net.pinos[el.id] || [];
+            const id = idPlano || this.ed.prefixo + el.id; // dentro de subcircuito: id no circuito achatado
+            const nos = this.net.pinos[id] || [];
             const v = nos.map((n) => this.motor.v(n));
             let i = 0;
-            const nome = this.net.primDe[el.id];
+            const nome = this.net.primDe[id];
             const p = nome && this.motor.prim(nome);
-            const soma = this.net.correnteDe && this.net.correnteDe[el.id];
+            const soma = this.net.correnteDe && this.net.correnteDe[id];
             if (soma) soma.forEach((nm) => { const q = this.motor.prim(nm); if (q) i += q.i; }); // série + paralelos = corrente no terminal
             else if (p) i = p.i;
-            const pp = this.net.papeis && this.net.papeis[el.id];
+            const pp = this.net.papeis && this.net.papeis[id];
             const prims = {};
             if (pp) Object.entries(pp).forEach(([k, nm]) => { prims[k] = this.motor.prim(nm); });
-            return { v, i, cor: vazio.cor, prim: p, prims, mcu: C.DEFS[el.tipo].criarExecucao ? this.gerente.estado(el.id) : null };
+            return { v, i, cor: vazio.cor, prim: p, prims, mcu: C.DEFS[el.tipo].criarExecucao ? this.gerente.estado(id) : null };
         },
         /**
          * Tensão de um bipolo como no Falstad: v(p0) − v(p1), de modo que V·I > 0 = potência consumida.
@@ -432,17 +578,18 @@ void loop() {
         // Todos os traços guardam as amostras juntos (mesmo índice = mesmo instante), alinhados pela direita.
         adicionarOsc(el, g, conf) {
             if (!conf) this.jogo('osc');
-            if (this.osc.some((o) => o.el === el.id && o.g === g)) return;
+            const id = conf && conf.idPlano ? conf.idPlano : this.ed.prefixo + el.id; // dentro de subcircuito: "SC1.R2"
+            if (this.osc.some((o) => o.el === id && o.g === g)) return;
             if (this.osc.length >= 4) this.osc.shift();
             const usadas = this.osc.map((o) => o.cor);
             const len = this.osc.length ? this.osc[0].dados.length : 0;
-            this.osc.push(Object.assign({ el: el.id, g, cor: CORES_OSC.find((c) => !usadas.includes(c)) || CORES_OSC[0], escala: 'auto', pos: 0 }, conf || {}, { dados: new Array(len).fill(NaN) }));
+            this.osc.push(Object.assign({ el: id, g, cor: CORES_OSC.find((c) => !usadas.includes(c)) || CORES_OSC[0], escala: 'auto', pos: 0 }, conf || {}, { idPlano: undefined, dados: new Array(len).fill(NaN) }));
             this.listarOsc();
         },
         valorOsc(o) {
-            const el = this.ed.el(o.el);
+            const el = (this.elsPlano || this.ed.raiz).find((e) => e.id === o.el);
             if (!el) return NaN;
-            const inf = this.info(el);
+            const inf = this.info(el, o.el);
             const v = C.DEFS[el.tipo].bipolo ? this.tensaoEl(el, inf) : inf.v[0];
             if (o.g === 'I') return inf.i;
             if (o.g === 'P') return Math.abs(v * inf.i);
@@ -604,6 +751,7 @@ void loop() {
         },
 
         montarControles() {
+            $('#sub-caminho').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.nivel !== undefined) this.sairSub(+b.dataset.nivel); else if (b.dataset.sub) this.acaoSub(b.dataset.sub); });
             const vel = $('#velocidade');
             vel.innerHTML = VELOCIDADES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
             vel.value = this.velocidade;
@@ -635,7 +783,7 @@ void loop() {
             $('#abrir-hex').addEventListener('change', (ev) => {
                 const f = ev.target.files[0], el = this.ed.selecionado(); ev.target.value = '';
                 if (!f || !el) return;
-                f.text().then((t) => { this.antes(); el.props.hex = t; el.props.nomeHex = f.name; this.mudouValor(el); const st = this.gerente.estado(el.id); this.aviso(st && st.erro ? 'Erro no .hex: ' + st.erro : `${f.name} carregado no ${el.id}.`); });
+                f.text().then((t) => { this.antes(); el.props.hex = t; el.props.nomeHex = f.name; this.mudouValor(el); const st = this.gerente.estado(this.ed.prefixo + el.id); this.aviso(st && st.erro ? 'Erro no .hex: ' + st.erro : `${f.name} carregado no ${el.id}.`); });
             });
             $('#fw-arquivo').addEventListener('change', (ev) => { const f = ev.target.files[0]; ev.target.value = ''; if (f) f.text().then((t) => { $('#fw-codigo').value = t; $('#fw-msg').textContent = `${f.name} aberto: clique em Carregar.`; }); });
             $('#fw-codigo').addEventListener('keydown', (ev) => {
@@ -695,10 +843,11 @@ void loop() {
                 }
                 case 'desfazer': this.voltar(this.desfazer, this.refazer); break;
                 case 'refazer': this.voltar(this.refazer, this.desfazer); break;
-                case 'novo': if (confirm('Começar um circuito novo? O atual será apagado (salve antes se quiser).')) { this.antes(); this.ed.els = []; this.osc = []; this.listarOsc(); this.reiniciar(); this.guardar(); } break;
+                case 'novo': if (confirm('Começar um circuito novo? O atual será apagado (salve antes se quiser).')) { this.antes(); this.ed.caminho = []; this.ed.raiz = []; this.mostrarCaminho(); this.osc = []; this.listarOsc(); this.reiniciar(); this.guardar(); } break;
                 case 'salvar': this.jogo('salvar'); this.baixar(`circuito-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(this.dados(), null, 1), 'application/json'); break;
                 case 'abrir': $('#abrir-json').click(); break;
-                case 'exportar-spice': this.baixar('circuito.cir', Circ.exportarSpice(this.ed.els, this.lib, { passo: String(this.dt), tempo: String(Math.max(this.dt * 2000, 0.02)) }), 'text/plain'); break;
+                case 'exportar-kicad': this.exportarKicad(); break;
+                case 'exportar-spice': this.baixar('circuito.cir', Circ.exportarSpice(this.plano(), this.lib, { passo: String(this.dt), tempo: String(Math.max(this.dt * 2000, 0.02)) }), 'text/plain'); break;
                 case 'girar': { const g = this.ed.selecionados(); if (g.length) { this.antes(); g.forEach((e) => this.girarNoCentro(e)); this.mudouTopologia(); } break; }
                 case 'espelhar-x': case 'espelhar-y': { const g = this.ed.selecionados(); if (g.length) { this.antes(); g.forEach((e) => this.espelhar(e, a === 'espelhar-y')); this.mudouTopologia(); } break; }
                 case 'inverter': if (sel && C.DEFS[sel.tipo].bipolo) { this.antes(); sel.p.reverse(); this.mudouTopologia(); } break;
@@ -930,7 +1079,7 @@ void loop() {
             const el = this.ed.selecionado();
             const mon = $('#serial-mon');
             if (el && mon) {
-                const st = this.gerente.estado(el.id);
+                const st = this.gerente.estado(this.ed.prefixo + el.id);
                 const txt = st ? st.serial : '';
                 if (mon.textContent !== txt) { mon.textContent = txt; mon.scrollTop = mon.scrollHeight; }
                 const lcd = $('#mcu-lcd');
@@ -1034,11 +1183,11 @@ void loop() {
                 if (p !== 'granted') { const b = $('#btn-pasta-projeto'); if (b) b.textContent = `📁 Reabrir a pasta ${h.name} (permissão)`; return; }
                 const gravar = async (nome, conteudo) => { const f = await h.getFileHandle(nome, { create: true }); const w = await f.createWritable(); await w.write(conteudo); await w.close(); };
                 await gravar(`${this.nomeProjeto}.json`, JSON.stringify(this.dados(), null, 1));
-                for (const el of this.ed.els) {
+                for (const el of this.plano()) {
                     if (el.tipo === 'mcu' && el.props.firmware) await gravar(`${this.nomeProjeto}-${el.id}.c`, el.props.firmware);
                     if (el.tipo === 'arduino') { if (el.props.ino) await gravar(`${this.nomeProjeto}-${el.id}.ino`, el.props.ino); if (el.props.hex) await gravar(`${this.nomeProjeto}-${el.id}.hex`, el.props.hex); }
                 }
-                if (window.PerfuradaUI && window.PerfuradaUI.placa && this.ed.els.some((e) => e.perf)) {
+                if (window.PerfuradaUI && window.PerfuradaUI.placa && this.plano().some((e) => e.perf)) {
                     const PF = window.Perfurada, pl = window.PerfuradaUI.placa;
                     await gravar(`${this.nomeProjeto}-placa-componentes.svg`, PF.svg(pl, { lado: 'componentes', titulo: this.nomeProjeto }));
                     await gravar(`${this.nomeProjeto}-placa-solda.svg`, PF.svg(pl, { lado: 'solda', titulo: this.nomeProjeto }));
@@ -1156,13 +1305,13 @@ void loop() {
             this.antes();
             el.props.firmware = $('#fw-codigo').value;
             this.mudouValor(el);
-            const st = this.gerente.estado(el.id), msg = $('#fw-msg');
+            const st = this.gerente.estado(this.ed.prefixo + el.id), msg = $('#fw-msg');
             if (st && st.erro) { msg.textContent = '⚠ ' + st.erro; msg.className = 'fw-msg erro'; }
             else { msg.textContent = '✔ Firmware carregado: rodando junto com a simulação.'; msg.className = 'fw-msg ok'; this.jogo('firmware'); }
         },
 
         // ------------------------------------------------------------ arquivos
-        dados() { return { formato: 'simulador-falstad-spice', versao: 1, els: this.ed.els.map((e) => { const c = Object.assign({}, e); delete c._fase; return c; }), dt: this.dt, dtAuto: !!this.dtAuto, perfTrilhas: this.perfTrilhas || undefined, perfLivres: this.perfLivres || undefined, perfLivre: this.perfLivre || undefined, velocidade: this.velocidade, osc: this.osc.map((o) => ({ el: o.el, g: o.g, escala: o.escala, pos: o.pos })), oscN: this.oscN, oscTdiv: this.oscTdiv, oscTrig: this.oscTrig, oscNivel: this.oscNivel }; },
+        dados() { return { formato: 'simulador-falstad-spice', versao: 1, els: this.ed.raiz.map((e) => { const c = Object.assign({}, e); delete c._fase; return c; }), dt: this.dt, dtAuto: !!this.dtAuto, perfTrilhas: this.perfTrilhas || undefined, perfLivres: this.perfLivres || undefined, perfLivre: this.perfLivre || undefined, velocidade: this.velocidade, osc: this.osc.map((o) => ({ el: o.el, g: o.g, escala: o.escala, pos: o.pos })), oscN: this.oscN, oscTdiv: this.oscTdiv, oscTrig: this.oscTrig, oscNivel: this.oscNivel }; },
         /** Grava já (sem esperar) e avisa as outras abas abertas (placa em nova aba). */
         salvarAgora() { clearTimeout(this._g); salvarLS(CHAVE_CIRCUITO, this.dados()); this.avisarAbas(); },
         /** Sincroniza o circuito entre abas (ex.: a placa aberta numa aba nova): quem muda manda, as outras aplicam. */
@@ -1177,7 +1326,7 @@ void loop() {
                 if (atual === novo && JSON.stringify(this.perfLivres || null) === JSON.stringify(m.dados.perfLivres || null) && JSON.stringify(this.perfTrilhas || null) === JSON.stringify(m.dados.perfTrilhas || null) && !!this.perfLivre === !!m.dados.perfLivre) return;
                 this.deOutraAba = true;
                 try {
-                    this.ed.els = m.dados.els.filter((e) => C.DEFS[e.tipo]);
+                    this.ed.raiz = m.dados.els.filter((e) => C.DEFS[e.tipo]);
                     this.perfTrilhas = m.dados.perfTrilhas || null; this.perfLivres = m.dados.perfLivres || null; this.perfLivre = !!m.dados.perfLivre;
                     this.mudouTopologia();
                     const dl = document.getElementById('dlg-perfurada');
@@ -1192,9 +1341,11 @@ void loop() {
         },
         abrirDados(d, silencioso) {
             if (!d || !Array.isArray(d.els)) { this.aviso('Arquivo de circuito inválido.'); return; }
-            this.ed.els = d.els.filter((e) => C.DEFS[e.tipo]);
+            this.ed.caminho = [];
+            this.ed.raiz = d.els.filter((e) => C.DEFS[e.tipo]);
+            this.mostrarCaminho();
             // arquivos de antes da alimentação obrigatória: o microcontrolador continua com a fonte interna ideal
-            this.ed.els.forEach((e) => { if ((e.tipo === 'mcu' || e.tipo === 'arduino') && e.props && e.props.alim === undefined) e.props.alim = 'ideal'; });
+            this.ed.raiz.forEach((e) => { if ((e.tipo === 'mcu' || e.tipo === 'arduino') && e.props && e.props.alim === undefined) e.props.alim = 'ideal'; });
             this.dt = d.dt > 0 ? d.dt : 10e-6;
             this.dtAuto = !!d.dtAuto;
             this.perfTrilhas = d.perfTrilhas || null;
@@ -1209,7 +1360,7 @@ void loop() {
             this.ed.selecionarSo(null); this.selecionou(null);
             this.reiniciar();
             this.osc = [];
-            (d.osc || []).forEach((o) => { const el = this.ed.el(o.el); if (el) this.adicionarOsc(el, o.g, { escala: o.escala || 'auto', pos: o.pos || 0 }); });
+            (d.osc || []).forEach((o) => { const el = this.plano().find((e) => e.id === o.el); if (el) this.adicionarOsc(el, o.g, { idPlano: o.el, escala: o.escala || 'auto', pos: o.pos || 0 }); });
             this.listarOsc();
             this.enquadrar();
             if (!silencioso) this.guardar();
@@ -1260,6 +1411,7 @@ void loop() {
                     return;
                 }
                 if (ev.altKey) return;
+                if (k === 'Escape' && this.ed.caminho.length && this.ed.ferramenta === 'selecionar' && !this.ed.zoomJanela && !this.ed.sels.size) { ev.preventDefault(); this.sairSub(this.ed.caminho.length - 1); return; }
                 if (k === 'Escape' || k === ' ') { ev.preventDefault(); if (this.ed.zoomJanela) { this.ed.zoomJanela = false; this.marcarZoomJanela(false); } this.escolherFerramenta('selecionar'); return; }
                 if (k === 'Delete' || k === 'Backspace') { ev.preventDefault(); this.excluirSelecao(); return; }
                 const setas = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };

@@ -265,6 +265,31 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    opções de lista o emoji só sai. Setas de texto (→, ↔) continuam. No desenho do esquema (canvas) o emoji foi tirado.
    Feito também na Central de Aplicativos.
 
+96 [resolvido 13/12/2026] Subcircuitos desenhados: caixa com entradas (esquerda) e saídas (direita) cujo conteúdo é um esquemático
+   comum; as portas (ferramenta "Porta") viram os pinos da caixa. Duplo clique entra para editar (barra com o caminho, Esc volta);
+   a simulação, a placa perfurada, o netlist SPICE e as análises usam o circuito achatado (ids "SC1.R1"); dentro da caixa as
+   tensões e correntes aparecem ao vivo; Ctrl+Z vale para tudo; a posição na placa fica no componente de dentro. Botão direito
+   no esquema: 12 subcircuitos prontos das aulas de Eletrônica Embarcada para Agricultura (divisor 0–10 V para ADC, entrada
+   4–20 mA, filtro RC + buffer, amplificador de instrumentação, proteção de GPIO, proteção de alimentação, entrada isolada com
+   PC817, driver low-side N-MOSFET + roda livre, high-side P-MOSFET + NPN, relé com NPN + roda livre, conversor de nível 3,3↔5 V,
+   regulador 5 V com desacoplamento), cada um testado na simulação; "Meus subcircuitos" salvos no navegador, com exportar/
+   importar .json; agrupar a seleção num subcircuito e desagrupar.
+97 [resolvido 13/12/2026] Exportar para o KiCad (botão na lateral e na janela da placa): .zip com o projeto (.kicad_pro), o
+   esquemático (uma folha hierárquica por subcircuito, com rótulos hierárquicos nas portas), a placa (.kicad_pcb com as pegadas
+   nas posições dos furos, trilhas de baixo, fios por cima, faixas, fio do canto e contorno) e as bibliotecas SimFS (símbolos e
+   pegadas) com sym-lib-table e fp-lib-table. Formato do KiCad 7 (abre no 7, 8 e 9). Referências e números de pino iguais no
+   esquema e na placa; desacoplamento e bornes que só a placa tem entram no esquema numa área "Só na placa"; redes que a placa
+   junta (fontes iguais, GND dos módulos) ganham rótulo/GND no esquema.
+
+=== QA (13/12/2026, 24ª rodada)
+- 94 de 94 testes (novos: subcircuitos prontos sem ponto solto; divisor 3,33 V; relé/driver/high-side/conversor/INA; KiCad com
+  parênteses fechados, folha por subcircuito e número de pino = número do furo).
+- KiCad 7.0.11 (kicad-cli e pcbnew): os 10 exemplos e um circuito com 2 subcircuitos abrem; netlist do esquema = redes da placa
+  em todos (0 diferença); placa com 0 ligações por fazer e sem erro de DRC (só avisos de serigrafia na borda e ponta de faixa).
+- Playwright: botão direito abre o menu, subcircuito entra, duplo clique abre por dentro (relé liga com 3,3 V no GPIO), Ctrl+Z
+  dentro mantém o caminho, Esc volta, "Salvar nos meus" aparece no menu, placa perfurada com as peças de dentro, os dois botões
+  do KiCad baixam o .zip; nenhum emoji visível; sem erros no console.
+
 === QA (13/12/2026, 23ª rodada)
 - 90 de 90 testes. Playwright: nenhum emoji visível no início (87 ícones), na placa (93), nos atalhos (95) e no celular (92);
   botão Congelar → ícone play + "Continuar"; Central: 0 emojis, 40 ícones; sem erros.

@@ -55,7 +55,7 @@
             this.campos(); this.camposVar();
             d.showModal();
         },
-        fontes() { return this.app.ed.els.filter((e) => e.tipo === 'fonteV' || e.tipo === 'trilho'); },
+        fontes() { return this.app.plano().filter((e) => e.tipo === 'fonteV' || e.tipo === 'trilho'); },
         campos() {
             const t = $('#an-tipo').value, f = this.fontes();
             const selF = (id, rot) => `<label class="campo"><span>${rot}</span><select id="${id}">${f.map((e) => `<option value="${esc(e.id)}">${esc(e.id)} (${esc(C.DEFS[e.tipo].curto || C.DEFS[e.tipo].nome)})</option>`).join('') || '<option value="">(ponha uma fonte de tensão)</option>'}</select></label>`;
@@ -70,14 +70,14 @@
             }[t];
             $('#an-campos').innerHTML = html;
             $('#an-saidas-box').hidden = t === 'op';
-            const ss = A.saidas(this.app.ed.els, this.app.lib);
+            const ss = A.saidas(this.app.plano(), this.app.lib);
             const marcadas = new Set(this.app.osc.map((o) => o.el));
             const sel = this.app.ed.sel;
             $('#an-saidas').innerHTML = ss.map((s, i) => `<label class="campo-bool"><input type="checkbox" data-saida="${i}" ${marcadas.has(s.id) || s.id === sel ? 'checked' : ''}> ${esc(s.nome)}</label>`).join('') || '<p class="muted">Sem saídas.</p>';
             this._saidas = ss;
         },
         camposVar() {
-            const v = $('#an-var').value, els = this.app.ed.els;
+            const v = $('#an-var').value, els = this.app.plano();
             const comNum = els.filter((e) => (C.DEFS[e.tipo].campos || []).some((c) => !c.tipo && !c.texto && !c.ni));
             const html = {
                 nenhuma: '',
@@ -120,7 +120,7 @@
         },
         escolhidas() { return [...document.querySelectorAll('#an-saidas [data-saida]:checked')].map((c) => this._saidas[+c.dataset.saida]); },
         variantes() {
-            const v = $('#an-var').value, els = this.app.ed.els;
+            const v = $('#an-var').value, els = this.app.plano();
             if (v === 'param') {
                 const id = this.val('an-pel'), k = this.val('an-pk');
                 return this.val('an-pvals').split(/[\s,;]+/).filter(Boolean).map((x) => { const c = A.clonar(els); const e = c.find((y) => y.id === id); if (e) e.props[k] = x; return { nome: `${id}.${k} = ${x}`, els: c }; });
@@ -149,7 +149,7 @@
             let vars, saidas;
             try { vars = this.variantes(); saidas = this.escolhidas(); this.linhas(); } catch (e) { this.msg('⚠ ' + e.message, true); return; }
             if (tipo !== 'op' && !saidas.length) { this.msg('⚠ Marque ao menos uma saída.', true); return; }
-            if (this.app.ed.els.some((e) => C.DEFS[e.tipo].criarExecucao)) this.msg('Aviso: microcontroladores não entram no netlist (os pinos ficam soltos).');
+            if (this.app.plano().some((e) => C.DEFS[e.tipo].criarExecucao)) this.msg('Aviso: microcontroladores não entram no netlist (os pinos ficam soltos).');
             let sim;
             try { this.msg('Carregando o ngspice…'); sim = await A.carregarNgspice(); } catch (e) { this.msg('⚠ ' + e.message, true); return; }
             const res = [];
@@ -171,7 +171,7 @@
             const multi = res.length > 1;
             const curvas = (f) => { const out = []; res.forEach((x, i) => saidas.forEach((s, j) => out.push(Object.assign({ nome: (multi ? x.v.nome + ' · ' : '') + s.nome.split(':')[0], cor: A.cor(multi ? i : j, multi ? res.length : saidas.length) }, f(x.r, s))))); return out; };
             if (tipo === 'op') {
-                const ss = A.saidas(this.app.ed.els, this.app.lib);
+                const ss = A.saidas(this.app.plano(), this.app.lib);
                 const fontes = res[0].r.data.filter((d) => /^i\(/.test(d.name));
                 box.innerHTML = `<table class="osc-tabela"><thead><tr><th>Saída</th>${res.map((x) => `<th>${esc(x.v.nome)}</th>`).join('')}</tr></thead><tbody>
                     ${ss.map((s) => `<tr><td>${esc(s.nome)}</td>${res.map((x) => `<td>${S.formatar(A.valoresSaida(x.r, s)[0], 'V')}</td>`).join('')}</tr>`).join('')}
