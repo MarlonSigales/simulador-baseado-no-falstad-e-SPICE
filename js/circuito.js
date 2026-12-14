@@ -58,7 +58,7 @@
     function construir(elementos, lib) {
         const r = nos(elementos, lib);
         let nNos = r.nNos;
-        const prims = [], avisos = r.avisos.slice(), primDe = {}, correnteDe = {}, papeis = {};
+        const prims = [], avisos = r.avisos.slice(), primDe = {}, correnteDe = {}, papeis = {}, digitais = [];
         const internos = {};
         const buscarModelo = (nome, locais) => {
             if (!nome) return null;
@@ -91,6 +91,7 @@
                 },
                 subckt: (nome) => lib && lib.subckt(nome),
                 aviso: (t) => avisos.push(t),
+                digital: (info) => digitais.push(Object.assign({ id: el.id, nos: n }, info)), // sensores lidos pelo firmware (DS18B20, DHT)
                 expandir(sub, nosExt) {
                     const ctxE = {
                         prims: [],
@@ -149,7 +150,7 @@
                 cap(p, p.nos[1], p.nos[0], m.CGD ?? (m.CGDO ? m.CGDO * W : 0), 'CGD');
             }
         });
-        return { nNos, prims, pinos: r.pinos, primDe, correnteDe, papeis, avisos: [...new Set(avisos)] };
+        return { nNos, prims, pinos: r.pinos, primDe, correnteDe, papeis, digitais, avisos: [...new Set(avisos)] };
     }
 
     /** Netlist SPICE (.cir) para rodar no ngspice/LTspice. */

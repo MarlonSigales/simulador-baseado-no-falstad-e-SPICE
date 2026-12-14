@@ -121,6 +121,14 @@ void loop() {
 #define INPUT 0
 #define OUTPUT 1
 #define INPUT_PULLUP 2
+#define DHT11 11
+#define DHT22 22
+#define AM2302 22
+#define DEVICE_DISCONNECTED_C -127
+#define SHT4X_HIGH_PRECISION 0
+#define SHT4X_MED_PRECISION 1
+#define SHT4X_LOW_PRECISION 2
+#define SHT4X_NO_HEATER 0
 `;
     /** Cabeçalho com as macros dos pinos da placa escolhida (A0, D13, PB5, RB0, GPIO2, PC13, LED_BUILTIN...). */
     function cabecalho(macros) {
@@ -130,7 +138,7 @@ void loop() {
 
     /** Troca as chamadas das bibliotecas do Arduino por funções do HAL, sem mudar o número de linhas. */
     function traduzirArduino(c) {
-        c = c.replace(/^[ \t]*#include\s*<(Arduino|Servo|LiquidCrystal|LiquidCrystal_I2C|Wire|SPI)\.h>[^\n]*/gm, '');
+        c = c.replace(/^[ \t]*#include\s*[<"](Arduino|Servo|LiquidCrystal|LiquidCrystal_I2C|Wire|SPI|OneWire|DallasTemperature|DHT|DHT_U|Adafruit_Sensor|Adafruit_BME280|Adafruit_BMP280|Adafruit_SHT4x)\.h[>"][^\n]*/gm, '');
         c = c.replace(/\bSerial\s*\.\s*(begin|println|print|available|read|peek|parseInt)\s*\(/g, '_serial_$1(');
         const objetos = [];
         // Servo a, b;   →   int a = 1, b = 2;
@@ -138,10 +146,28 @@ void loop() {
         c = c.replace(/\bServo\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*;/g, (m, nomes) => nomes.split(',').map((n) => n.trim()).map((n) => { objetos.push([n, 'servo']); return `int ${n} = ${++k};`; }).join(' '));
         // LiquidCrystal lcd(12, 11, 5, 4, 3, 2);  /  LiquidCrystal_I2C lcd(0x27, 16, 2);
         c = c.replace(/\bLiquidCrystal(?:_I2C)?\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*;/g, (m, n, a) => { objetos.push([n, 'lcd']); return `int ${n} = _lcd_novo${a.split(',').length}(${a});`; });
+        // OneWire ow(2);  DallasTemperature sensores(&ow);  DHT dht(4, DHT22);  → o sensor ligado ao pino é lido direto (sem os bits do protocolo)
+        c = c.replace(/\bOneWire\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*;/g, (m, n, a) => `int ${n} = ${a};`);
+        c = c.replace(/\bDallasTemperature\s+([A-Za-z_]\w*)\s*\(\s*&?\s*([A-Za-z_]\w*)\s*\)\s*;/g, (m, n, a) => { objetos.push([n, 'dt']); return `int ${n} = ${a};`; });
+        c = c.replace(/\bDHT\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*;/g, (m, n, a) => { objetos.push([n, 'dht']); const ar = a.split(',').slice(0, 2); if (ar.length < 2) ar.push('DHT11'); return `int ${n} = _dht_novo(${ar.join(',')});`; });
+        // Adafruit_BME280 bme;  /  Adafruit_BMP280 bmp;  (I²C)
+        c = c.replace(/\bAdafruit_BM([EP])280\s+([A-Za-z_]\w*)\s*;/g, (m, t, n) => { objetos.push([n, 'bme']); return `int ${n} = _bme_novo(${t === 'E' ? 1 : 0});`; });
+        // Adafruit_SHT4x sht4 = Adafruit_SHT4x();  sensors_event_t umid, temp;  sht4.getEvent(&umid, &temp);  temp.temperature  umid.relative_humidity
+        c = c.replace(/\bAdafruit_SHT4x\s+([A-Za-z_]\w*)\s*(?:=\s*Adafruit_SHT4x\s*\(\s*\))?\s*;/g, (m, n) => { objetos.push([n, 'sht']); return `int ${n} = _sht_novo(0);`; });
+        c = c.replace(/\bsensors_event_t\s+([^;]+);/g, (m, l) => `int ${l.split(',').map((x) => x.trim() + ' = 0').join(', ')};`);
+        const eventos = [];
+        c = c.replace(/\b([A-Za-z_]\w*)\s*\.\s*getEvent\s*\(\s*&\s*(\w+)\s*,\s*&\s*(\w+)\s*\)/g, (m, o, h, t) => { eventos.push([o, h, t]); return `_sht_getEvent(${o})`; });
+        eventos.forEach(([o, h, t]) => {
+            c = c.replace(new RegExp(`\\b${h}\\s*\\.\\s*relative_humidity\\b`, 'g'), `_sht_h(${o})`);
+            c = c.replace(new RegExp(`\\b${t}\\s*\\.\\s*temperature\\b`, 'g'), `_sht_t(${o})`);
+        });
         objetos.forEach(([n, tipo]) => {
             c = c.replace(new RegExp(`\\b${n}\\s*\\.\\s*(\\w+)\\s*\\(\\s*\\)`, 'g'), `_${tipo}_$1(${n})`);
             c = c.replace(new RegExp(`\\b${n}\\s*\\.\\s*(\\w+)\\s*\\(`, 'g'), `_${tipo}_$1(${n}, `);
         });
+        // o interpretador não escolhe sobrecarga pelo número de argumentos: os padrões das bibliotecas vão explícitos
+        c = c.replace(/\b_bme_begin\(\s*(\w+)\s*\)/g, '_bme_begin($1, 0x77)'); // begin() sem endereço = 0x77, como na Adafruit
+        c = c.replace(/\b_dht_readTemperature\(\s*(\w+)\s*,/g, '_dht_readTemperatureF($1,');
         return c;
     }
 
@@ -154,6 +180,8 @@ void loop() {
             this.t = 0; this.ate = 0; this.orcamento = 0;
             this.erro = ''; this.fim = false;
             this.lerTensao = () => 0;
+            this.lerDigital = () => null;
+            this.lerI2C = () => null;
             this.linhasCab = 0;
             this.entrada = []; this.servos = {}; this.lcd = null;
             try { this.compilar(); } catch (e) { this.erro = this.ajustarLinha(e.message); }
@@ -182,6 +210,9 @@ void loop() {
             const hal = {
                 load(rt) {
                     const I = rt.intTypeLiteral, V = rt.voidTypeLiteral, D = rt.doubleTypeLiteral, g = 'global';
+                    // NAN em float/double (como no C): o interpretador recusa por "overflow"; deixa passar só nos tipos de ponto flutuante
+                    const inr = rt.inrange.bind(rt);
+                    rt.inrange = (t, v, msg) => (Number.isNaN(v) && rt.isFloatType && rt.isFloatType(t) ? true : inr(t, v, msg));
                     const an = eu.op.an || ((p) => (p < 14 ? p + 14 : p)); // analogRead(0) = A0, como no Arduino
                     const adcMax = eu.op.adcMax || 1023;
                     rt.regFunc((rt, _t, p, m) => { const q = eu.pino(p.v); q.modo = m.v === 1 ? 'saida' : m.v === 2 ? 'pullup' : 'entrada'; q.pwm = null; }, g, 'pinMode', [I, I], V);
@@ -199,11 +230,12 @@ void loop() {
                     rt.regFunc((rt) => rt.val(D, eu.t), g, 'tempo', [], D); // tempo simulado em segundos (extra)
                     // Serial do Arduino (Serial.begin/print/println viram estas funções antes de compilar; a saída vai para o monitor serial)
                     const P = rt.normalPointerType(rt.charTypeLiteral), escr = (t) => { eu.serial = (eu.serial + t).slice(-8000); };
-                    const num = (x) => (Number.isInteger(x) ? String(x) : x.toFixed(2));
+                    const num = (x) => (Number.isNaN(x) ? 'nan' : Number.isInteger(x) ? String(x) : x.toFixed(2)); // como o Arduino: 2 casas e "nan"
                     rt.regFunc(() => {}, g, '_serial_begin', [I], V);
                     [['_serial_print', ''], ['_serial_println', '\r\n']].forEach(([nome, fim]) => {
                         rt.regFunc((rt, _t, x) => escr(num(x.v) + fim), g, nome, [I], V);
                         rt.regFunc((rt, _t, x) => escr(num(x.v) + fim), g, nome, [D], V);
+                        rt.regFunc((rt, _t, x) => escr(num(x.v) + fim), g, nome, [rt.floatTypeLiteral], V); // float também (senão fica ambíguo)
                         rt.regFunc((rt, _t, x) => escr(rt.getStringFromCharArray(x) + fim), g, nome, [P], V);
                     });
                     rt.regFunc(() => escr('\r\n'), g, '_serial_println', [], V);
@@ -222,6 +254,51 @@ void loop() {
                     rt.regFunc((rt, _t, s, us) => servoUs(s.v, us.v), g, '_servo_writeMicroseconds', [I, I], V);
                     rt.regFunc((rt, _t, s) => rt.val(I, eu.servos[s.v] ? Math.round((eu.servos[s.v].us - 544) * 180 / (2400 - 544)) : 0), g, '_servo_read', [I], I);
                     rt.regFunc((rt, _t, s) => { const sv = eu.servos[s.v]; if (sv) eu.pino(sv.pino).servo = null; delete eu.servos[s.v]; }, g, '_servo_detach', [I], V);
+                    // DS18B20 (DallasTemperature) e DHT11/DHT22: o valor vem do bloco sensor ligado ao pino (eu.lerDigital); sem sensor,
+                    // sem alimentação ou sem pull-up no fio de dados → −127 (DS18B20) ou NAN (DHT), como nas bibliotecas
+                    const dsT = (pino) => { const r = eu.lerDigital(pino, 'ds18b20'); return r ? r.lista.map((x) => Math.round(Math.max(-55, Math.min(125, x.temp)) * 16) / 16) : []; };
+                    rt.regFunc(() => {}, g, '_dt_begin', [I], V);
+                    rt.regFunc(() => {}, g, '_dt_setResolution', [I, I], V);
+                    rt.regFunc((rt, _t, s) => { eu.ate = eu.t + 0.75; }, g, '_dt_requestTemperatures', [I], V); // conversão de 12 bits: 750 ms
+                    const dsLer = (s, i) => { const l = dsT(s); return l[i] !== undefined ? l[i] : -127; };
+                    rt.regFunc((rt, _t, s, i) => rt.val(D, dsLer(s.v, i.v)), g, '_dt_getTempCByIndex', [I, I], D);
+                    rt.regFunc((rt, _t, s, i) => { const t = dsLer(s.v, i.v); return rt.val(D, t === -127 ? -196.6 : t * 9 / 5 + 32); }, g, '_dt_getTempFByIndex', [I, I], D);
+                    rt.regFunc((rt, _t, s) => rt.val(I, dsT(s.v).length), g, '_dt_getDeviceCount', [I], I);
+                    eu.dhts = {};
+                    rt.regFunc((rt, _t, p, tp) => { const k = Object.keys(eu.dhts).length + 1; eu.dhts[k] = { pino: p.v, tipo: tp.v }; return rt.val(I, k); }, g, '_dht_novo', [I, I], I);
+                    rt.regFunc(() => {}, g, '_dht_begin', [I], V);
+                    const dhtLer = (k, campo) => {
+                        const d = eu.dhts[k], r = d && eu.lerDigital(d.pino, 'dht');
+                        if (!r || !r.lista.length) return NaN;
+                        const v = r.lista[0][campo];
+                        return d.tipo === 11 ? Math.round(campo === 'umid' ? Math.max(20, Math.min(90, v)) : Math.max(0, Math.min(50, v))) : Math.round(v * 10) / 10;
+                    };
+                    rt.regFunc((rt, _t, k) => rt.val(D, dhtLer(k.v, 'temp'), false, true), g, '_dht_readTemperature', [I], D);
+                    rt.regFunc((rt, _t, k, f) => { const t = dhtLer(k.v, 'temp'); return rt.val(D, f.v ? t * 9 / 5 + 32 : t, false, true); }, g, '_dht_readTemperatureF', [I, I], D);
+                    rt.regFunc((rt, _t, k) => rt.val(D, dhtLer(k.v, 'umid'), false, true), g, '_dht_readHumidity', [I], D);
+                    rt.regFunc((rt, _t, x) => rt.val(I, Number.isNaN(x.v) ? 1 : 0), g, 'isnan', [D], I);
+                    rt.regFunc((rt, _t, x) => rt.val(I, Number.isNaN(x.v) ? 1 : 0), g, 'isnan', [rt.floatTypeLiteral], I);
+                    // BME280/BMP280 (Adafruit): o módulo com SDA/SCL em pinos deste microcontrolador e o endereço certo responde
+                    eu.bmes = {};
+                    rt.regFunc((rt, _t, e) => { const k = Object.keys(eu.bmes).length + 1; eu.bmes[k] = { umid: !!e.v, end: null }; return rt.val(I, k); }, g, '_bme_novo', [I], I);
+                    const bmeAchar = (k) => { const b = eu.bmes[k]; if (!b || b.end === null) return null; const r = eu.lerI2C(b.umid ? 'bme280' : 'bmp280', b.end); return r && r.lista[0]; };
+                    const bmeBegin = (k, end) => { const b = eu.bmes[k]; if (!b) return 0; b.end = end; return bmeAchar(k) ? 1 : 0; };
+                    rt.regFunc((rt, _t, k, a) => rt.val(I, bmeBegin(k.v, a.v)), g, '_bme_begin', [I, I], I);
+                    const bmeV = (k, f) => { const d = bmeAchar(k); return d ? f(d) : NaN; };
+                    rt.regFunc((rt, _t, k) => rt.val(D, bmeV(k.v, (d) => Math.round(d.temp * 100) / 100), false, true), g, '_bme_readTemperature', [I], D);
+                    rt.regFunc((rt, _t, k) => rt.val(D, eu.bmes[k.v] && eu.bmes[k.v].umid ? bmeV(k.v, (d) => Math.round(d.umid * 100) / 100) : NaN, false, true), g, '_bme_readHumidity', [I], D);
+                    rt.regFunc((rt, _t, k) => rt.val(D, bmeV(k.v, (d) => Math.round(d.pressao * 100) / 100), false, true), g, '_bme_readPressure', [I], D);
+                    rt.regFunc((rt, _t, k, p0) => rt.val(D, bmeV(k.v, (d) => 44330 * (1 - Math.pow(d.pressao / 100 / p0.v, 0.1903))), false, true), g, '_bme_readAltitude', [I, D], D);
+                    // SHT4x (Adafruit_SHT4x): getEvent() guarda a medida; temp.temperature e umid.relative_humidity leem dela
+                    eu.shts = {};
+                    rt.regFunc((rt) => { const k = Object.keys(eu.shts).length + 1; eu.shts[k] = { med: null }; return rt.val(I, k); }, g, '_sht_novo', [I], I);
+                    const shtAchar = () => { const r = eu.lerI2C('sht4x', 0x44); return r && r.lista[0]; };
+                    rt.regFunc((rt) => rt.val(I, shtAchar() ? 1 : 0), g, '_sht_begin', [I], I);
+                    rt.regFunc(() => {}, g, '_sht_setPrecision', [I, I], V);
+                    rt.regFunc(() => {}, g, '_sht_setHeater', [I, I], V);
+                    rt.regFunc((rt, _t, k) => { const d = shtAchar(), o = eu.shts[k.v]; if (o) o.med = d ? { t: Math.round(d.temp * 100) / 100, h: Math.round(Math.max(0, Math.min(100, d.umid)) * 100) / 100 } : null; eu.ate = eu.t + 0.0083; return rt.val(I, d ? 1 : 0); }, g, '_sht_getEvent', [I], I);
+                    rt.regFunc((rt, _t, k) => { const o = eu.shts[k.v]; return rt.val(D, o && o.med ? o.med.t : NaN, false, true); }, g, '_sht_t', [I], D);
+                    rt.regFunc((rt, _t, k) => { const o = eu.shts[k.v]; return rt.val(D, o && o.med ? o.med.h : NaN, false, true); }, g, '_sht_h', [I], D);
                     // LiquidCrystal (e LiquidCrystal_I2C): o texto aparece no visor desenhado no bloco e no painel
                     const lcdNovo = (rt) => { eu.lcd = { col: 16, lin: 2, x: 0, y: 0, txt: [' '.repeat(16), ' '.repeat(16)] }; return rt.val(I, 1); };
                     [3, 6, 7, 10, 11].forEach((n) => rt.regFunc(lcdNovo, g, '_lcd_novo' + n, new Array(n).fill(I), I)); // I2C, 4 bits, 4 bits com RW, 8 bits
@@ -588,6 +665,33 @@ void loop() {
                 if (x.op) x.op.vdd = vcc;
                 if (x.adc) x.adc.avcc = vcc;
                 x.lerTensao = (num) => { const p = pap['pino' + num] && m.prim(pap['pino' + num]); return p ? m.v(p.nos[0]) - m.v(p.nos[1]) : 0; };
+                // sensores digitais (DS18B20, DHT) com o fio de dados neste pino: só respondem alimentados e com o barramento em nível alto (pull-up)
+                x.lerDigital = (num, tipo) => {
+                    const p = pap['pino' + num] && m.prim(pap['pino' + num]);
+                    // fios são resistências mínimas entre nós: o barramento é o conjunto de nós ligados por fios
+                    if (!net._fios) {
+                        const pai = {}, raiz = (k) => { while (pai[k] !== undefined && pai[k] !== k) k = pai[k]; return k; };
+                        net.prims.forEach((q) => { if (q.tipo === 'R' && q.valor <= 1.0001e-4 && q.nos[0] !== q.nos[1]) { const a = raiz(q.nos[0]), b = raiz(q.nos[1]); if (a !== b) pai[a] = b; } });
+                        net._fios = raiz;
+                    }
+                    if (!p) return null;
+                    const no = net._fios(p.nos[0]);
+                    const lista = (net.digitais || []).filter((d) => d.tipo === tipo && net._fios(d.nos[d.dq]) === no).filter((d) => {
+                        const vs = m.v(d.nos[d.vdd]) - m.v(d.nos[d.gnd]), vb = m.v(d.nos[d.dq]) - m.v(d.nos[d.gnd]);
+                        return vs >= d.vmin && vb > 0.7 * Math.min(vs, vcc);
+                    });
+                    return { lista };
+                };
+                // I²C: SDA e SCL do módulo em pinos deste microcontrolador, módulo alimentado e barramento em nível alto
+                x.lerI2C = (tipo, end) => {
+                    x.lerDigital(-1, '');
+                    const meus = new Set((net.pinos[id] || []).map((k) => net._fios(k)));
+                    const lista = (net.digitais || []).filter((d) => d.tipo === tipo && d.endereco === end && meus.has(net._fios(d.nos[d.sda])) && meus.has(net._fios(d.nos[d.scl]))).filter((d) => {
+                        const vs = m.v(d.nos[0]) - m.v(d.nos[d.gnd]);
+                        return vs >= d.vmin && m.v(d.nos[d.sda]) - m.v(d.nos[d.gnd]) > 2 && m.v(d.nos[d.scl]) - m.v(d.nos[d.gnd]) > 2;
+                    });
+                    return { lista };
+                };
                 x.avancar(m.t, dt);
                 pinos.forEach(([papel, nome]) => {
                     const p = m.prim(nome), s = x.saida(parseInt(papel.slice(4), 10), m.t);

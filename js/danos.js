@@ -94,7 +94,7 @@
             // ATmega328P (Microchip): 40 mA por pino e 200 mA nos pinos VCC/GND (máximos absolutos); ESP32 e outros: 40 mA
             case 'sensor': { // alimentação acima do máximo (folha de dados) queima o sensor
                 const sd = C.DEFS.sensor, sm = sd.modelo(el), nn = sd.nomesPinosDe(el).length;
-                if (sm.saida === 'V' || sm.saida === 'chaveAlim') return { pares: [[0, nn - 1, sm.vabs || 1.2 * sm.vmax, 'alimentação']], fonte: `${el.props.modelo}: ${sm.vabs ? 'máximo absoluto' : 'máximo de operação + 20 %'}` };
+                if (sm.saida === 'V' || sm.saida === 'chaveAlim' || sm.saida === 'dig' || sm.saida === 'i2c') return { pares: [[0, sm.saida === 'i2c' ? 1 : nn - 1, sm.vabs || 1.2 * sm.vmax, 'alimentação']], fonte: `${el.props.modelo}: ${sm.vabs ? 'máximo absoluto' : 'máximo de operação + 20 %'}` };
                 if (sm.saida === 'I') return { pares: [[0, 1, sm.vabs, 'tensão no transmissor']], fonte: 'transmissor 4–20 mA' };
                 if (sm.vmax) return { pares: [[0, 1, sm.vmax, 'tensão']], fonte: el.props.modelo };
                 return null;

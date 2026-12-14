@@ -328,6 +328,16 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    módulo sensor de tensão 0–25 V, capacitivo de placas e de umidade do solo, régua potenciométrica, LVDT, RVDT e personalizado
    (sua equação). Sensores de saída em tensão precisam de alimentação (abaixo do mínimo a saída vai a 0; acima do máximo queimam).
 108 [resolvido 14/12/2026] Na placa perfurada o sensor vira borne (fica fora da placa); vai também para o KiCad como conector.
+109 [resolvido 14/12/2026] Mais sensores: PTC (KTY81-210 da NXP e PTC cerâmico de 80 °C), NTC 100k, infravermelhos (Sharp
+   GP2Y0A21, TCRT5000, PIR HC-SR501, receptor TSOP38238, fotodiodo BPW34) e digitais lidos pelo firmware do microcontrolador:
+   DS18B20 (OneWire/DallasTemperature), DHT11/DHT22 (DHT), BME280/BMP280 (Adafruit, I²C 0x76/0x77) e SHT45 (Adafruit_SHT4x,
+   0x44). O firmware só recebe o valor com o sensor alimentado, ligado ao pino certo e com pull-up no fio de dados (senão −127/nan).
+   Serial.print(float) e isnan(float) passaram a funcionar; NAN em float/double é aceito como no C.
+
+=== QA (14/12/2026, 30ª rodada)
+- 111 de 111 testes (novos: DS18B20 23,375 °C e DHT22 −5,3 °C/61,3 %UR pelo firmware, sem pull-up −127/nan; BME280 com
+  altitude a 900 hPa e endereço errado; SHT45 com getEvent e sem alimentação; KTY81 R100/R25 = 1,696; Sharp 0,4 V a 80 cm;
+  PIR; TCRT5000; BPW34 75 µA a 1 klx). Playwright: blocos BME280/DS18B20/GP2Y0A21/KTY81 sem erro no console.
 
 === QA (14/12/2026, 29ª rodada)
 - 107 de 107 testes (novos: PT100 pela IEC 60751 — 138,51 Ω a 100 °C; HIH-4000 a 5 V e subalimentado; LM35, ACS712, 4–20 mA,

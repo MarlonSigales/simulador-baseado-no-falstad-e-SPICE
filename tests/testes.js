@@ -1393,6 +1393,111 @@ teste('Sensor: controle deslizante no bloco (girado) e queima por sobretensão d
     ok(Dn.limites({ tipo: 'sensor', props: { modelo: 'ACS712-05B' } }, lib()).pares[0][2] === 8, 'ACS712: 8 V absoluto');
 });
 
+
+teste('Sensores digitais pelo firmware: DS18B20 (DallasTemperature) e DHT22 (DHT) com pull-up; sem pull-up −127 e NAN', () => {
+    const cod = `#include <OneWire.h>
+#include <DallasTemperature.h>
+#include "DHT.h"
+OneWire ow(2);
+DallasTemperature sensores(&ow);
+DHT dht(3, DHT22);
+void setup(){ Serial.begin(9600); sensores.begin(); dht.begin(); }
+void loop(){ sensores.requestTemperatures(); float t = sensores.getTempCByIndex(0);
+  Serial.print(t); Serial.print(" "); Serial.print(dht.readTemperature()); Serial.print(" "); Serial.println(dht.readHumidity()); delay(1000); }
+`;
+    const roda = (pullup) => {
+        const mcu = { tipo: 'mcu', pos: [0, 0], rot: 0, props: Object.assign({}, Comp.DEFS.mcu.props, { alim: 'ideal', firmware: cod }) };
+        const nm = Comp.DEFS.mcu.nomesPinosDe(mcu), pm = Comp.pinos(mcu, lib()), P = (n) => pm[nm.indexOf(n)];
+        const ds = { tipo: 'sensor', pos: [800, -400], rot: 0, props: Object.assign({}, Comp.DEFS.sensor.props, { modelo: 'DS18B20', x: '23.4' }) };
+        const dh = { tipo: 'sensor', pos: [800, 400], rot: 0, props: Object.assign({}, Comp.DEFS.sensor.props, { modelo: 'DHT22', x: '-5.27', x2: '61.3' }) };
+        const a = Comp.pinos(ds, lib()), b = Comp.pinos(dh, lib()), W = (p, q) => ({ tipo: 'fio', p: [p, q], props: {} });
+        const els = [mcu, ds, dh, { tipo: 'fonteV', p: [[1200, 900], [1200, -900]], props: { forma: 'dc', V: '5' } }, { tipo: 'terra', pos: [1200, 900], rot: 0, props: {} },
+            W([1200, -900], a[0]), W([1200, -900], b[0]), W(a[2], [1200, 900]), W(b[2], [1200, 900]), W(P('GND'), [1200, 900]),
+            W(a[1], P('D2')), W(b[1], P('D3'))];
+        if (pullup) els.push({ tipo: 'resistor', p: [[1200, -900], a[1]], props: { R: '4.7k' } }, { tipo: 'resistor', p: [[1200, -900], b[1]], props: { R: '10k' } });
+        const e = comIds(els), net = Circuito.construir(e, lib()), m = new Motor(net), g = new MCU.Gerente();
+        g.sincronizar(e); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);
+        rodar(m, 1e-3, 0.9);
+        return g.estado(e[0].id);
+    };
+    let st = roda(true);
+    ok(!st.erro, st.erro);
+    const v = st.serial.trim().split(/\s+/).map(Number);
+    perto(v[0], 23.38, 1e-9, 'DS18B20: 23,375 °C (passo de 0,0625) impresso com 2 casas'); perto(v[1], -5.3, 1e-9, 'DHT22 0,1 °C'); perto(v[2], 61.3, 1e-9, 'DHT22 umidade');
+    st = roda(false);
+    ok(/^-127(\.00)? nan nan/i.test(st.serial.trim()), 'sem pull-up: ' + st.serial);
+});
+
+teste('Sensores novos: KTY81-210 (R100/R25 = 1,696), NTC 100k, PTC 80 °C, Sharp 0,4 V a 80 cm, PIR, BPW34', () => {
+    const M = SEN.MODELOS;
+    perto(M['KTY81-210'].f(100) / 2000, 1.696, 0.002); perto(M.NTC100K.f(25), 1e5, 1e-6); perto(M['PTC-80C'].f(100), 1e4, 1e-6);
+    perto(sensorCirc('GP2Y0A21', 80, 5).v(1), 0.4, 0.01, 'Sharp a 80 cm'); perto(sensorCirc('GP2Y0A21', 10, 5).v(1), 2.44, 0.03, 'Sharp a 10 cm');
+    perto(sensorCirc('HC-SR501', 3, 12).v(1), 3.3, 0.01, 'PIR com pessoa a 3 m'); perto(sensorCirc('HC-SR501', 9, 12).v(1), 0, 0.01, 'PIR sem ninguém');
+    perto(sensorCirc('TCRT5000', 5, 5).v(1), 5 * 25 / 10025, 0.01, 'TCRT5000 detecta: DO baixo'); perto(sensorCirc('TCRT5000', 25, 5).v(1), 5, 0.02, 'sem objeto: DO alto');
+    // fotodiodo em reverso: 5 V − 10 kΩ − K; A no terra → V(R) = 75 µA·10k = 0,75 V a 1000 lux
+    const f = sensorCirc('BPW34', 1000, 5, { Rserie: '10k' });
+    perto(5 - f.v(0), 0.75, 0.01, 'BPW34 a 1 klx');
+});
+
+
+teste('BME280 pela I²C (Adafruit_BME280): temperatura, umidade, pressão e altitude; endereço errado não responde', () => {
+    const cod = `#include <Wire.h>
+#include <Adafruit_Sensor.h>
+#include <Adafruit_BME280.h>
+Adafruit_BME280 bme;
+void setup(){ Serial.begin(9600); Serial.print(bme.begin(0x76)); Serial.print(" "); }
+void loop(){ Serial.print(bme.readTemperature()); Serial.print(" "); Serial.print(bme.readHumidity()); Serial.print(" ");
+  Serial.print(bme.readPressure() / 100.0); Serial.print(" "); Serial.println(bme.readAltitude(1013.25)); delay(1000); }
+`;
+    const roda = (end, codigo) => {
+        const mcu = { tipo: 'mcu', pos: [0, 0], rot: 0, props: Object.assign({}, Comp.DEFS.mcu.props, { alim: 'ideal', firmware: codigo }) };
+        const nm = Comp.DEFS.mcu.nomesPinosDe(mcu), pm = Comp.pinos(mcu, lib()), P = (n) => pm[nm.indexOf(n)];
+        const se = { tipo: 'sensor', pos: [800, -400], rot: 0, props: Object.assign({}, Comp.DEFS.sensor.props, { modelo: 'BME280', x: '21.37', x2: '55.5', x3: '900', endereco: end }) };
+        const a = Comp.pinos(se, lib()), W = (p, q) => ({ tipo: 'fio', p: [p, q], props: {} });
+        const els = [mcu, se, { tipo: 'fonteV', p: [[1200, 900], [1200, -900]], props: { forma: 'dc', V: '5' } }, { tipo: 'terra', pos: [1200, 900], rot: 0, props: {} },
+            W([1200, -900], a[0]), W(a[1], [1200, 900]), W(P('GND'), [1200, 900]), W(a[2], P('A5')), W(a[3], P('A4'))];
+        const e = comIds(els), net = Circuito.construir(e, lib()), m = new Motor(net), g = new MCU.Gerente();
+        g.sincronizar(e); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);
+        rodar(m, 1e-3, 0.3);
+        return g.estado(e[0].id);
+    };
+    let st = roda('0x76', cod);
+    ok(!st.erro, st.erro);
+    const v = st.serial.trim().split(/\s+/).map(Number);
+    ok(v[0] === 1, 'begin(0x76) achou: ' + st.serial);
+    perto(v[1], 21.37, 1e-9); perto(v[2], 55.5, 1e-9); perto(v[3], 900, 1e-9);
+    perto(v[4], 44330 * (1 - Math.pow(900 / 1013.25, 0.1903)), 0.01, 'altitude');
+    st = roda('0x77', cod);
+    ok(/^0 nan nan nan nan/.test(st.serial.trim()), 'endereço errado: ' + st.serial);
+});
+
+
+teste('SHT45 pela I²C (Adafruit_SHT4x, getEvent): 0x44, módulo alimentado; sem VIN não responde', () => {
+    const cod = `#include <Adafruit_SHT4x.h>
+Adafruit_SHT4x sht4 = Adafruit_SHT4x();
+void setup(){ Serial.begin(115200); Serial.print(sht4.begin()); Serial.print(" "); sht4.setPrecision(SHT4X_HIGH_PRECISION); }
+void loop(){ sensors_event_t humidity, temp; sht4.getEvent(&humidity, &temp);
+  Serial.print(temp.temperature); Serial.print(" "); Serial.println(humidity.relative_humidity); delay(1000); }
+`;
+    const roda = (vin) => {
+        const mcu = { tipo: 'mcu', pos: [0, 0], rot: 0, props: Object.assign({}, Comp.DEFS.mcu.props, { alim: 'ideal', firmware: cod }) };
+        const nm = Comp.DEFS.mcu.nomesPinosDe(mcu), pm = Comp.pinos(mcu, lib()), P = (n) => pm[nm.indexOf(n)];
+        const se = { tipo: 'sensor', pos: [800, -400], rot: 0, props: Object.assign({}, Comp.DEFS.sensor.props, { modelo: 'SHT45', x: '-12.345', x2: '87.6', endereco: '0x44' }) };
+        const a = Comp.pinos(se, lib()), W = (p, q) => ({ tipo: 'fio', p: [p, q], props: {} });
+        const els = [mcu, se, { tipo: 'fonteV', p: [[1200, 900], [1200, -900]], props: { forma: 'dc', V: String(vin) } }, { tipo: 'terra', pos: [1200, 900], rot: 0, props: {} },
+            W([1200, -900], a[0]), W(a[1], [1200, 900]), W(P('GND'), [1200, 900]), W(a[2], P('A5')), W(a[3], P('A4'))];
+        const e = comIds(els), net = Circuito.construir(e, lib()), m = new Motor(net), g = new MCU.Gerente();
+        g.sincronizar(e); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);
+        rodar(m, 1e-3, 0.3);
+        return g.estado(e[0].id);
+    };
+    let st = roda(5);
+    ok(!st.erro, st.erro);
+    const v = st.serial.trim().split(/\s+/).map(Number);
+    ok(v[0] === 1, st.serial); perto(v[1], -12.345, 0.006); perto(v[2], 87.6, 1e-9);
+    ok(/^0 nan nan/.test(roda(0).serial.trim()), 'sem alimentação');
+});
+
 TESTES.forEach((t) => {
     try { t.f(); passou++; console.log('  ok  ' + t.nome); } catch (e) { console.log('FALHOU ' + t.nome + '\n      ' + e.message); }
 });

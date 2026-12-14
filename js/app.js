@@ -1151,7 +1151,7 @@ void loop() {
                     if (c && c.tipo === 'modelo') val = val.toUpperCase();
                     else if (inp.type === 'text' && !['pinos', 'titulo', 'pontos'].includes(k) && !(c && c.texto) && isNaN(c && c.ni ? C.num(val) : S.valor(val))) { this.aviso(`Valor inválido em ${c.r}: use número com sufixo SPICE (ex.: 4.7k, 10u, 1meg)${c.ni ? ' ou ∞' : ''}.`); inp.value = el.props[k]; return; }
                     el.props[k] = val;
-                    if (el.tipo === 'sensor' && k === 'modelo') { const m = d.MODELOS[val]; if (m) { el.props.x = String(m.x0 ?? m.min ?? 0); if (m.faixa) { el.props.xmin = String(m.min); el.props.xmax = String(m.max); } el.props.limiar = ''; } }
+                    if (el.tipo === 'sensor' && k === 'modelo') { const m = d.MODELOS[val]; if (m) { el.props.x = String(m.x0 ?? m.min ?? 0); if (m.faixa) { el.props.xmin = String(m.min); el.props.xmax = String(m.max); } el.props.limiar = ''; if (m.enderecos) el.props.endereco = m.enderecos[0]; } }
                     this.mudouValor(el);
                 });
             });

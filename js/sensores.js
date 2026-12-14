@@ -36,6 +36,13 @@
             eq: 'R = 1000·(1 + 3,9083·10⁻³·t − 5,775·10⁻⁷·t² …)', fonte: 'IEC 60751 (Callendar–Van Dusen)' },
         NTC10K: { nome: 'NTC 10 kΩ (β = 3950)', grandeza: 'Temperatura', un: '°C', min: -40, max: 125, x0: 25, saida: 'R', pinos: ['1', '2'],
             f: (t) => 10000 * Math.exp(3950 * (1 / (t + 273.15) - 1 / 298.15)), eq: 'R = 10 kΩ·exp[3950·(1/T − 1/298,15 K)]', fonte: 'modelo β típico dos NTC de 10 kΩ (confira o β do seu)' },
+        NTC100K: { nome: 'NTC 100 kΩ (β = 3950)', grandeza: 'Temperatura', un: '°C', min: -40, max: 300, x0: 25, saida: 'R', pinos: ['1', '2'],
+            f: (t) => 100000 * Math.exp(3950 * (1 / (t + 273.15) - 1 / 298.15)), eq: 'R = 100 kΩ·exp[3950·(1/T − 1/298,15 K)]', fonte: 'NTC 100k 3950 (impressoras 3D, estufas): modelo β' },
+        'KTY81-210': { nome: 'PTC de silício KTY81-210 (2 kΩ)', grandeza: 'Temperatura', un: '°C', min: -55, max: 150, x0: 25, saida: 'R', pinos: ['1', '2'],
+            f: (t) => { const d = t - 25; return 2000 * (1 + 7.874e-3 * d + 1.874e-5 * d * d - (t > 100 ? 1.096e-6 * Math.pow(t - 100, 3) : 0)); },
+            eq: 'R = 2 kΩ·[1 + A(T−25) + B(T−25)² − C(T−100)³ acima de 100 °C], A = 7,874·10⁻³, B = 1,874·10⁻⁵, C = 1,096·10⁻⁶', fonte: 'NXP KTY81-2 (R100/R25 = 1,696)' },
+        'PTC-80C': { nome: 'PTC cerâmico (chaveamento, Tc = 80 °C)', grandeza: 'Temperatura', un: '°C', min: -20, max: 140, x0: 25, saida: 'R', pinos: ['1', '2'],
+            f: (t) => Math.min(1e6, 100 * (t <= 80 ? 1 : Math.pow(10, (t - 80) / 10))), eq: 'R ≈ 100 Ω até Tc; acima, ×10 a cada 10 °C (até 1 MΩ)', fonte: 'modelo típico de PTC de proteção/termostato (confira a curva do seu)' },
         LDR: { nome: 'LDR GL5528', grandeza: 'Iluminância', un: 'lux', min: 0, max: 10000, x0: 100, log: true, saida: 'R', pinos: ['1', '2'],
             f: (lux) => Math.min(1e6, 15000 * Math.pow(Math.max(lux, 0.01) / 10, -0.7)), eq: 'R = 15 kΩ·(E/10 lux)^−0,7, no máximo 1 MΩ (escuro)', fonte: 'GL5528: 8–20 kΩ a 10 lux, γ = 0,7, ≥ 1 MΩ no escuro, 100 mW, 150 V', pmax: 0.1, vmax: 150 },
         'HIH-4000': { nome: 'HIH-4000 (umidade relativa)', grandeza: 'Umidade relativa', un: '%UR', min: 0, max: 100, x0: 50, saida: 'V', pinos: ['+VS', 'OUT', 'GND'],
@@ -54,6 +61,28 @@
             liga: (g, p) => g >= num(p.limiar, 250), eq: 'saída liga ao GND (≈ 25 Ω) com B ≥ limiar', fonte: 'tipo A3144 (limiar de operação varia de 70 a 350 G: ajuste o limiar)' },
         REED: { nome: 'Reed switch (ímã)', grandeza: 'Distância do ímã', un: 'mm', min: 0, max: 40, x0: 30, saida: 'chave', pinos: ['1', '2'],
             liga: (d, p) => d <= num(p.limiar, 10), eq: 'fecha (0,1 Ω) com o ímã a menos do limiar', fonte: 'reed NA genérico (a distância depende do ímã: ajuste o limiar)' },
+        DS18B20: { nome: 'DS18B20 (digital 1-Wire)', grandeza: 'Temperatura', un: '°C', min: -55, max: 125, x0: 25, saida: 'dig', pinos: ['VDD', 'DQ', 'GND'],
+            vmin: 3.0, vmax: 5.5, vabs: 6, iq: 1e-3, dig: 'ds18b20', eq: 'leitura digital de 12 bits (0,0625 °C), conversão de 750 ms; DQ precisa de pull-up (4,7 kΩ)', fonte: 'Maxim/ADI DS18B20 (3,0–5,5 V, −55 a 125 °C)' },
+        DHT22: { nome: 'DHT22 / AM2302 (temperatura e umidade)', grandeza: 'Temperatura', un: '°C', min: -40, max: 80, x0: 25, saida: 'dig', pinos: ['VCC', 'DATA', 'GND'],
+            vmin: 3.3, vmax: 6, iq: 1.5e-3, dig: 'dht', umid: true, eq: 'leitura digital: 0,1 °C e 0,1 %UR; DATA com pull-up', fonte: 'DHT22/AM2302 (3,3–6 V, −40 a 80 °C, 0–100 %UR)' },
+        DHT11: { nome: 'DHT11 (temperatura e umidade)', grandeza: 'Temperatura', un: '°C', min: 0, max: 50, x0: 25, saida: 'dig', pinos: ['VCC', 'DATA', 'GND'],
+            vmin: 3, vmax: 5.5, iq: 1e-3, dig: 'dht', umid: true, eq: 'leitura digital: 1 °C e 1 %UR (20–90 %UR); DATA com pull-up', fonte: 'DHT11 (3–5,5 V, 0 a 50 °C)' },
+        BME280: { nome: 'BME280 (módulo I²C: temperatura, umidade e pressão)', grandeza: 'Temperatura', un: '°C', min: -40, max: 85, x0: 25, saida: 'i2c', pinos: ['VIN', 'GND', 'SCL', 'SDA'],
+            vmin: 3.0, vmax: 5.5, vabs: 6, iq: 1e-3, dig: 'bme280', umid: true, pressao: true, enderecos: ['0x76', '0x77'], eq: 'leitura digital pela I²C (endereço 0x76 ou 0x77); pull-ups de 10 kΩ no módulo', fonte: 'Bosch BME280 (−40 a 85 °C, 0–100 %UR, 300–1100 hPa) em módulo com regulador de 3,3 V' },
+        BMP280: { nome: 'BMP280 (módulo I²C: temperatura e pressão)', grandeza: 'Temperatura', un: '°C', min: -40, max: 85, x0: 25, saida: 'i2c', pinos: ['VIN', 'GND', 'SCL', 'SDA'],
+            vmin: 3.0, vmax: 5.5, vabs: 6, iq: 1e-3, dig: 'bmp280', pressao: true, enderecos: ['0x76', '0x77'], eq: 'leitura digital pela I²C (endereço 0x76 ou 0x77)', fonte: 'Bosch BMP280 (−40 a 85 °C, 300–1100 hPa) em módulo com regulador de 3,3 V' },
+        SHT45: { nome: 'SHT45 (módulo I²C: temperatura e umidade, ±0,1 °C)', grandeza: 'Temperatura', un: '°C', min: -40, max: 125, x0: 25, saida: 'i2c', pinos: ['VIN', 'GND', 'SCL', 'SDA'],
+            vmin: 3.0, vmax: 5.5, vabs: 6, iq: 1e-3, dig: 'sht4x', umid: true, enderecos: ['0x44'], eq: 'leitura digital pela I²C (0x44), 16 bits; pull-ups no módulo', fonte: 'Sensirion SHT45-AD1B (chip 1,08–3,6 V, −40 a 125 °C, 0–100 %UR) em módulo de 3,3–5 V' },
+        GP2Y0A21: { nome: 'Sharp GP2Y0A21YK0F (distância IR, 10–80 cm)', grandeza: 'Distância', un: 'cm', min: 10, max: 80, x0: 30, saida: 'V', pinos: ['VCC', 'VO', 'GND'],
+            a: () => 0, b: (d) => Math.pow(27.86 / d, 1 / 1.15), vmin: 4.5, vmax: 5.5, vabs: 7, iq: 30e-3, eq: 'Vo = (27,86/d)^(1/1,15) — regressão de d = 27,86·Vo^−1,15 (0,4 V a 80 cm)', fonte: 'Sharp GP2Y0A21YK0F (4,5–5,5 V, 30 mA, 0,4 V a 80 cm)' },
+        TCRT5000: { nome: 'TCRT5000 (módulo IR refletivo, saída DO)', grandeza: 'Distância do objeto', un: 'mm', min: 0, max: 30, x0: 20, saida: 'chaveAlim', pinos: ['VCC', 'DO', 'GND'],
+            liga: (d, p) => d <= num(p.limiar, 10), vmin: 3.3, vmax: 5.5, iq: 20e-3, pullup: 10000, eq: 'DO vai a 0 com objeto (branco) a menos do limiar (trimpot do LM393)', fonte: 'módulo TCRT5000 + LM393 (alcance útil de 1 a 25 mm)' },
+        'HC-SR501': { nome: 'PIR HC-SR501 (presença)', grandeza: 'Distância da pessoa', un: 'm', min: 0, max: 10, x0: 9, saida: 'V', pinos: ['VCC', 'OUT', 'GND'],
+            a: () => 0, b: (d, p) => (d <= num(p.limiar, 7) ? 3.3 : 0), vmin: 4.5, vmax: 20, iq: 50e-6, eq: 'OUT = 3,3 V com alguém a menos de 7 m (alcance ajustável)', fonte: 'HC-SR501 (4,5–20 V, saída 3,3 V/0 V, até 7 m)' },
+        TSOP38238: { nome: 'Receptor IR 38 kHz TSOP38238 (controle remoto)', grandeza: 'Distância do controle', un: 'm', min: 0, max: 50, x0: 40, saida: 'chaveAlim', pinos: ['VS', 'OUT', 'GND'],
+            liga: (d, p) => d <= num(p.limiar, 25), vmin: 2.5, vmax: 5.5, iq: 0.45e-3, pullup: 33000, eq: 'OUT vai a 0 enquanto recebe o sinal de 38 kHz (pull-up interno)', fonte: 'Vishay TSOP382 (tipicamente até ~25 m; nível contínuo aqui, sem os pulsos do código)' },
+        BPW34: { nome: 'Fotodiodo BPW34', grandeza: 'Iluminância', un: 'lux', min: 0, max: 10000, x0: 1000, log: true, saida: 'pd', pinos: ['K', 'A'],
+            ganho: 75e-9, eq: 'I(reversa) = 75 nA/lux·E (75 µA a 1 klx, VR = 5 V); em curto, ~70 µA a 1 klx', fonte: 'Vishay BPW34' },
         'TX-4-20': { nome: 'Transmissor 4–20 mA (2 fios)', grandeza: 'Variável (faixa ajustável)', un: '', min: 0, max: 100, x0: 50, faixa: true, saida: 'I', pinos: ['+', '−'],
             eq: 'I = 4 mA + 16 mA·(x − mín)/(máx − mín); o laço precisa de ≥ 10 V no transmissor', fonte: 'padrão 4–20 mA (laço alimentado)', vmin: 10, vabs: 36 },
         'TX-0-10V': { nome: 'Transmissor 0–10 V (3 fios)', grandeza: 'Variável (faixa ajustável)', un: '', min: 0, max: 100, x0: 50, faixa: true, saida: 'V', pinos: ['+24V', 'OUT', 'GND'],
@@ -116,8 +145,11 @@
             case 'C': L.push(`C1 P1 P2 ${n6(m.f(x, p))}`, 'RF P1 P2 1G'); break;
             case 'pot': { const fr = Math.min(0.999, Math.max(0.001, (x - xmin) / ((xmax - xmin) || 1))); L.push(`R1 P1 P2 ${n6(m.R * fr)}`, `R2 P2 P3 ${n6(m.R * (1 - fr))}`); break; }
             case 'divisor': L.push('R1 P1 P2 30k', 'R2 P2 P3 7.5k'); break;
-            case 'chaveAlim': L.push(`RQ P1 P3 ${n6(((m.vmin + m.vmax) / 2) / m.iq)}`, `B1 P2 P3 I=V(P2,P3)/(${m.liga(x, p) ? 25 : 1e9})*(V(P1,P3)>=${m.vmin}?1:1e-8)`, 'RF P2 P3 1G'); break;
+            case 'chaveAlim': if (m.pullup) L.push(`RU P1 P2 ${m.pullup}`); L.push(`RQ P1 P3 ${n6(((m.vmin + m.vmax) / 2) / m.iq)}`, `B1 P2 P3 I=V(P2,P3)/(${m.liga(x, p) ? 25 : 1e9})*(V(P1,P3)>=${m.vmin}?1:1e-8)`, 'RF P2 P3 1G'); break;
             case 'vdt': L.push(`RP P1 P2 ${m.rp}`, `B1 N1 P4 V=${n6(m.k * x)}*V(P1,P2)`, 'RO N1 P3 100'); break;
+            case 'dig': L.push(`RQ P1 P3 ${n6(((m.vmin + m.vmax) / 2) / m.iq)}`, 'RD P2 P3 1G'); break; // DQ/DATA: dreno aberto (o valor vai direto ao firmware)
+            case 'i2c': L.push(`RQ P1 P2 ${n6(4 / m.iq)}`, 'B3 N3 P2 V=max(0,min(V(P1,P2)-0.2,3.3))', 'RS1 N3 P3 10k', 'RS2 N3 P4 10k', 'RL3 N3 P2 100k'); break; // regulador de 3,3 V e pull-ups do módulo
+            case 'pd': L.push(`B1 P1 P2 I=${n6(m.ganho * x)}`, 'D1 P2 P1 DFOTO', '.model DFOTO D(IS=1n N=1.8)'); break;
             case 'chave': L.push(`R1 P1 P2 ${m.liga(x, p) ? (m.pinos[0] === 'OUT' ? '25' : '0.1') : '1G'}`); break;
             case 'ponte': { const e = num(p.mvv, 2) * 1e-3 * (x - xmin) / ((xmax - xmin) || 1), R = 350; // E+ E− S+ S−
                 L.push(`R1 P1 P3 ${n6(R * (1 - e))}`, `R2 P3 P2 ${n6(R * (1 + e))}`, `R3 P1 P4 ${n6(R * (1 + e))}`, `R4 P4 P2 ${n6(R * (1 - e))}`); break; }
@@ -159,6 +191,9 @@
             case 'divisor': return 'S = VCC/5';
             case 'chaveAlim': return m.liga(x, p) ? 'OUT ligado ao GND' : 'OUT aberto';
             case 'vdt': return `${(m.k * x * 1000).toFixed(0)} mV/V × Vexc`;
+            case 'dig': return m.umid ? `${valorX(el)} °C · ${num(p.x2, 50)} %UR (pelo firmware)` : `${valorX(el)} °C (pelo firmware)`;
+            case 'i2c': return `${valorX(el)} °C${m.umid ? ` · ${num(p.x2, 50)} %UR` : ''} · ${num(p.x3, 1013.25)} hPa (pelo firmware)`;
+            case 'pd': return F(m.ganho * x, 'A');
             case 'chave': return m.liga(x, p) ? 'fechado' : 'aberto';
             case 'ponte': return F(num(p.mvv, 2) * 1e-3 * (x - a) / ((b - a) || 1), 'V') + '/V';
             case 'fem': return F(m.seebeck * (x - num(p.tfria, 25)), 'V');
@@ -168,22 +203,25 @@
     }
 
     const nPinos = (el) => { const m = modelo(el); return m.saida === 'custom' && el.props.tipoSaida === 'R' ? 2 : m.pinos.length; };
-    const geo = (el) => { const n = nPinos(el); return { w: 144, h: 96, offs: Array.from({ length: n }, (_, i) => [-88, -32 + i * 32 - (n > 3 ? 16 : 0)]) }; };
+    const geo = (el) => { const n = nPinos(el); return { w: 144, h: n > 3 ? 128 : 96, offs: Array.from({ length: n }, (_, i) => [-88, -32 + i * 32 - (n > 3 ? 16 : 0)]) }; };
     const fmtX = (el) => { const m = modelo(el), x = valorX(el); return `${Math.abs(x) >= 100 || Number.isInteger(x) ? x.toFixed(0) : x.toFixed(1)} ${m.un}`.replace('.', ','); };
     /** Retângulo do controle deslizante (coordenadas do componente, sem giro). */
     const trilho = () => ({ x0: -30, x1: 60, y: 32 });
 
     DEFS.sensor = {
-        icone: '🌡', nome: 'Sensor (bloco com escala: PT100, NTC, LDR, HIH, LM35, ACS712, Hall, reed, 4–20 mA, termopar, célula de carga, extensômetro, TC, shunt, capacitivo, indutivo, LVDT, RVDT)', curto: 'Sensor', grupo: 'sensores', bipolo: false,
-        props: { modelo: 'PT100', x: '25', xmin: '0', xmax: '100', limiar: '', mvv: '2', tfria: '25', equacao: '0.01*x', tipoSaida: 'V', vminCustom: '3' },
+        icone: '🌡', nome: 'Sensor (bloco com escala: RTD, NTC, PTC, DS18B20, DHT, BME280, SHT45, LM35, LDR, HIH, infravermelhos, ACS712, Hall, reed, 4–20 mA, termopar, célula de carga, extensômetro, TC, shunt, capacitivo, indutivo, LVDT, RVDT)', curto: 'Sensor', grupo: 'sensores', bipolo: false,
+        props: { modelo: 'PT100', x: '25', x2: '50', x3: '1013.25', endereco: '0x76', xmin: '0', xmax: '100', limiar: '', mvv: '2', tfria: '25', equacao: '0.01*x', tipoSaida: 'V', vminCustom: '3' },
         MODELOS,
         campos: [
             { k: 'modelo', r: 'Sensor', tipo: 'sel', op: Object.entries(MODELOS).map(([k, m]) => [k, m.nome]) },
             { k: 'x', r: 'Valor medido (arraste o controle no bloco)', tipo: 'escala' },
             { k: 'xmin', r: 'Início da faixa', se: (p) => (MODELOS[p.modelo] || {}).faixa },
             { k: 'xmax', r: 'Fim da faixa (capacidade)', se: (p) => (MODELOS[p.modelo] || {}).faixa },
-            { k: 'limiar', r: 'Limiar de acionamento (G ou mm)', se: (p) => /^chave/.test((MODELOS[p.modelo] || {}).saida), dica: 'Hall: 250 G; reed: 10 mm; indutivo: 4 mm' },
+            { k: 'limiar', r: 'Limiar de acionamento (G ou mm)', se: (p) => /^chave/.test((MODELOS[p.modelo] || {}).saida), dica: 'Hall: 250 G; reed: 10 mm; indutivo: 4 mm; PIR: 7 m; TCRT5000: 10 mm; TSOP: 25 m' },
             { k: 'mvv', r: 'Sensibilidade da célula', u: 'mV/V', se: (p) => (MODELOS[p.modelo] || {}).saida === 'ponte' },
+            { k: 'x2', r: 'Umidade relativa', u: '%UR', se: (p) => (MODELOS[p.modelo] || {}).umid },
+            { k: 'x3', r: 'Pressão', u: 'hPa', se: (p) => (MODELOS[p.modelo] || {}).pressao },
+            { k: 'endereco', r: 'Endereço I²C', tipo: 'sel', op: (p) => ((MODELOS[p.modelo] || {}).enderecos || ['0x76']).map((e) => [e, { '0x76': '0x76 (SDO no GND, o comum dos módulos)', '0x77': '0x77 (SDO no VCC)', '0x44': '0x44 (fixo no SHT45-AD1B)' }[e] || e]), se: (p) => (MODELOS[p.modelo] || {}).saida === 'i2c' },
             { k: 'tfria', r: 'Temperatura da junção fria', u: '°C', se: (p) => (MODELOS[p.modelo] || {}).saida === 'fem' },
             { k: 'tipoSaida', r: 'Saída', tipo: 'sel', op: [['V', 'Tensão (3 fios: VS, OUT, GND)'], ['R', 'Resistência (2 fios)']], se: (p) => p.modelo === 'PERSONALIZADO' },
             { k: 'equacao', r: 'Equação em x (sintaxe SPICE; VS = alimentação)', texto: true, se: (p) => p.modelo === 'PERSONALIZADO' },
@@ -207,7 +245,7 @@
                 g.font = '10px Segoe UI, Roboto, Arial'; g.fillStyle = '#409580'; g.fillText(m.grandeza.replace(/ \(.*\)$/, ''), 15, -20);
                 if (!m.semSlider) {
                     g.font = 'bold 13px Segoe UI, Roboto, Arial'; g.fillStyle = '#1d2b2b'; g.fillText(fmtX(el), 15, -3);
-                    g.font = '10px Segoe UI, Roboto, Arial'; g.fillStyle = '#5d6f6c'; g.fillText('→ ' + leitura(el).replace(/ \(VS = .*\)$/, ''), 15, 13);
+                    g.font = '10px Segoe UI, Roboto, Arial'; g.fillStyle = '#5d6f6c'; g.fillText(m.dig ? '→ lido pelo firmware' : '→ ' + leitura(el).replace(/ \(VS = .*\)$/, ''), 15, 13);
                     const t = trilho(), [a, b] = faixa(el), x = valorX(el);
                     const fr = m.log ? Math.log10(Math.max(x, 0.1) / 0.1) / Math.log10(Math.max(b, 1) / 0.1) : (x - a) / ((b - a) || 1);
                     const kx = t.x0 + (t.x1 - t.x0) * Math.min(1, Math.max(0, fr));
@@ -238,6 +276,8 @@
             const s = subParsed(el);
             if (!s || s.nos.length !== n.length) { ctx.aviso(`${el.id}: sensor sem modelo`); return; }
             ctx.expandir(s, n);
+            const m = modelo(el);
+            if (m.dig && ctx.digital) ctx.digital({ tipo: m.dig, vdd: 0, dq: 1, gnd: 2, ...(m.saida === 'i2c' ? { gnd: 1, scl: 2, sda: 3, dq: 3, endereco: parseInt((m.enderecos || []).includes(el.props.endereco) ? el.props.endereco : (m.enderecos || ['0x76'])[0], 16), pressao: num(el.props.x3, 1013.25) * 100 } : {}), vmin: m.vmin, modelo: el.props.modelo, faixa: [m.min, m.max], temp: valorX(el), umid: Math.min(100, Math.max(0, num(el.props.x2, 50))) });
         },
         spice(el, n, ctx) {
             const nome = `SENSOR_${el.id.replace(/\W/g, '_')}`;

@@ -128,9 +128,14 @@ CIs também queimam por sobrecarga (corrente das saídas e potência do encapsul
 
 - Grupo **Sensores** no menu: um bloco com controle deslizante na escala física (°C, %UR, lux, A, G, mm, kg, µε...). Arraste
   o controle no próprio bloco ou nas propriedades; a equação da folha de dados (mostrada com a fonte) dá a saída elétrica.
-- Padrão: PT100 (Callendar–Van Dusen, IEC 60751). Também: PT1000, NTC 10 kΩ β 3950, LDR GL5528, HIH-4000, LM35, ACS712,
+- Padrão: PT100 (Callendar–Van Dusen, IEC 60751). Também: PT1000, NTC 10k e 100k, PTC KTY81-210 e cerâmico, LDR GL5528,
+  Sharp GP2Y0A21, TCRT5000, PIR HC-SR501, TSOP38238, BPW34, HIH-4000, LM35, ACS712,
   SS49E, Hall digital, reed, indutivo/capacitivo NPN, 4–20 mA, 0–10 V, SCT-013, célula de carga, extensômetro, termopar K/J,
   shunt, sensor de tensão 0–25 V, capacitivos, potenciométrico, LVDT, RVDT e um personalizado com a sua equação.
+- Digitais pelo firmware (sketch em C do microcontrolador): DS18B20 (OneWire + DallasTemperature), DHT11/DHT22 (DHT),
+  BME280/BMP280 (Adafruit_BME280/BMP280) e SHT45 (Adafruit_SHT4x). O valor do bloco chega ao firmware sem simular os bits
+  do protocolo, mas só com o sensor alimentado, ligado aos pinos certos e com pull-up; senão vem −127 ou nan, como no real.
+  No Arduino Uno com .hex (avr8js) esses sensores digitais ainda não respondem.
 - Saída em tensão só funciona alimentada dentro da faixa da folha de dados; alimentação acima do máximo queima o sensor.
 - Na placa perfurada e no KiCad o sensor vira um borne (o sensor fica fora da placa, ligado por fios).
 
