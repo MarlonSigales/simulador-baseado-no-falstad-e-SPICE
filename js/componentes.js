@@ -218,8 +218,8 @@
             spice(el, n) { return `${nm('R', el)} ${n[0]} ${n[1]} ${Math.max(num(el.props.R) || 0, RMIN)}`; }
         },
         resistor: {
-            icone: 'Ω', nome: 'Resistor', grupo: 'passivos', bipolo: true, tecla: 'r', props: { R: '1k', ESL: '0', Cp: '0' },
-            campos: [{ k: 'R', r: 'Resistência', u: 'Ω' }, NI('ESL', 'Indutância série (ESL)', 'H', '0 = ideal'), NI('Cp', 'Capacitância em paralelo', 'F', '0 = ideal')],
+            icone: 'Ω', nome: 'Resistor', grupo: 'passivos', bipolo: true, tecla: 'r', props: { R: '1k', ESL: '0', Cp: '0', Pn: '0.25' },
+            campos: [{ k: 'R', r: 'Resistência', u: 'Ω' }, { k: 'Pn', r: 'Potência nominal (queima acima de 2×)', u: 'W', lim: true }, NI('ESL', 'Indutância série (ESL)', 'H', '0 = ideal'), NI('Cp', 'Capacitância em paralelo', 'F', '0 = ideal')],
             texto: (el) => fmt(el.props.R, 'Ω'),
             desenhar(g, el, info) {
                 bipolo(g, el, info, 32, (g, c) => {
@@ -233,8 +233,8 @@
             spice(el, n, ctx) { const [a, b] = this.rede(el); return rede(el, n, ctx, a, b, 'spice'); }
         },
         capacitor: {
-            icone: 'C', nome: 'Capacitor', grupo: 'passivos', bipolo: true, tecla: 'c', props: { C: '10u', ESR: '0', ESL: '0', Rfuga: '∞' },
-            campos: [{ k: 'C', r: 'Capacitância', u: 'F' }, NI('ESR', 'Resistência série (ESR)', 'Ω', '0 = ideal'), NI('ESL', 'Indutância série (ESL)', 'H', '0 = ideal'), NI('Rfuga', 'Resistência de fuga (paralelo)', 'Ω', '∞ = ideal')],
+            icone: 'C', nome: 'Capacitor', grupo: 'passivos', bipolo: true, tecla: 'c', props: { C: '10u', ESR: '0', ESL: '0', Rfuga: '∞', Vn: '50' },
+            campos: [{ k: 'C', r: 'Capacitância', u: 'F' }, { k: 'Vn', r: 'Tensão nominal (queima acima de 1,5×)', u: 'V', lim: true }, NI('ESR', 'Resistência série (ESR)', 'Ω', '0 = ideal'), NI('ESL', 'Indutância série (ESL)', 'H', '0 = ideal'), NI('Rfuga', 'Resistência de fuga (paralelo)', 'Ω', '∞ = ideal')],
             texto: (el) => fmt(el.props.C, 'F'),
             desenhar(g, el, info) {
                 bipolo(g, el, info, 24, (g, c) => {
@@ -377,8 +377,8 @@
             spice(el, n, ctx) { return `${nm('D', el)} ${n[0]} ${n[1]} ${ctx.nomeModelo(el.props.modelo, MODELOS_PADRAO.D, el.props.ajustes, el)}`; }
         },
         zener: {
-            icone: 'Z', nome: 'Diodo zener', curto: 'Zener', grupo: 'semicondutores', bipolo: true, tecla: 'z', props: { modelo: '', ajustes: '' },
-            campos: [{ k: 'modelo', r: 'Modelo SPICE (com BV)', tipo: 'modelo', tipos: ['D'] }, CAMPO_AJUSTES('ex.: RS=0.5 CJO=4p N=1.8 BV=100 (vazio = como no modelo)')],
+            icone: 'Z', nome: 'Diodo zener', curto: 'Zener', grupo: 'semicondutores', bipolo: true, tecla: 'z', props: { modelo: '', ajustes: '', Pz: '0.5' },
+            campos: [{ k: 'modelo', r: 'Modelo SPICE (com BV)', tipo: 'modelo', tipos: ['D'] }, CAMPO_AJUSTES('ex.: RS=0.5 CJO=4p N=1.8 BV=100 (vazio = como no modelo)'), { k: 'Pz', r: 'Potência máxima (queima acima de 2×)', u: 'W', lim: true }],
             texto: (el) => el.props.modelo || 'zener 5,6 V',
             desenhar(g, el, info) {
                 bipolo(g, el, info, 32, (g, c) => desenhaDiodo(g, c, info, (g, x0, x1) => {

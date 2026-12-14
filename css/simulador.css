@@ -408,3 +408,8 @@ li > svg.ic[data-ic="check"] { color: #2e7d32; }
 html[data-tema="escuro"] .menu-sub { background: #172222; color: #dfe9e6; border-color: #2c3d3b; }
 html[data-tema="escuro"] .menu-sub button:hover { background: #22312f; }
 .sub-caminho[hidden], .menu-sub[hidden] { display: none; }
+
+/* componente queimado (js/danos.js) */
+.queimado-box { background: #fdecea; color: #8c1d18; border: 1px solid #f2b8b5; border-radius: 8px; padding: 8px 10px; margin: 6px 0 10px; font-size: 13px; }
+.queimado-box .link-botao { color: #8c1d18; text-decoration: underline; }
+html[data-tema="escuro"] .queimado-box { background: #3a1a18; color: #ffb4ab; border-color: #8c1d18; }

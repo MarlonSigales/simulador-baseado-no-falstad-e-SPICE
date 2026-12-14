@@ -293,6 +293,21 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    transistor e diodo de roda livre ver 1,4 A na partida e ligar sem dever. (b) Passo sem convergência é refeito em metades
    (até 1/16) em vez de aceito. (c) O relé decide pela corrente do indutor da bobina.
 
+101 [resolvido 14/12/2026] Componentes queimam (js/danos.js; opção "Queimar" na barra): limites da folha de dados ou nominais
+   (resistor/potenciômetro: potência nominal, campo novo; capacitor/eletrolítico: tensão nominal, campo novo, e polaridade;
+   LED 50 mA/5 V reversos; diodos, BJT e MOSFET por modelo — corrente, potência sem dissipador, VCE/VDS e VGS; zener: potência;
+   lâmpada; bobina dos relés SRD/SLA; alimentação dos CIs LM358/324/555/4066/ULN). Filtro de alguns ms (como aquecimento):
+   acima do limite avisa uma vez; acima de 2× (potência/corrente) ou 1,5× (tensão) explode — animação de clarão, bola de
+   fogo, fagulhas, estilhaços e fumaça, depois fica a marca "QUEIMADO" —, o componente sai do circuito (aberto) e o motivo
+   aparece no topo e nas propriedades. Dentro de subcircuito a caixa explode junto ("QUEIMOU POR DENTRO"). Microcontrolador
+   queimado pela alimentação também explode. Reiniciar ou mudar um valor troca o componente.
+
+=== QA (14/12/2026, 26ª rodada)
+- 98 de 98 testes (novo: limites — resistor 1,44 W queima, 0,36 W só avisa, eletrolítico invertido, VGS do 2N7000).
+- Playwright: resistor de 100 Ω em 12 V, LED direto em 5 V e eletrolítico em −12 V explodem e ficam abertos, resistor de 1 k
+  em 3 V não; relé SRD-05 com 12 V dentro do subcircuito: a caixa explode, avisa "SC1 (…) → K1 … bobina com 11,9 V";
+  dentro da caixa o relé aparece queimado; sem erros no console.
+
 === QA (13/12/2026, 25ª rodada)
 - 97 de 97 testes (novos: relés SRD/SLA — 5 V/70 Ω, SRD-24 a 12 V não liga e a 18,5 V liga, pegadas de 5 e 6 furos; relé
   com transistor sem pico na partida; LM358 seguidor, LM324 saturando em VCC − 1,5 V, 555 astável a 686 Hz, CD4066 aberta/

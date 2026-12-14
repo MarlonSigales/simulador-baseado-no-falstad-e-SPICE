@@ -13,7 +13,7 @@ const MAPA = {
   '⤓': 'download', '⤒': 'upload', '🖨': 'printer', '📏': 'ruler', '📚': 'library', '✚': 'plus', '⌫': 'delete', '☰': 'menu',
   '🏆': 'trophy', '🏅': 'medal', '🌱': 'sprout', '🔌': 'plug', '🔧': 'wrench', '🔬': 'microscope', '🎛': 'sliders-horizontal',
   '📡': 'radio-tower', '🔁': 'repeat', '💽': 'hard-drive', '💡': 'lightbulb', '⬚': 'square-dashed', '✦': 'sparkle', '⇢': 'arrow-right-from-line',
-  '⊞': 'box', '⇥': 'arrow-right-to-line', '⮤': 'corner-left-up', '⊕': 'bookmark-plus', '⎘': 'file-output', '▦': 'circuit-board'
+  '🔥': 'flame', '⊞': 'box', '⇥': 'arrow-right-to-line', '⮤': 'corner-left-up', '⊕': 'bookmark-plus', '⎘': 'file-output', '▦': 'circuit-board'
 };
 const ICONES = {};
 for (const n of new Set(Object.values(MAPA))) {

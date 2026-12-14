@@ -51,8 +51,8 @@
         // ------------------------------------------------------------ potenciômetro
         DEFS.potenciometro = {
             icone: '⇋', nome: 'Potenciômetro (roda do mouse ajusta)', curto: 'Potenciômetro', grupo: 'passivos', bipolo: false,
-            props: { R: '10k', pos: '0.5' },
-            campos: [{ k: 'R', r: 'Resistência total', u: 'Ω' }, { k: 'pos', r: 'Posição do cursor', tipo: 'faixa' }],
+            props: { R: '10k', pos: '0.5', Pn: '0.5' },
+            campos: [{ k: 'R', r: 'Resistência total', u: 'Ω' }, { k: 'pos', r: 'Posição do cursor', tipo: 'faixa' }, { k: 'Pn', r: 'Potência nominal (queima acima de 2×)', u: 'W', lim: true }],
             // pinos: A, B, cursor
             pinos: (el) => pinosPorOffsets(el, [[-48, 0], [48, 0], [0, -32]]),
             nomesPinos: ['A', 'B', 'cursor'],
@@ -86,7 +86,7 @@
         // ------------------------------------------------------------ capacitor eletrolítico (polarizado)
         DEFS.eletrolitico = Object.assign({}, DEFS.capacitor, {
             icone: 'C+', nome: 'Capacitor eletrolítico', curto: 'Eletrolítico', tecla: 'C',
-            props: Object.assign({}, DEFS.capacitor.props, { C: '100u' }),
+            props: Object.assign({}, DEFS.capacitor.props, { C: '100u', Vn: '25' }),
             desenhar(g, el, info) {
                 bipolo(g, el, info, 24, (g, c) => {
                     g.lineWidth = 2; linha(g, 0, 0, c / 2 - 4, 0); linha(g, c / 2 + 5, 0, c, 0);

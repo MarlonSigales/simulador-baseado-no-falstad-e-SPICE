@@ -99,6 +99,14 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
 - "Meus subcircuitos" ficam no navegador; exporte/importe o .json para levar a outro computador.
 - Rótulos de nó e terra dentro da caixa são globais (como no KiCad).
 
+## Componentes que queimam
+
+Com **Queimar** marcado (barra de cima), um componente fora da faixa de operação explode no desenho, sai do circuito
+(fica aberto) e o motivo aparece no topo e nas propriedades: potência acima de 2× a nominal (resistores, diodos,
+transistores), corrente acima de 2× a máxima (LED, diodos, transistores), tensão acima de 1,5× a nominal (capacitores),
+eletrolítico invertido, VGS acima do máximo, bobina de relé muito acima da nominal e alimentação de CI acima do máximo.
+Entre 1× e 2× só avisa. Dentro de um subcircuito, a caixa explode junto. Reiniciar ou mudar um valor troca o componente.
+
 ## CIs e relés das aulas
 
 - `modelos/cis.lib`: LM358, LM324, LM555, CD4066, ULN2003 e ULN2803 (modelos comportamentais com os valores típicos das

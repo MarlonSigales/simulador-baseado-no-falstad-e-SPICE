@@ -95,6 +95,7 @@ void loop() {
         },
 
         // ------------------------------------------------------------ biblioteca
+        queimados: {}, avisosQueima: [],
         carregarBiblioteca() {
             Object.entries(window.MODELOS_EMBUTIDOS || {}).forEach(([k, t]) => this.lib.adicionar(k, t, 'embutido'));
             const salva = lerLS(CHAVE_BIB);
@@ -403,7 +404,7 @@ void loop() {
             this.recentrar(el, cx0, cy0);
         },
         mudouTopologia() { this.versaoTopo = (this.versaoTopo || 0) + 1; this.opOverlay = null; this.reconstruir(); this.guardar(); this.atualizarDesfazer(); },
-        mudouValor(el) { this.opOverlay = null; this.reconstruir(); this.guardar(); if (el && el.id === this.ed.sel) this.mostrarPropriedades(el); },
+        mudouValor(el) { if (el) { const id = this.ed.prefixo + el.id; Object.keys(this.queimados).forEach((k) => { if (k === id || k.startsWith(id + '.')) delete this.queimados[k]; }); this.avisosQueima = []; } this.opOverlay = null; this.reconstruir(); this.guardar(); if (el && el.id === this.ed.sel) this.mostrarPropriedades(el); },
 
         /**
          * Passo automático: 1/50 do período do sinal mais rápido das fontes (1/100 na quadrada, por causa das bordas), entre
@@ -432,7 +433,7 @@ void loop() {
             this.erro = '';
             try {
                 this.elsPlano = this.plano();
-                this.net = Circ.construir(this.elsPlano, this.lib);
+                this.net = Circ.construir(this.elsPlano.filter((e) => !this.queimados[e.id] || this.queimados[e.id].manter), this.lib);
                 this.motor = new window.MotorSim.Motor(this.net, estados);
                 this.motor.t = t;
                 // microcontroladores: o firmware anda junto com o tempo simulado, depois de cada passo do motor
@@ -447,6 +448,7 @@ void loop() {
         },
         reiniciar() {
             this.motor = null;
+            this.queimados = {}; this.avisosQueima = []; this.pendQueima = []; this.pendAviso = [];
             this.gerente.reiniciar();
             this.limparOsc();
             this.reconstruir();
@@ -470,7 +472,8 @@ void loop() {
                 this.esforcos[el.id] = e;
                 const pp = this.net.papeis && this.net.papeis[el.id];
                 const pot = !d.bipolo && pp ? Object.values(pp).filter((nm) => { const q = this.motor && this.motor.prim(nm); return q && q.tipo === 'R'; }) : null;
-                this.esfLista.push({ e, nos, prims, inv: !!d.tensaoInvertida, pot: pot && pot.length ? pot : null, tr: /^(npn|pnp|nmos|pmos|njfet|pjfet)$/.test(el.tipo) });
+                const lim = window.Danos && this.queimar !== false && !this.queimados[el.id] ? window.Danos.limites(el, this.lib) : null;
+                this.esfLista.push({ e, el, lim, nos, prims, inv: !!d.tensaoInvertida, pot: pot && pot.length ? pot : null, tr: /^(npn|pnp|nmos|pmos|njfet|pjfet)$/.test(el.tipo) });
             });
         },
         medirEsforcos(m) {
@@ -495,20 +498,59 @@ void loop() {
                     else if (e.ext - v > h) { e.picos++; if (e.picos === 1) e.t1 = e.t; else e.tn = e.t; e.topo = e.ext; e.ext = v; e.est = -1; }
                 } else if (v < e.ext) e.ext = v;
                 else if (v - e.ext > h) { e.swing = e.topo - e.ext; e.ext = v; e.est = 1; }
-                if (!x.prims.length || !(e.bipolo || x.nos.length === 1 || x.tr)) { if (x.pot) this.potenciaPot(m, x, dt); continue; }
+                if (!x.prims.length || !(e.bipolo || x.nos.length === 1 || x.tr)) { if (x.pot) this.potenciaPot(m, x, dt); if (x.lim) this.verDano(x, m, dt, v, 0, x.pot ? e.ppAtual || 0 : 0); continue; }
                 let i = 0;
                 for (const nm of x.prims) { const q = m.prim(nm); if (q) i += q.i || 0; }
                 const p = x.tr ? Math.abs(v * i) : (x.inv ? -v : v) * i;
                 if (Math.abs(i) > e.imax) e.imax = Math.abs(i);
                 if (Math.abs(p) > e.ppico) e.ppico = Math.abs(p);
                 e.energia += Math.abs(p) * dt; e.i2 += i * i * dt; e.iabs += Math.abs(i) * dt;
+                if (x.lim) this.verDano(x, m, dt, v, i, p);
             }
+        },
+        // ------------------------------------------------------------ componentes que queimam (js/danos.js)
+        verDano(x, m, dt, v, i, p) {
+            const r = window.Danos.passo(x, m, dt, v, i, p);
+            if (!r) return;
+            if (r.queima) { x.lim = null; (this.pendQueima = this.pendQueima || []).push({ id: x.el.id, motivo: r.queima }); }
+            else if (r.aviso) (this.pendAviso = this.pendAviso || []).push(`${this.nomeQueimado(x.el.id)}: ${r.aviso}`);
+        },
+        /** "R1" ou "SC1 (Acionamento de relé) → Q1" para os avisos. */
+        nomeQueimado(id) {
+            const partes = String(id).split('.');
+            if (partes.length === 1) return id;
+            const caixa = (this.ed.raiz || []).find((e) => e.id === partes[0]);
+            return `${partes[0]}${caixa ? ` (${caixa.props.nome})` : ''} → ${partes.slice(1).join(' → ')}`;
+        },
+        /** Depois dos passos do quadro: registra o que queimou, avisa e tira do circuito (fica aberto). */
+        tratarQueimas() {
+            // microcontrolador queimado pela alimentação (mcu.js): explode também, mas continua no circuito (pinos em aberto lá dentro)
+            (this.elsPlano || []).forEach((el) => {
+                if (this.queimados[el.id] || !C.DEFS[el.tipo] || !C.DEFS[el.tipo].criarExecucao) return;
+                const st = this.gerente.estado(el.id);
+                if (st && st.alim && st.alim.queimou) (this.pendQueima = this.pendQueima || []).push({ id: el.id, motivo: st.alim.queimou, manter: true });
+            });
+            if (this.pendAviso && this.pendAviso.length) { this.aviso('Atenção — ' + this.pendAviso.join(' · ')); this.pendAviso = []; }
+            if (!this.pendQueima || !this.pendQueima.length) return;
+            const lista = this.pendQueima; this.pendQueima = [];
+            const agora = performance.now();
+            lista.forEach((q) => {
+                if (this.queimados[q.id]) return;
+                this.queimados[q.id] = { motivo: q.motivo, t: agora, manter: !!q.manter };
+                const dentro = q.id.includes('.');
+                this.avisosQueima.push(`${this.nomeQueimado(q.id)} ${dentro ? 'queimou (o subcircuito explodiu)' : 'queimou'}: ${q.motivo}.${q.manter ? '' : ' Ficou aberto.'}`);
+            });
+            this.aviso('Explodiu! ' + this.avisosQueima[this.avisosQueima.length - 1] + ' Reinicie a simulação ou mude um valor do componente para trocá-lo.');
+            if (lista.some((q) => !q.manter)) this.reconstruir();
+            this.mostrarAvisos();
+            const sel = this.ed.selecionado(); if (sel) this.mostrarPropriedades(sel);
         },
         /** Potenciômetro: soma da potência nas duas metades (prims R do papel). */
         potenciaPot(m, x, dt) {
             let p = 0, i = 0;
             x.pot.forEach((nm) => { const q = m.prim(nm); if (q && q.nos) { const v = m.v(q.nos[0]) - m.v(q.nos[1]); p += Math.abs(v * (q.i || 0)); i = Math.max(i, Math.abs(q.i || 0)); } });
             const e = x.e;
+            e.ppAtual = p;
             if (p > e.ppico) e.ppico = p;
             if (i > e.imax) e.imax = i;
             e.energia += p * dt; e.i2 += i * i * dt; e.iabs += i * dt;
@@ -566,6 +608,7 @@ void loop() {
                 this.erro = e.message; this.rodando = false; this.atualizarBotaoRodar(); this.mostrarAvisos();
             }
             if (feitos < passos && this.velocidade !== 'max') this.acumulado = 0; // não acumula atraso
+            this.tratarQueimas();
             this.tSimJanela += feitos * this.dt; this.tReal += dtReal;
             if (this.tReal > 0.5) { this.razao = this.tSimJanela / this.tReal; this.tReal = 0; this.tSimJanela = 0; }
             // escala de cores segue a maior tensão do circuito (suavizada)
@@ -758,6 +801,8 @@ void loop() {
         },
 
         montarControles() {
+            const chq = $('#queimar');
+            if (chq) { try { this.queimar = localStorage.getItem('simfs-queimar') !== '0'; } catch (e) { this.queimar = true; } chq.checked = this.queimar; chq.addEventListener('change', () => { this.queimar = chq.checked; try { localStorage.setItem('simfs-queimar', chq.checked ? '1' : '0'); } catch (e) { /* sem armazenamento */ } this.reiniciar(); }); }
             $('#sub-caminho').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.nivel !== undefined) this.sairSub(+b.dataset.nivel); else if (b.dataset.sub) this.acaoSub(b.dataset.sub); });
             const vel = $('#velocidade');
             vel.innerHTML = VELOCIDADES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
@@ -810,6 +855,7 @@ void loop() {
                 case 'rodar': this.rodando = !this.rodando; if (this.rodando) this.jogo('rodar'); if (this.rodando && this.erro) this.reconstruir(); this.atualizarBotaoRodar(); break;
                 case 'passo': if (this.motor && !this.erro) { try { this.motor.passo(this.dt); this.amostrarOsc(); } catch (e) { this.erro = e.message; this.mostrarAvisos(); } } break;
                 case 'reiniciar': this.reiniciar(); break;
+                case 'trocar-queimado': { const el = this.ed.selecionado(); if (el) this.mudouValor(el); break; }
                 case 'zoom-mais': this.ed.zoom(1.25); break;
                 case 'zoom-janela': this.ed.zoomJanela = !this.ed.zoomJanela; this.marcarZoomJanela(this.ed.zoomJanela); if (this.ed.zoomJanela) this.aviso('Arraste um retângulo no circuito: ele vira a vista (Esc cancela).'); break;
                 case 'zoom-100': { const r = this.ed.vista, cx = this.ed.w / 2, cy = this.ed.h / 2; r.ox = cx - (cx - r.ox) / r.z; r.oy = cy - (cy - r.oy) / r.z; r.z = 1; break; }
@@ -1037,8 +1083,8 @@ void loop() {
             };
             // não idealidades ficam num bloco à parte; abre sozinho quando alguma estiver em uso
             const ideal = (c) => { const v = String(el.props[c.k] ?? '').trim(); if (c.ideal !== undefined) return C.num(v) === C.num(c.ideal); return c.texto ? !v : (v === '' || v === '0' || C.num(v) === 0 || C.num(v) === Infinity); };
-            const ni = campos.filter((c) => c.ni), emUso = ni.filter((c) => !ideal(c)).length;
-            const linhas = campos.filter((c) => !c.ni).map(html).join('') + (ni.length ? `<details class="nao-ideal"${emUso ? ' open' : ''}>
+            const ni = campos.filter((c) => c.ni), emUso = ni.filter((c) => !ideal(c)).length, lims = campos.filter((c) => c.lim);
+            const linhas = campos.filter((c) => !c.ni && !c.lim).map(html).join('') + (lims.length ? `<details class="nao-ideal"><summary>Limites (queima) <small>(${esc(lims.map((c) => `${el.props[c.k]} ${c.u}`).join(', '))})</small></summary>${lims.map(html).join('')}</details>` : '') + (ni.length ? `<details class="nao-ideal"${emUso ? ' open' : ''}>
                 <summary>Não idealidades ${emUso ? `<span class="etiqueta">${emUso} em uso</span>` : '<small>(todas ideais)</small>'}</summary>
                 <p class="muted">Padrão = ideal (0 em série, ∞ em paralelo). Aceita sufixo SPICE e ∞.</p>${ni.map(html).join('')}</details>` : '');
             const inf = this.info(el);
@@ -1049,8 +1095,10 @@ void loop() {
             const serial = d.criarExecucao ? `<div class="campo"><span>Monitor serial (printf / Serial)</span><pre class="serial" id="serial-mon"></pre>
                 <div class="serial-envio"><input type="text" id="serial-txt" placeholder="enviar ao firmware (Serial.read / parseInt)" spellcheck="false"><button type="button" class="btn btn-secondary btn-sm" data-acao="serial-enviar">Enviar</button></div>
                 <pre class="lcd-visor" id="mcu-lcd" hidden></pre><p class="aviso-txt" id="mcu-erro"></p></div>` : '';
+            const idq = this.ed.prefixo + el.id, qd = this.queimados[idq] || (el.tipo === 'subcircuito' && Object.entries(this.queimados).find(([k]) => k.startsWith(idq + '.')));
+            const avisoQ = qd ? `<div class="queimado-box">🔥 <b>Queimado</b>: ${esc(Array.isArray(qd) ? `${qd[0].slice(idq.length + 1)} — ${qd[1].motivo}` : qd.motivo)}. <button type="button" class="link-botao" data-acao="trocar-queimado">Trocar o componente</button></div>` : '';
             box.innerHTML = `<div class="prop-topo"><b>${esc(el.id)}</b> <span>${esc(d.nome)}</span></div>
-                ${linhas}${serial}
+                ${avisoQ}${linhas}${serial}
                 ${leitura}
                 <div class="prop-botoes">
                     <button type="button" class="btn btn-secondary btn-sm" data-acao="osc-v">📈 No osciloscópio (V)</button>
@@ -1113,6 +1161,7 @@ void loop() {
             const box = $('#avisos');
             const itens = [];
             if (this.erro) itens.push(`<li class="erro">⛔ ${esc(this.erro)}</li>`);
+            (this.avisosQueima || []).forEach((a) => itens.push(`<li class="erro">🔥 ${esc(a)}</li>`));
             (this.avisos || []).forEach((a) => itens.push(`<li>⚠ ${esc(a)}</li>`));
             box.innerHTML = itens.join('');
             box.hidden = !itens.length;

@@ -1256,6 +1256,16 @@ teste('CIs das aulas: LM358, LM324, 555 astável, CD4066 e ULN2003/ULN2803', () 
     });
 });
 
+teste('Danos: resistor acima de 2× a potência queima, entre 1× e 2× só avisa; eletrolítico invertido estoura; MOSFET com VGS alto', () => {
+    const D = require('../js/danos.js'), L = lib();
+    const roda = (el, v, i, passos = 3000, vv) => { const x = { el, lim: D.limites(el, L), nos: [1, 2, 3] }, m = { v: (k) => (vv ? vv[k] : 0) }; let r = null; for (let k = 0; k < passos && !(r && r.queima); k++) { const q = D.passo(x, m, 1e-5, v, i, v * i); if (q) r = q; } return r; };
+    let r = roda({ id: 'R1', tipo: 'resistor', props: { R: '100', Pn: '0.25' } }, 12, 0.12); ok(r && r.queima && /1,44 W/.test(r.queima), r && r.queima);
+    r = roda({ id: 'R1', tipo: 'resistor', props: { R: '100', Pn: '0.25' } }, 6, 0.06); ok(r && r.aviso && !r.queima, 'aviso com 0,36 W');
+    ok(!roda({ id: 'R1', tipo: 'resistor', props: { R: '1k' } }, 12, 0.012), '0,14 W não faz nada');
+    r = roda({ id: 'C1', tipo: 'eletrolitico', props: { Vn: '25' } }, -12, 0); ok(r && /polaridade/.test(r.queima), 'eletrolítico');
+    r = roda({ id: 'M1', tipo: 'nmos', props: { modelo: '2N7000' } }, 1, 0.01, 1000, [0, 5, 25, 0]); ok(r && /VGS/.test(r.queima), 'porta');
+});
+
 // ---------------------------------------------------------------- ngspice (assíncrono, roda o netlist exportado)
 let passou = 0;
 TESTES.forEach((t) => {

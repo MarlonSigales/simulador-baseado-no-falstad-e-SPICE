@@ -371,6 +371,19 @@
                 if (d.bipolo && el.tipo !== 'voltimetro') this.pontosCorrente(el, info);
                 C.pinos(el, app.lib).forEach((p) => { const k = p[0] + ',' + p[1]; contagem[k] = (contagem[k] || 0) + 1; });
             }
+            // componentes queimados: explosão (1,6 s) e depois a marca; a caixa do subcircuito explode junto
+            if (window.Danos && app.queimados) {
+                const qs = Object.keys(app.queimados);
+                if (qs.length) {
+                    const agora = performance.now();
+                    for (const el of this.els) {
+                        const id = this.prefixo + el.id;
+                        let q = app.queimados[id];
+                        if (!q && el.tipo === 'subcircuito') { const k = qs.find((x) => x.startsWith(id + '.')); if (k) q = Object.assign({ caixa: true }, app.queimados[k]); }
+                        if (q) window.Danos.desenhar(g, el, app.lib, q, agora);
+                    }
+                }
+            }
             // nós com 3 ou mais ligações e pinos soltos
             g.fillStyle = '#1d2b2b';
             const sobre = this.pontosSobreFio();
