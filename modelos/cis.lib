@@ -4,7 +4,9 @@
 * confira na folha de dados do fabricante. A ordem dos pinos do .subckt é a dos pinos físicos (DIP, vista de cima).
 
 * ---------------- Amp-op de alimentação simples (um canal do LM358/LM324)
-* GBW ~1 MHz, saída de ~0 V a VCC − 1,5 V, entrada até 0 V
+* GBW ~1 MHz, saída de ~0 V a VCC − 1,5 V, entrada até 0 V; a saída limita a corrente em ~40 mA (folha de dados TI/ST:
+* "the maximum output current is approximately 40 mA independent of the magnitude of V+"), por isso o curto na saída não
+* queima sozinho até ~15 V — o que queima é a potência no encapsulamento (VCC − Vsaída) × I.
 .subckt LM358_CANAL INP INM VCC VEE OUT
 RIN INP INM 10MEG
 G1 VEE N1 INP INM 1m
@@ -15,7 +17,7 @@ VN NB VEE 0.72
 D1 N1 NA DLM
 D2 NB N1 DLM
 E1 N2 VEE N1 VEE 1
-ROUT N2 OUT 50
+BOUT N2 OUT I=0.04*tanh(V(N2,OUT)/2)
 .model DLM D(IS=1e-15 N=1)
 .ends LM358_CANAL
 

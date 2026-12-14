@@ -1282,12 +1282,14 @@ teste('Placa perfurada: tamanho da pegada (resistor 1 W, eletrolítico pelo C×V
 teste('Sobrecarga de CI (saída do LM358, canal do ULN2003, potência do encapsulamento) e pino de microcontrolador', () => {
     const D = require('../js/danos.js'), L = lib();
     const roda = (el, internos, passos = 3000) => { const x = { el, lim: D.limites(el, L), nos: [1, 2, 3, 4, 5, 6, 7, 8], internos }, m = { v: (k) => (k === 1 ? 5 : 0) }; let r = null; for (let k = 0; k < passos && !(r && r.queima); k++) { const q = D.passo(x, m, 1e-5, 0, 0, 0); if (q) r = q; } return r; };
-    let r = roda({ id: 'U1', tipo: 'caixa', props: { modelo: 'LM358' } }, [{ tipo: 'R', nome: 'XU1.XA.ROUT', nos: [1, 2], i: 0.2 }]);
-    ok(r && /saída do amp-op do canal A com 200 mA/.test(r.queima), r && r.queima);
-    ok(!roda({ id: 'U1', tipo: 'caixa', props: { modelo: 'LM358' } }, [{ tipo: 'R', nome: 'XU1.XA.ROUT', nos: [1, 2], i: 0.01 }]), '10 mA ok');
+    // LM358: a saída limita em 40 mA; queima pela potência (VCC − Vsaída)·I acima de 1,4 × 830 mW (nó 8 = VCC, nó 4 = GND)
+    const rodaV = (el, internos, vv, passos = 40000) => { const x = { el, lim: D.limites(el, L), nos: [1, 2, 3, 4, 5, 6, 7, 8], internos }, m = { v: (k) => vv[k] || 0 }; let r = null; for (let k = 0; k < passos && !(r && r.queima); k++) { const q = D.passo(x, m, 1e-5, 0, 0, 0); if (q) r = q; } return r; };
+    ok(!(rodaV({ id: 'U1', tipo: 'caixa', props: { modelo: 'LM358' } }, [{ tipo: 'B', nome: 'XU1.XA.BOUT', nos: [9, 1], i: 0.04 }], { 8: 12 }) || {}).queima, 'curto com 12 V (0,48 W): não queima');
+    let r = rodaV({ id: 'U1', tipo: 'caixa', props: { modelo: 'LM358' } }, [{ tipo: 'B', nome: 'XU1.XA.BOUT', nos: [9, 1], i: 0.04 }, { tipo: 'B', nome: 'XU1.XB.BOUT', nos: [10, 7], i: 0.04 }], { 8: 30 });
+    ok(r && /encapsulamento/.test(r.queima), 'curto nas duas saídas com 30 V (2,4 W): ' + (r && r.queima));
     r = roda({ id: 'U1', tipo: 'caixa', props: { modelo: 'ULN2003' } }, [{ tipo: 'Q', nome: 'XU1.X3.Q2', nos: [1, 2, 3], ic: 0.9, ib: 0.001 }]);
     ok(r && /canal 3/.test(r.queima), r && r.queima);
-    r = roda({ id: 'U1', tipo: 'caixa', props: { modelo: 'LM555' } }, [{ tipo: 'R', nome: 'XU1.RQ', nos: [1, 2], i: 0.4 }], 30000);
+    r = roda({ id: 'U1', tipo: 'caixa', props: { modelo: 'LM555' } }, [{ tipo: 'R', nome: 'XU1.RQ', nos: [1, 2], i: 0.4 }], 30000); // 2 W > 1,4 × 1,18 W
     ok(r && /encapsulamento/.test(r.queima), '5 V × 0,4 A = 2 W no 555: ' + (r && r.queima));
     r = roda({ id: 'MCU1', tipo: 'mcu', props: {} }, [{ tipo: 'PINO', nome: 'MCU1.D13', nos: [1, 2], i: 0.12 }]);
     ok(r && /pino de E\/S/.test(r.queima), 'pino com 120 mA');

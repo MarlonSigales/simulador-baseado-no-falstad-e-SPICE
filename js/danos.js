@@ -43,16 +43,23 @@
     /** Pares de pinos com tensão máxima nos CIs (comentário "* limites: VCC-GND 32; ..." no .subckt) e valores conhecidos. */
     const CIS = { LM358: [['VCC', 'GND', 32]], LM324: [['VCC', 'GND', 32]], LM555: [['VCC', 'GND', 16]], NE555: [['VCC', 'GND', 16]], CD4066: [['VDD', 'VSS', 18]], ULN2003: [['COM', 'GND', 50]], ULN2803: [['COM', 'GND', 50]] };
     /**
-     * Sobrecarga dos CIs: corrente das saídas (primitivos internos pelo nome) e potência do encapsulamento (soma do que os
-     * resistores, diodos, transistores e chaves de dentro dissipam). Valores das folhas de dados (TI/ON).
+     * Sobrecarga dos CIs, pelas folhas de dados:
+     *  - saidas: [regex do primitivo interno, máximo absoluto (A), nome]; avisa acima do máximo e queima acima de 1,2× (o
+     *    que passa do máximo absoluto estraga com o tempo).
+     *  - estagios: saídas em que a potência é (VCC − Vsaída)·I ao fornecer e (Vsaída − GND)·I ao drenar (o modelo
+     *    comportamental não tem o transistor de saída).
+     *  - pmax: potência do encapsulamento DIP a 25 °C (TJ máx. 150 °C); avisa acima dela e queima acima de 1,4× (TJ ≈ 200 °C).
+     * LM358 (TI LM358-N): PDIP 830 mW, curto na saída ~40 mA (limitado; contínuo até V+ ≤ 15 V). NE555/LM555 (TI): saída ±200 mA
+     * recomendado, ±225 mA máximo absoluto, LM555CN 1180 mW. CD4066B (TI/National): ±10 mA em qualquer entrada, DIP 700 mW.
+     * ULN2003A (TI): 500 mA por Darlington (e no diodo), N 1150 mW. LM324 e ULN2803 seguem os irmãos (1,13 W e 1,15 W: confira).
      */
     const CIS_SAIDAS = {
-        LM358: { saidas: [[/\.ROUT$/, 0.04, 'saída do amp-op']], pmax: 0.83 },
-        LM324: { saidas: [[/\.ROUT$/, 0.04, 'saída do amp-op']], pmax: 1.0 },
-        LM555: { saidas: [[/\.RO$/, 0.2, 'saída (pino 3, máx. 200 mA)'], [/\.S1$/, 0.1, 'descarga (pino 7)']], pmax: 0.6 },
-        CD4066: { saidas: [[/\.S\d$/, 0.01, 'chave (máx. ±10 mA)']], pmax: 0.7 },
-        ULN2003: { saidas: [[/\.Q2$/, 0.5, 'canal (máx. 500 mA)']], pmax: 1.47 },
-        ULN2803: { saidas: [[/\.Q2$/, 0.5, 'canal (máx. 500 mA)']], pmax: 2.0 }
+        LM358: { estagios: [/\.BOUT$/], pmax: 0.83 },
+        LM324: { estagios: [/\.BOUT$/], pmax: 1.13 },
+        LM555: { saidas: [[/\.RO$/, 0.225, 'saída (pino 3, máx. absoluto ±225 mA)'], [/\.S1$/, 0.225, 'descarga (pino 7)']], estagios: [/\.RO$/], pmax: 1.18 },
+        CD4066: { saidas: [[/\.S\d$/, 0.01, 'chave (máx. absoluto ±10 mA)']], pmax: 0.7 },
+        ULN2003: { saidas: [[/\.Q2$/, 0.5, 'canal (máx. 500 mA)']], pmax: 1.15 },
+        ULN2803: { saidas: [[/\.Q2$/, 0.5, 'canal (máx. 500 mA)']], pmax: 1.15 }
     };
 
     /**
@@ -81,9 +88,11 @@
                 if (!sub) return null;
                 const lista = (sub.limites || CIS[m] || []).map(([a, b, v]) => [sub.pinos.indexOf(a), sub.pinos.indexOf(b), v, `${a}–${b}`]).filter(([i, j]) => i >= 0 && j >= 0);
                 const so = CIS_SAIDAS[m];
-                return lista.length || so ? { pares: lista, saidas: so && so.saidas, pkg: so && so.pmax, fonte: m } : null;
+                const alim = lista[0] ? [lista[0][0], lista[0][1]] : null; // VCC e GND (para a potência das saídas)
+                return lista.length || so ? { pares: lista, saidas: so && so.saidas, estagios: so && so.estagios, alim, pkg: so && so.pmax, fonte: m } : null;
             }
-            case 'mcu': case 'arduino': return { saidas: [[null, 0.04, 'pino de E/S (máx. 40 mA)', 'PINO']], fonte: 'microcontrolador' };
+            // ATmega328P (Microchip): 40 mA por pino e 200 mA nos pinos VCC/GND (máximos absolutos); ESP32 e outros: 40 mA
+            case 'mcu': case 'arduino': return { saidas: [[null, 0.04, 'pino de E/S (máx. absoluto 40 mA)', 'PINO']], totalPinos: 0.2, fonte: 'microcontrolador' };
             default: return null;
         }
     }
@@ -114,29 +123,36 @@
         if (L.vgs !== undefined && d.g > L.vgs) return { queima: `VGS de ${V(d.g)}: a porta rompeu (máximo ±${V(L.vgs)})` };
         if (L.bobina !== undefined) { const vb = Math.abs(m.v(nos[0]) - m.v(nos[1])); d.b = f(d.b || 0, vb, 0.02); if (d.b > 1.8 * L.bobina) return { queima: `bobina com ${V(Math.max(vb, d.b))}, para ${V(L.bobina)} nominais (${L.fonte})` }; if (d.b > 1.3 * L.bobina && !d.avisou) { d.avisou = true; return { aviso: `bobina com ${V(d.b)}, acima de 130 % dos ${V(L.bobina)} nominais` }; } }
         // sobrecarga dos CIs e dos pinos do microcontrolador (x.internos = primitivos do componente, ligados em app.js)
-        if ((L.saidas || L.pkg) && x.internos) {
+        if ((L.saidas || L.pkg || L.totalPinos) && x.internos) {
             d.s = d.s || {};
-            let pk = 0;
+            let pk = 0, tot = 0;
+            const vcc = L.alim ? m.v(nos[L.alim[0]]) : 0, gnd = L.alim ? m.v(nos[L.alim[1]]) : 0;
             for (const q of x.internos) {
                 const vq = q.nos && q.nos.length >= 2 ? m.v(q.nos[0]) - m.v(q.nos[1]) : 0;
                 if (L.pkg) {
-                    if (q.tipo === 'R' || q.tipo === 'D' || q.tipo === 'SWH') pk += Math.abs(vq * (q.i || 0));
+                    if (L.estagios && L.estagios.some((re) => re.test(q.nome))) { const io = q.i || 0, vo = m.v(q.nos[1]); pk += io > 0 ? (vcc - vo) * io : (vo - gnd) * -io; }
+                    else if (q.tipo === 'R' || q.tipo === 'D' || q.tipo === 'SWH') pk += Math.abs(vq * (q.i || 0));
                     else if (q.tipo === 'Q') pk += Math.abs((m.v(q.nos[0]) - m.v(q.nos[2])) * (q.ic || 0)) + Math.abs((m.v(q.nos[1]) - m.v(q.nos[2])) * (q.ib || 0));
                 }
+                if (q.tipo === 'PINO') tot += Math.abs(q.i || 0);
                 if (!L.saidas) continue;
                 for (const [re, im, nm, tipo] of L.saidas) {
                     if (tipo ? q.tipo !== tipo : !re.test(q.nome)) continue;
                     const ii = Math.abs(q.tipo === 'Q' ? q.ic || 0 : q.i || 0), k = q.nome;
                     d.s[k] = f(d.s[k] || 0, ii, 0.005);
-                    const resto = q.nome.replace(/^X[^.]*\./, ''), mc = resto.match(/^X?(\w+)\.(ROUT|Q2)$/) || resto.match(/^S(\d)$/);
+                    const resto = q.nome.replace(/^X[^.]*\./, ''), mc = resto.match(/^X?(\w+)\.(ROUT|BOUT|Q2)$/) || resto.match(/^S(\d)$/);
                     const qual = mc ? (mc[2] ? `do canal ${mc[1]}` : `${mc[1]}`) : resto;
-                    if (d.s[k] > 1.5 * im) return { queima: `sobrecarga: ${nm} ${qual} com ${A(Math.max(ii, d.s[k]))}, máximo ${A(im)} (${L.fonte})` };
-                    if (d.s[k] > im && !d.avisou) { d.avisou = true; return { aviso: `${nm} ${qual} com ${A(ii)}: acima do máximo` }; }
+                    if (d.s[k] > 1.2 * im) return { queima: `sobrecarga: ${nm} ${qual} com ${A(Math.max(ii, d.s[k]))}, máximo ${A(im)} (${L.fonte})` };
+                    if (d.s[k] > im && !d.avisou) { d.avisou = true; return { aviso: `${nm} ${qual} com ${A(ii)}: acima do máximo absoluto` }; }
                 }
+            }
+            if (L.totalPinos) {
+                d.tot = f(d.tot || 0, tot, 0.005);
+                if (d.tot > 1.2 * L.totalPinos) return { queima: `sobrecarga: os pinos somavam ${A(Math.max(tot, d.tot))}, acima dos ${A(L.totalPinos)} dos pinos VCC/GND (${L.fonte})` };
             }
             if (L.pkg) {
                 d.pk = f(d.pk || 0, pk, 0.05);
-                if (d.pk > 2 * L.pkg) return { queima: `sobrecarga: o CI dissipava ${W(Math.max(pk, d.pk))}, mais que o dobro dos ${W(L.pkg)} do encapsulamento (${L.fonte})` };
+                if (d.pk > 1.4 * L.pkg) return { queima: `sobrecarga: o CI dissipava ${W(Math.max(pk, d.pk))}, acima dos ${W(L.pkg)} do encapsulamento (junção passa de ~200 °C) (${L.fonte})` };
                 if (d.pk > L.pkg && !d.avisou) { d.avisou = true; return { aviso: `o CI dissipa ${W(pk)}, acima dos ${W(L.pkg)} do encapsulamento: esquenta` }; }
             }
         }
