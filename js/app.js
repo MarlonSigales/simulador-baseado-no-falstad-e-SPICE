@@ -145,7 +145,7 @@ void loop() {
 
         // ------------------------------------------------------------ circuito
         novoId(tipo) {
-            const letra = { fio: 'W', resistor: 'R', capacitor: 'C', indutor: 'L', chave: 'S', fonteV: 'V', trilho: 'V', fonteI: 'I', terra: 'GND', diodo: 'D', zener: 'DZ', led: 'LED', mcu: 'MCU', arduino: 'UNO', potenciometro: 'P', eletrolitico: 'C', chave2: 'S', transformador: 'T', lampada: 'LP', rele: 'K', amperimetro: 'AM', entradaLogica: 'IN', saidaLogica: 'OUT', rotuloNo: 'LBL', texto: 'TXT', porta_not: 'U', porta_and: 'U', porta_nand: 'U', porta_or: 'U', porta_nor: 'U', porta_xor: 'U', porta_xnor: 'U', npn: 'Q', pnp: 'Q', nmos: 'M', pmos: 'M', njfet: 'J', pjfet: 'J', ampop: 'U', caixa: 'X', voltimetro: 'VM', borne: 'CN', subcircuito: 'SC', porta: 'P' }[tipo] || 'E';
+            const letra = { fio: 'W', resistor: 'R', capacitor: 'C', indutor: 'L', chave: 'S', fonteV: 'V', trilho: 'V', fonteI: 'I', terra: 'GND', diodo: 'D', zener: 'DZ', led: 'LED', mcu: 'MCU', arduino: 'UNO', potenciometro: 'P', eletrolitico: 'C', chave2: 'S', transformador: 'T', lampada: 'LP', rele: 'K', amperimetro: 'AM', entradaLogica: 'IN', saidaLogica: 'OUT', rotuloNo: 'LBL', texto: 'TXT', porta_not: 'U', porta_and: 'U', porta_nand: 'U', porta_or: 'U', porta_nor: 'U', porta_xor: 'U', porta_xnor: 'U', npn: 'Q', pnp: 'Q', nmos: 'M', pmos: 'M', njfet: 'J', pjfet: 'J', ampop: 'U', caixa: 'X', voltimetro: 'VM', borne: 'CN', subcircuito: 'SC', porta: 'P', motorcc: 'MOT', servo: 'SV', passo: 'MP', solenoide: 'SOL' }[tipo] || 'E';
             let n = 1;
             const usados = new Set(this.ed.els.map((e) => e.id));
             while (usados.has(letra + n)) n++;
@@ -889,6 +889,7 @@ void loop() {
                 case 'falstad-importar': this.importarFalstad($('#fal-texto').value); break;
                 case 'analises': if (window.AnalisesUI) window.AnalisesUI.abrir(); break;
                 case 'editar-firmware': if (sel) this.abrirFirmware(sel); break;
+                case 'projeto-solenoide': if (sel && window.Solenoide) window.Solenoide.abrirProjeto(sel, this); break;
                 case 'firmware-carregar': this.carregarFirmware(); break;
                 case 'firmware-fechar': $('#dlg-firmware').close(); break;
                 case 'carregar-hex': $('#abrir-hex').click(); break;
@@ -1057,6 +1058,7 @@ void loop() {
             const html = (c) => {
                 const id = `campo-${c.k}`;
                 const v = el.props[c.k];
+                if (c.tipo === 'botao') return `<div class="campo"><span>${esc(c.r)}</span><button type="button" class="btn btn-primary btn-sm" data-acao="${esc(c.acao)}">${esc(c.texto)}</button></div>`;
                 if (c.tipo === 'firmware') return `<div class="campo"><span>${esc(c.r)}</span><button type="button" class="btn btn-primary btn-sm" data-acao="editar-firmware">✎ Editar o firmware</button></div>`;
                 if (c.tipo === 'hex') return `<div class="campo"><span>${esc(c.r)}: <b>${esc(el.props.nomeHex || (v ? 'carregado' : 'nenhum'))}</b></span>
                     <span class="prop-botoes"><button type="button" class="btn btn-primary btn-sm" data-acao="editar-ino" title="Escreva o sketch e compile aqui mesmo (avr-gcc do Arduino no navegador)">✎ Sketch .ino (compilar)</button><button type="button" class="btn btn-secondary btn-sm" data-acao="carregar-hex">📂 Abrir .hex</button><button type="button" class="btn btn-secondary btn-sm" data-acao="hex-exemplo">Exemplo: pisca D13</button></span>

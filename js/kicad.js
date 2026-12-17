@@ -27,7 +27,7 @@
     };
     const F = (sz = 1.27) => `(effects (font (size ${sz} ${sz})))`;
     const FH = (sz = 1.27) => `(effects (font (size ${sz} ${sz})) hide)`;
-    const LETRA = { resistor: 'R', capacitor: 'C', eletrolitico: 'C', indutor: 'L', chave: 'SW', chave2: 'SW', fonteV: 'V', trilho: 'J', fonteI: 'I', diodo: 'D', zener: 'D', led: 'D', npn: 'Q', pnp: 'Q', nmos: 'Q', pmos: 'Q', njfet: 'Q', pjfet: 'Q', ampop: 'U', caixa: 'U', borne: 'J', potenciometro: 'RV', transformador: 'T', lampada: 'LA', rele: 'K', mcu: 'U', arduino: 'A', entradaLogica: 'J', saidaLogica: 'J' };
+    const LETRA = { resistor: 'R', capacitor: 'C', eletrolitico: 'C', indutor: 'L', chave: 'SW', chave2: 'SW', fonteV: 'V', trilho: 'J', fonteI: 'I', diodo: 'D', zener: 'D', led: 'D', npn: 'Q', pnp: 'Q', nmos: 'Q', pmos: 'Q', njfet: 'Q', pjfet: 'Q', ampop: 'U', caixa: 'U', borne: 'J', potenciometro: 'RV', transformador: 'T', lampada: 'LA', rele: 'K', mcu: 'U', arduino: 'A', entradaLogica: 'J', saidaLogica: 'J', motorcc: 'M', servo: 'M', passo: 'M', solenoide: 'L', sensor: 'U' };
     /** Número do furo: o da pegada; as pegadas de 2 terminais não numeram (1, 2 na ordem). */
     const numPad = (p, i) => String(p.num !== undefined && p.num !== null ? p.num : i + 1);
     const SEM_SIMBOLO = new Set(['fio', 'amperimetro', 'voltimetro', 'terra', 'rotuloNo', 'texto', 'externo', 'porta', 'subcircuito']);

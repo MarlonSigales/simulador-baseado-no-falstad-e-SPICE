@@ -1324,6 +1324,7 @@ let passou = 0;
 // ---------------------------------------------------------------- blocos sensores
 const SEN = require('../js/sensores.js');
 const ATU = require('../js/atuadores.js');
+const SOL = require('../js/solenoide.js');
 /** Sensor alimentado: pino 0 na fonte (direto, ou por Rserie em sensores de 2 fios), último no terra, pinos do meio em aberto. */
 function sensorCirc(modelo, x, Vs, opc = {}) {
     const D = Comp.DEFS.sensor, el = { tipo: 'sensor', pos: [400, 0], rot: 0, props: Object.assign({}, D.props, { modelo, x: String(x) }, opc.props || {}) };
@@ -1620,6 +1621,57 @@ teste('Motor CC: Ra, La, Ke, Kt, Jm, Bm editáveis; zona morta e saturação na 
     const pr = { modelo: 'RS-385', Ra: '', La: '' }; ATU.preencherMotor(pr, false); ok(Math.abs(S.valor(pr.Ra) - 2) < 1e-9 && Math.abs(S.valor(pr.Ke) - 0.019) < 1e-9, JSON.stringify(pr));
 });
 
+/** Solenoide entre uma fonte e o terra: devolve a posição (mm) e a corrente ao longo do tempo e o instante em que fecha o curso. */
+function rodaSolenoide(fonte, props, T = 0.1, dt = 2e-5) {
+    const els = comIds([{ tipo: 'trilho', pos: [0, 0], rot: 0, props: Object.assign({}, Comp.DEFS.trilho.props, fonte) }, { tipo: 'solenoide', p: [[0, 0], [0, 128]], props: Object.assign({}, Comp.DEFS.solenoide.props, props) }, { tipo: 'terra', pos: [0, 128], rot: 0, props: {} }]);
+    const net = Circuito.construir(els, null), m = new Motor(net), id = els[1].id, q = SOL.parSolenoide(els[1].props); let tf = null, sx = 0, n = 0;
+    for (let t = 0; t < T; t += dt) { m.passo(dt); const x = m.prim(`X${id}.CX`).vant; if (tf === null && x > 0.98 * q.s) tf = t; if (t > T * 0.8) { sx += x; n++; } }
+    return { tf, x: sx / n * 1000, i: -m.prim(`X${id}.VSI`).i, q, els };
+}
+
+teste('Solenoide: projeto (fio, espiras, carretel, ferro) cumpre a força pedida e a corrente bate com V/R', () => {
+    [{ Vn: '12', dEmb: '10', curso: '4', Fini: '5', ciclo: '25' }, { Vn: '24', dEmb: '16', curso: '10', Fini: '20', ciclo: '100' }, { Vn: '5', dEmb: '6', curso: '3', Fini: '1', ciclo: '25', carcaca: 'nao' }].forEach((e) => {
+        const p = SOL.projetar(e);
+        ok(p.curva[0].Fq >= 0.95 * S.valor(e.Fini), `força inicial ${p.curva[0].Fq} < ${e.Fini}`);
+        perto(p.I20, S.valor(e.Vn) / p.R20, 1e-9); ok(p.J20 < 1.6 * p.ciclo.J, 'densidade de corrente ' + p.J20);
+        ok(p.Do > p.Di && p.camadas * p.porCamada >= p.N && p.fio[0] >= 0.1, 'carretel');
+        ok(p.curva[10].Fq > p.curva[0].Fq, 'a força cresce ao fechar o gap');
+        perto(p.curva[0].F20, Math.min(p.NI20 / ((p.g0 / (4e-7 * Math.PI * p.A) + p.lfe / (4e-7 * Math.PI * p.mat.mur * p.A) + p.Rret) * p.A), p.mat.Bsat) ** 2 * p.A / (8e-7 * Math.PI), 1e-6, 'F = B²A/(2µ0)');
+        ok(e.carcaca === 'nao' ? p.tC === 0 && p.Rret > 0 : p.tC > 0, 'carcaça');
+    });
+    const pdf = SOL.pdfProjeto({ Vn: '12', dEmb: '10', curso: '4', Fini: '5', ciclo: '25' }), txt = Buffer.from(pdf).toString('latin1');
+    ok(txt.startsWith('%PDF-1.4') && txt.trimEnd().endsWith('%%EOF') && /\/Count 2/.test(txt) && /espiras/.test(txt), 'PDF de 2 páginas');
+    const xref = +txt.match(/startxref\n(\d+)/)[1]; ok(txt.slice(xref, xref + 4) === 'xref', 'tabela xref no lugar');
+});
+
+teste('Solenoide: avança mais rápido com mais tensão; força pela corrente; mola, carga, zona morta e PWM', () => {
+    const r12 = rodaSolenoide({ forma: 'dc', V: '12' }, {}), r6 = rodaSolenoide({ forma: 'dc', V: '6' }, {}), r18 = rodaSolenoide({ forma: 'dc', V: '18' }, {});
+    ok(r18.tf < r12.tf && r12.tf < r6.tf, `tempos ${r18.tf} ${r12.tf} ${r6.tf}`); perto(r12.x, 4, 0.05, 'fechado no batente'); perto(r12.i, 12 / r12.q.R, 1e-3, 'corrente = V/R');
+    ok(rodaSolenoide({ forma: 'dc', V: '12' }, { carga: '30' }).x < 0.1, 'carga contrária de 30 N não deixa recolher');
+    ok(rodaSolenoide({ forma: 'dc', V: '12' }, { carga: '5', sentidoCarga: 'favor' }).tf < r12.tf, 'carga a favor acelera');
+    perto(rodaSolenoide({ forma: 'dc', V: '0' }, { mola: 'favor' }).x, 4, 0.05, 'mola a favor recolhe sem tensão');
+    ok(rodaSolenoide({ forma: 'dc', V: '12' }, { Vdz: '11' }).x < 0.1, 'zona morta de 11 V: só 1 V efetivo');
+    ok(rodaSolenoide({ forma: 'dc', V: '12' }, { Vsat: '6' }).tf > 0.9 * r6.tf, 'saturação em 6 V');
+    const pw = (duty) => rodaSolenoide({ forma: 'quadrada', amplitude: '6', offset: '6', freq: '1000', duty }, {}, 0.15).x;
+    ok(pw('0.5') > 3.9 && pw('0.2') < 0.1, 'PWM: 50 % recolhe, 20 % não');
+});
+
+teste('Exemplo ESP32 + solenoide: o pico fecha o êmbolo, a retenção por PWM o mantém com menos corrente e ele solta ao desligar', () => {
+    const ex = EXEMPLOS.find((e) => e.id === 'esp32-solenoide'), els = comIds(ex.els, ex.ligar), net = Circuito.construir(els, lib()), m = new Motor(net), g = new MCU.Gerente();
+    g.sincronizar(els); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);
+    const sol = els.find((e) => e.tipo === 'solenoide'), x = () => m.prim(`X${sol.id}.CX`).vant * 1000, i = () => -m.prim(`X${sol.id}.VSI`).i;
+    rodar(m, ex.passo, 0.035); perto(x(), 4, 0.05, 'fechou no pico'); const ip = i();
+    let s = 0, n = 0; for (let k = 0; k < 2000; k++) { m.passo(ex.passo); s += i(); n++; } // 0,1 a 0,14 s: retenção
+    rodar(m, ex.passo, 0.1 - 0.035 - 0.04);
+    s = 0; n = 0; for (let k = 0; k < 2000; k++) { m.passo(ex.passo); s += i(); n++; }
+    perto(x(), 4, 0.05, 'retido'); ok(s / n < 0.4 * ip && s / n > 0.15 * ip, `corrente de retenção ${s / n} (pico ${ip})`);
+    // mudar um valor no meio da retenção reconstrói o circuito partindo das mesmas tensões de nó (sem disparar o Newton)
+    const est = m.estados(), m2 = new Motor(Circuito.construir(els, lib()), est);
+    for (let k = 1; k < net.nNos; k++) perto(m2.v(k), m.v(k), 1e-12, 'nó ' + k);
+    rodar(m, ex.passo, 0.3); ok(x() < 0.1, 'soltou: ' + x());
+    ok(/Retenção: 30 %/.test(g.estado(els[0].id).serial), 'serial');
+});
+
 TESTES.forEach((t) => {
     try { t.f(); passou++; console.log('  ok  ' + t.nome); } catch (e) { console.log('FALHOU ' + t.nome + '\n      ' + e.message); }
 });
@@ -1696,6 +1748,14 @@ async function testesNgspice() {
                 const r = await An.rodar(sim, Circuito.exportarSpice(els, null, { analise: ['.tran 20u 1.2'], shunt: true }));
                 const w = r.data.find((d) => /\.w\)$/i.test(d.name)).values, k = Math.floor(w.length / 6);
                 perto(w.slice(-k).reduce((a, b) => a + b, 0) / k * 60 / (2 * Math.PI), esp, 40, JSON.stringify(props));
+            }
+        }],
+        ['ngspice: solenoide fecha no mesmo tempo do tempo real (12 V e PWM 50 %)', async () => {
+            for (const [fonte, T] of [[{ forma: 'dc', V: '12' }, 0.05], [{ forma: 'quadrada', amplitude: '6', offset: '6', freq: '1000', duty: '0.5' }, 0.08]]) {
+                const rt = rodaSolenoide(fonte, {}, T);
+                const r = await An.rodar(sim, Circuito.exportarSpice(rt.els, null, { analise: [`.tran 10u ${T}`], shunt: true }));
+                const t = r.data[0].values, x = r.data.find((d) => /\.x\)$/i.test(d.name)).values, i = x.findIndex((v) => v > 0.98 * rt.q.s);
+                ok(i > 0, 'não fechou no ngspice'); perto(t[i], rt.tf, 0.12 * rt.tf, JSON.stringify(fonte));
             }
         }],
         ['Exportação: if() e limit() do LTspice viram ?: e min/max para o ngspice', async () => {

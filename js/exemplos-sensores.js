@@ -816,6 +816,43 @@ void loop() {
 `
     });
 
+    DEFS.push({
+        id: 'esp32-solenoide', grupo: 'Atuadores com ESP32', velocidade: '1', passo: 20e-6,
+        nome: 'ESP32 + solenoide 12 V: acionamento "pico e retenção" por PWM (MOSFET e diodo de roda livre)',
+        dica: 'A ESP32 liga o solenoide com 100 % por 40 ms (pico: vence a mola com o gap aberto) e depois mantém com PWM de 30 % (retenção: com o gap fechado basta pouca corrente), desliga e repete. Veja a corrente cair na retenção sem o êmbolo soltar. Nas propriedades do solenoide: mola, carga (contrária ou a favor), NA/NF, zona morta, saturação e o botão "Projeto e PDF" com fio, espiras, carretel, ferro e gap.',
+        montar(c) {
+            c.esp('D25', 'IO25');
+            c.fonte(0, -64, 'BAT', { V: '12' });
+            c.txt(0, 16, 'Driver low-side: 100 Ω na porta, 10 kΩ de pull-down, diodo de roda livre na bobina');
+            c.R(0, 64, '100', 'IO25', 'PORTA'); c.R(0, 128, '10k', 'PORTA', 'GND');
+            c.peca('nmos', COL(1) + 64, 128, { modelo: 'MOSFET_N_GENERICO', ajustes: 'VTO=1.2 KP=5' }, ['SOLN', 'PORTA', 'GND']);
+            c.bip('solenoide', 2, 96, 'BAT', 'SOLN', {}, 192);
+            c.bip('diodo', 2, 224, 'SOLN', 'BAT', {}, 192);
+        },
+        codigo: CAB('Solenoide por PWM no IO25: pico e retenção').replace('// ESP32: ADC de 12 bits (0 a 4095 para 0 a 3,3 V). Monitor serial em 115200.', '// ESP32. Monitor serial em 115200.') + `const int SOL = 25;
+const int PICO_MS = 40;       // 100 % até o êmbolo fechar
+const int RETENCAO = 77;      // 30 % de 255: mantém fechado com menos corrente e calor
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(SOL, OUTPUT);
+  analogWriteFrequency(SOL, 2000);
+}
+
+void loop() {
+  Serial.println("Pico: 100 %");
+  analogWrite(SOL, 255);
+  delay(PICO_MS);
+  Serial.println("Retenção: 30 %");
+  analogWrite(SOL, RETENCAO);
+  delay(300);
+  Serial.println("Desligado");
+  analogWrite(SOL, 0);
+  delay(300);
+}
+`
+    });
+
     const lista = () => DEFS.map(montar);
     if (nodeJS) module.exports = lista; else raiz.ExemplosSensores = lista;
 })(typeof window !== 'undefined' ? window : globalThis);

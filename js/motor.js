@@ -257,6 +257,10 @@
             this.A = new Float64Array(this.n * this.n);
             this.b = new Float64Array(this.n);
             this.porNome = porNome;
+            // tensões dos nós pelo nome dos primitivos ligados a eles: depois de reconstruir (mudar um valor), o Newton parte da
+            // solução anterior, e não de zero (partir de zero com MOSFET, diodo de roda livre e bobina em PWM pode divergir)
+            const nos = estadoAnterior && estadoAnterior.__nos;
+            if (nos) this.prims.forEach((p) => (p.nos || []).forEach((k, i) => { const v = nos[p.nome + '#' + i]; if (k > 0 && v !== undefined && isFinite(v)) this.x[k - 1] = v; }));
             if (this.temDigitais) this.digitais(); // portas e relés já começam coerentes
         }
 
@@ -679,6 +683,9 @@
                 if (p.tipo === 'RELE' || p.tipo === 'SWH') s[p.nome] = { ligado: p.ligado };
                 if (p.tipo === 'MEC') s[p.nome] = { mec: Object.assign({}, p.mec) };
             });
+            const nos = {};
+            this.prims.forEach((p) => (p.nos || []).forEach((k, i) => { if (k > 0) nos[p.nome + '#' + i] = this.x[k - 1]; }));
+            s.__nos = nos;
             return s;
         }
 

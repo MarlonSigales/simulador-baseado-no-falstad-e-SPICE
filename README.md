@@ -147,6 +147,12 @@ CIs também queimam por sobrecarga (corrente das saídas e potência do encapsul
 - Grupo **Atuadores (motores)**: motor CC (gira na tela com a rotação em rpm; Ra, La, Ke, Kt, Jm, Bm, carga, redução,
   saturação e zona morta da entrada editáveis; responde ao PWM pela tensão média; igual no tempo real e no ngspice), servo SG90/MG996R (lê o pulso
   de 0,5–2,4 ms do fio de sinal; use a biblioteca Servo) e motor de passo 28BYJ-48 (pelo ULN2003; meio passo).
+- **Solenoide** de êmbolo de face plana (push/pull): a força cresce com a corrente (F = φ²/(2·µ0·A), com saturação do
+  ferro) e o avanço é mais rápido com mais tensão; mola e carga contrárias ou a favor, com forças próprias; atrito,
+  batentes, NA/NF, saturação e zona morta da entrada; responde ao PWM. O botão **Projeto e PDF** dimensiona fio, espiras,
+  carretel, gap, êmbolo, polo fixo e carcaça (ou estrutura aberta) para a tensão, o diâmetro do êmbolo, o curso e a força
+  escolhidos, e gera o PDF para fabricar. Valores de referência: H. C. Roters, *Electromagnetic Devices* (1941); aço de
+  baixo carbono 1010/1018 (B_sat ≈ 1,6 T); fio esmaltado IEC 60317 grau 2. São estimativas: confirme em protótipo.
 - Exemplo: "Abrir exemplo…" → **Atuadores com ESP32**. Use a velocidade "Tempo real (1×)" para ver relés e motores.
 
 ## Exportar para o KiCad

@@ -373,6 +373,23 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    Firmware: analogWriteFrequency(pino, f). Exemplo "ESP32 + motor CC com PWM" (MOSFET + diodo de roda livre: em vazio a
    corrente fica descontínua e a rotação sobe mais que D·V — comportamento real, explicado no exemplo).
 
+120 [resolvido 17/12/2026] Solenoide de êmbolo de face plana (push/pull). Modelo por fluxo concatenado (λ = ∫v dt), corrente
+   pelo circuito magnético com gap variável e saturação do ferro, força F = φ²/(2·µ0·A) (cresce com a corrente; a
+   velocidade de avanço cresce com a tensão pela constante L/R), mola contrária ou a favor e carga contrária ou a favor
+   com forças próprias, atrito viscoso e estático (zona morta mecânica), batentes, NA/NF, saturação e zona morta na tensão
+   de entrada; responde ao PWM. SPICE padrão: igual no tempo real e no ngspice. Projeto construtivo para a tensão, o
+   êmbolo, o curso e a força escolhidos (fio IEC 60317 grau 2, espiras, camadas, carretel, gap, polo, êmbolo, carcaça e
+   tampas ou estrutura aberta, R, I, L, aquecimento, curva força × curso) com janela e PDF de 2 páginas (gerador próprio,
+   sem biblioteca); "Aplicar ao componente" leva N, R e massa ao modelo. Exemplo "ESP32 + solenoide" (pico e retenção).
+   Janelas (.dlg-firmware) agora centralizadas.
+
+=== QA (17/12/2026, 35ª rodada)
+- 126 de 126 testes (novos: projeto cumpre a força pedida, I = V/R, carcaça/sem carcaça, PDF válido de 2 páginas com
+  xref; avanço mais rápido com mais tensão (6/12/18 V); carga contrária de 30 N impede; carga a favor acelera; mola a
+  favor recolhe sem tensão; zona morta e saturação; PWM 50 % recolhe e 20 % não; exemplo ESP32 pico e retenção com
+  corrente de retenção entre 15 e 40 % do pico e soltura ao desligar; ngspice fecha no mesmo tempo do tempo real).
+- Playwright: exemplo do solenoide rodando, janela do projeto e PDF baixado (conferido em MuPDF), sem erro no console.
+
 === QA (17/12/2026, 34ª rodada)
 - 122 de 122 testes (novos: PWM 25 % = 1,5 V; zona morta 1 V (0,8 V parado, 3 V como 2 V); saturação em 4 V; regime
   ω = Kt·V/(Ra·Bm + Kt·Ke) com parâmetros editados; preenchimento pelo modelo; ngspice igual ao tempo real nos 3 casos).
