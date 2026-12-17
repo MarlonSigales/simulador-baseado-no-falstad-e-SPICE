@@ -188,8 +188,22 @@
         baixo(ev) {
             this.cv.setPointerCapture(ev.pointerId);
             this.toques = this.toques || new Map();
+            clearTimeout(this._longo);
             if (ev.pointerType === 'touch') {
                 this.toques.set(ev.pointerId, [ev.clientX, ev.clientY]);
+                // toque longo (sem mexer o dedo): o menu do botão direito (subcircuitos, CIs, relés, portas)
+                if (this.toques.size === 1) {
+                    const x0 = ev.clientX, y0 = ev.clientY;
+                    this._longo = setTimeout(() => {
+                        const t = this.toques && [...this.toques.values()][0];
+                        if (!t || this.toques.size !== 1 || Math.hypot(t[0] - x0, t[1] - y0) > 10) return;
+                        if (this.ferramenta !== 'selecionar' || (this.arrasto && this.arrasto.moveu)) return;
+                        this.arrasto = null; this.toques.clear();
+                        if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) { /* sem vibração */ }
+                        const e2 = { clientX: x0, clientY: y0 };
+                        this.app.menuSub(e2, this.grade(this.mundo(e2)));
+                    }, 550);
+                }
                 if (this.toques.size === 2) { // dois dedos: pinça para zoom e arrastar a vista (desfaz o que o 1º dedo começou)
                     if (this.arrasto && this.arrasto.tipo !== 'pan' && this.app.desfazer.length) this.app.voltar(this.app.desfazer, []);
                     const [[x1, y1], [x2, y2]] = [...this.toques.values()];

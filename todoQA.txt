@@ -416,6 +416,16 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    (Ø1,7 mm). Opção "entortar os terminais" mantém tudo na grade. Furos extras listados nas folhas de projeto; no KiCad
    a pegada continua a real (a 2ª ilha não vai).
 
+126 [resolvido 17/12/2026] Celular: o menu do botão direito (subcircuitos prontos e os seus, CIs, relés, portas, salvar e
+   voltar) não tinha como abrir no toque. Agora: toque longo no esquema (0,55 s sem mexer o dedo) e o botão
+   "Subcircuitos, CIs e relés…" na barra lateral. O "click" que o navegador gera ao soltar o dedo não dispara mais o item
+   que ficou embaixo dele.
+
+=== QA (17/12/2026, 39ª rodada)
+- 131 de 131 testes. Playwright com Pixel 7 (toque): toque duplo entra no subcircuito; barra e painel com Entrada, Saída,
+  Salvar (janela própria) e Voltar funcionam no toque; toque longo abre o menu sem acionar item; toque curto não abre;
+  botão da barra lateral abre o menu.
+
 === QA (17/12/2026, 38ª rodada)
 - 131 de 131 testes (relé: furo extra do comum, bobina a 5 furos, modo entortar, relé novo já SRD; giro na placa pelo
   meio da caixa dos pinos).

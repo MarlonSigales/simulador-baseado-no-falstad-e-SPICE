@@ -228,7 +228,10 @@ void loop() {
             const fora = (e) => { if (!m.contains(e.target)) fechar(); };
             const esc1 = (e) => { if (e.key === 'Escape') { e.stopPropagation(); fechar(); } };
             setTimeout(() => { document.addEventListener('pointerdown', fora, true); document.addEventListener('keydown', esc1, true); }, 0);
+            // aberto por toque longo: o "click" que o navegador gera ao soltar o dedo cai no menu; só vale clique que começou nele
+            m._pronto = false; m.onpointerdown = () => { m._pronto = true; };
             m.onclick = (e) => {
+                if (!m._pronto) return;
                 const b = e.target.closest('button');
                 if (!b) return;
                 const colocar = (item) => {
@@ -832,11 +835,18 @@ void loop() {
                 const itens = Object.entries(C.DEFS).filter(([, d]) => d.grupo === gr.id);
                 if (!itens.length) return;
                 html.push(`<span class="sidebar-grupo">${esc(gr.nome)}</span>`);
+                if (gr.id === 'ferramentas') html.push(`<button type="button" class="sidebar-link" data-menu-sub="1" title="Subcircuitos prontos e os seus, CIs e relés (no computador também pelo botão direito; no celular, toque longo no esquema)"><span class="sidebar-num">⊞</span>Subcircuitos, CIs e relés…</button>`);
                 itens.forEach(([k, d]) => html.push(`<button type="button" class="sidebar-link ferramenta" data-ferramenta="${k}">
                     <span class="sidebar-num">${esc(d.icone || (d.curto || d.nome)[0])}</span>${esc(d.curto || d.nome)}${d.tecla ? ` <kbd>${d.tecla}</kbd>` : ''}</button>`));
             });
             nav.innerHTML = html.join('');
             nav.addEventListener('click', (ev) => {
+                if (ev.target.closest('[data-menu-sub]')) { // abre o menu de subcircuitos no meio da tela
+                    document.body.classList.remove('sidebar-aberta');
+                    const r = this.ed.cv.getBoundingClientRect(), e2 = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 3 };
+                    setTimeout(() => this.menuSub(e2, this.ed.grade(this.ed.mundo(e2))), 50);
+                    return;
+                }
                 const b = ev.target.closest('[data-ferramenta]');
                 if (b) { this.escolherFerramenta(b.dataset.ferramenta); document.body.classList.remove('sidebar-aberta'); }
             });
