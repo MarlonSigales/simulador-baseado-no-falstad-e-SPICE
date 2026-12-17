@@ -217,13 +217,14 @@
         const dadosRele = (p) => { const m = RELES[p.modelo]; return m ? { Rb: m.R, Ion: 0.75 * m.Vn / m.R, Ioff: 0.10 * m.Vn / m.R } : { Rb: S.valor(p.Rb), Ion: S.valor(p.Ion), Ioff: S.valor(p.Ioff) }; };
         DEFS.rele = {
             icone: 'K', nome: 'Relé (bobina + contato reversível)', curto: 'Relé', grupo: 'passivos', bipolo: false, tecla: 'R',
-            props: { modelo: '', Rb: '100', Lb: '100m', Ion: '20m', Ioff: '10m', Ron: '0', Roff: '∞' },
+            props: { modelo: 'SRD-05VDC-SL-C', Rb: '100', Lb: '100m', Ion: '20m', Ioff: '10m', Ron: '0', Roff: '∞', encaixe: 'furo' },
             RELES,
             campos: [
                 { k: 'modelo', r: 'Modelo (bobina e pegada)', tipo: 'sel', op: [['', 'Genérico (valores abaixo)']].concat(Object.entries(RELES).map(([k, m]) => [k, `${k} — ${m.Vn} V, ${m.R} Ω, ${m.serie === 'SRD' ? '10 A, 5 pinos' : '30 A, 6 pinos'}`])) },
                 { k: 'Rb', r: 'Resistência da bobina', u: 'Ω', se: (p) => !RELES[p.modelo] }, { k: 'Lb', r: 'Indutância da bobina', u: 'H' },
                 { k: 'Ion', r: 'Corrente para ligar', u: 'A', se: (p) => !RELES[p.modelo] }, { k: 'Ioff', r: 'Corrente para desligar', u: 'A', se: (p) => !RELES[p.modelo] },
-                NI('Ron', 'Resistência do contato fechado', 'Ω', '0 = ideal'), NI('Roff', 'Resistência do contato aberto', 'Ω', '∞ = ideal')
+                NI('Ron', 'Resistência do contato fechado', 'Ω', '0 = ideal'), NI('Roff', 'Resistência do contato aberto', 'Ω', '∞ = ideal'),
+                { k: 'encaixe', r: 'Na placa perfurada', tipo: 'sel', op: [['furo', 'Furo extra marcado para o pino entre furos (comum do SRD)'], ['entortar', 'Todos nos furos da grade (entortar os terminais ~1 mm)']] }
             ],
             // pinos: bobina 1, bobina 2, comum, NA, NF
             pinos: (el) => pinosPorOffsets(el, [[-48, -16], [-48, 16], [48, 0], [48, -32], [48, 32]]),

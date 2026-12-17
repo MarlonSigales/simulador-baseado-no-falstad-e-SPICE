@@ -454,3 +454,6 @@ html[data-tema="escuro"] .queimado-box { background: #3a1a18; color: #ffb4ab; bo
 .fo-logo { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
 .fo-logo img { max-height: 40px; max-width: 120px; border: 1px solid #d5e0dd; background: #fff; }
 .fo-msg { margin-right: auto; }
+.dlg-pedir { width: min(480px, 94vw); }
+.dlg-pedir .pedir-campo { display: flex; flex-direction: column; gap: 0.2rem; margin-bottom: 0.6rem; }
+.dlg-pedir .pedir-campo input, .dlg-pedir .pedir-campo textarea { font: inherit; padding: 0.35rem 0.5rem; border: 1px solid #c3d0cd; border-radius: 6px; }

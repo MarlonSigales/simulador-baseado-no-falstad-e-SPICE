@@ -178,6 +178,8 @@ void loop() {
             if (el) { this.ed.selecionarSo(el); this.selecionou(el); } else this.selecionou(null);
             this.mostrarCaminho(); this.enquadrar();
         },
+        /** Só o nome no fim da barra (sem refazer os botões enquanto se digita). */
+        mostrarCaminhoNome() { const sub = this.ed.subAberto(), b = $('#sub-caminho b'); if (sub && b) b.textContent = `${sub.id} · ${sub.props.nome || ''}`; },
         mostrarCaminho() {
             const b = $('#sub-caminho');
             if (!b) return;
@@ -185,13 +187,13 @@ void loop() {
             b.hidden = !cam.length;
             if (!cam.length) { b.innerHTML = ''; return; }
             let lista = this.ed.raiz;
-            const partes = ['<button type="button" data-nivel="0" title="Voltar ao circuito de cima (Esc)">⮤ Circuito</button>'];
+            const partes = ['<button type="button" data-nivel="0" title="Voltar ao circuito de cima (Esc)">⮤ Voltar ao circuito</button>'];
             cam.forEach((id, i) => {
                 const el = lista.find((e) => e.id === id);
                 lista = el && el.interno ? el.interno.els : [];
                 partes.push(`<span>›</span>` + (i === cam.length - 1 ? `<b>${esc(id)} · ${esc(el ? el.props.nome : '')}</b>` : `<button type="button" data-nivel="${i + 1}">${esc(id)}</button>`));
             });
-            partes.push('<button type="button" data-sub="salvar-atual" title="Guardar este subcircuito em Meus subcircuitos">⊕ Salvar nos meus</button>');
+            partes.push('<button type="button" data-sub="porta-entrada" title="Nova porta de entrada (pino à esquerda da caixa)">✚ Entrada</button><button type="button" data-sub="porta-saida" title="Nova porta de saída (pino à direita da caixa)">✚ Saída</button><button type="button" data-sub="salvar-atual" title="Guardar este subcircuito em Meus subcircuitos">⊕ Salvar nos meus</button>');
             b.innerHTML = partes.join(' ');
         },
         /** Menu do botão direito no esquema: subcircuitos prontos (aulas) e os do usuário; sobre uma caixa, as ações dela. */
@@ -206,6 +208,7 @@ void loop() {
             const sel = this.ed.selecionados().filter((e) => e.tipo !== 'porta');
             let html = '';
             if (alvo) html += `<div class="ms-tit">${esc(alvo.id)} · ${esc(alvo.props.nome)}</div><button type="button" data-sub="entrar">✎ Editar por dentro (duplo clique)</button><button type="button" data-sub="salvar">⊕ Salvar em Meus subcircuitos</button><button type="button" data-sub="desfazer-caixa">⇄ Desagrupar (pôr o conteúdo no esquema)</button><hr>`;
+            if (this.ed.caminho.length && !alvo) html += `<div class="ms-tit">Neste subcircuito</div><button type="button" data-sub="porta-entrada">✚ Porta de entrada aqui</button><button type="button" data-sub="porta-saida">✚ Porta de saída aqui</button><button type="button" data-sub="salvar-atual">⊕ Salvar em Meus subcircuitos</button><button type="button" data-nivel-sair="1">⮤ Voltar ao circuito</button><hr>`;
             html += `<button type="button" data-sub="vazio">✚ Subcircuito vazio (com portas IN, OUT e GND)</button>`;
             if (sel.length > 1 && !alvo) html += `<button type="button" data-sub="agrupar">⊞ Agrupar os ${sel.length} selecionados num subcircuito</button>`;
             Object.entries(grupos).forEach(([g, bs]) => { html += `<div class="ms-tit">Das aulas · ${esc(g)}</div>${bs.join('')}`; });
@@ -234,11 +237,12 @@ void loop() {
                     this.ed.els.push(el); this.ed.selecionarSo(el); this.selecionou(el); this.mudouTopologia();
                 };
                 const comp = (tipo, props) => { this.antes(); const el = this.novo(tipo, { pos, rot: 0 }); Object.assign(el.props, props); this.ed.selecionarSo(el); this.selecionou(el); this.mudouTopologia(); };
-                if (b.dataset.ci) comp('caixa', { modelo: b.dataset.ci, simbolo: 'caixa' });
+                if (b.dataset.nivelSair) this.sairSub(this.ed.caminho.length - 1);
+                else if (b.dataset.ci) comp('caixa', { modelo: b.dataset.ci, simbolo: 'caixa' });
                 else if (b.dataset.rele) comp('rele', { modelo: b.dataset.rele });
                 else if (b.dataset.pronto !== undefined) colocar(SC.prontos()[+b.dataset.pronto]);
                 else if (b.dataset.meu !== undefined) colocar(meus[+b.dataset.meu]);
-                else if (b.dataset.meuX !== undefined) { const s = meus[+b.dataset.meuX]; if (confirm(`Excluir “${s.nome}” dos seus subcircuitos?`)) { SC.excluirMeu(s.nome); this.aviso('Excluído dos seus subcircuitos.'); } }
+                else if (b.dataset.meuX !== undefined) { const s = meus[+b.dataset.meuX]; this.pedir(`Excluir “${s.nome}” dos seus subcircuitos?`, null, 'Excluir').then((ok) => { if (ok) { SC.excluirMeu(s.nome); this.aviso('Excluído dos seus subcircuitos.'); } }); }
                 else this.acaoSub(b.dataset.sub, alvo, pos, sel);
                 fechar();
             };
@@ -248,6 +252,7 @@ void loop() {
             if (acao === 'entrar' && alvo) this.entrarSub(alvo);
             else if (acao === 'salvar' && alvo) this.salvarMeuSub(alvo);
             else if (acao === 'salvar-atual') { const el = this.ed.subAberto(); if (el) this.salvarMeuSub(el); }
+            else if (acao === 'porta-entrada' || acao === 'porta-saida') this.novaPorta(acao === 'porta-saida' ? 'saida' : 'entrada', pos);
             else if (acao === 'vazio') { this.antes(); const el = SC.instanciar({ nome: 'Subcircuito', interno: SC.vazio() }, pos, this.novoId('subcircuito')); this.ed.els.push(el); this.ed.selecionarSo(el); this.selecionou(el); this.mudouTopologia(); }
             else if (acao === 'agrupar') {
                 this.antes();
@@ -298,14 +303,59 @@ void loop() {
                 this.aviso(`Projeto do KiCad gerado (abre no KiCad 7, 8 e 9): esquemático${folhas ? ` com ${folhas} folha(s) de subcircuito` : ''}${placa ? ' e a placa perfurada' : ''}. Abra o ${nome}.kicad_pro.`);
             } catch (e) { this.aviso('Não deu para exportar para o KiCad: ' + e.message); }
         },
-        salvarMeuSub(el) {
-            const nome = prompt('Nome do subcircuito (aparece no menu do botão direito):', el.props.nome || 'Meu subcircuito');
+        /**
+         * Pergunta na própria página (prompt() e confirm() são bloqueados em alguns navegadores e janelas embutidas).
+         * campos: [{ k, r, v, area }]; sem campos vira uma confirmação. Devolve os valores (ou true) ou null se cancelar.
+         */
+        pedir(titulo, campos, textoOk = 'OK', ajuda = '') {
+            return new Promise((resolve) => {
+                let d = document.getElementById('dlg-pedir');
+                if (!d) { d = document.createElement('dialog'); d.id = 'dlg-pedir'; d.className = 'dlg-firmware dlg-pedir'; document.body.appendChild(d); }
+                const e = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+                d.innerHTML = `<form method="dialog"><div class="fw-topo"><h2>${e(titulo)}</h2></div><div class="dlg-prop-corpo">${ajuda ? `<p class="muted">${e(ajuda)}</p>` : ''}`
+                    + (campos || []).map((c) => `<label class="campo pedir-campo"><span>${e(c.r)}</span>${c.area ? `<textarea name="${c.k}" rows="3">${e(c.v)}</textarea>` : `<input type="text" name="${c.k}" value="${e(c.v)}">`}</label>`).join('')
+                    + `</div><div class="fw-botoes"><button type="button" class="btn btn-secondary btn-sm" value="nao">Cancelar</button><button type="submit" class="btn btn-primary btn-sm" value="ok">${e(textoOk)}</button></div></form>`;
+                const f = d.querySelector('form');
+                let feito = false;
+                const fim = (v) => { if (feito) return; feito = true; if (d.open) d.close(); resolve(v); };
+                d.querySelector('button[value="nao"]').onclick = () => fim(null);
+                f.onsubmit = (ev) => { ev.preventDefault(); const o = {}; (campos || []).forEach((c) => { o[c.k] = f.elements[c.k].value; }); fim(campos && campos.length ? o : true); };
+                d.oncancel = () => fim(null); d.onclose = () => fim(null);
+                d.showModal();
+                const i = d.querySelector('input, textarea'); if (i) { i.focus(); if (i.select) i.select(); }
+            });
+        },
+        async salvarMeuSub(el) {
+            const r = await this.pedir('Salvar em Meus subcircuitos', [{ k: 'nome', r: 'Nome (aparece no menu do botão direito)', v: el.props.nome || 'Meu subcircuito' }, { k: 'desc', r: 'Descrição (opcional)', v: el.props.desc || '', area: true }], 'Salvar',
+                'Fica guardado neste navegador; use "Exportar os meus (.json)" no menu do botão direito para levar a outro computador.');
+            const nome = r && r.nome.trim();
             if (!nome) return;
             try {
-                if (window.Subcircuitos.meus().some((s) => s.nome === nome) && !confirm(`Já existe “${nome}”. Substituir?`)) return;
-                window.Subcircuitos.salvarMeu(nome.trim(), el.interno, el.props.desc);
+                if (window.Subcircuitos.meus().some((s) => s.nome === nome) && !(await this.pedir(`Já existe “${nome}”. Substituir?`, null, 'Substituir'))) return;
+                el.props.nome = nome; el.props.desc = r.desc;
+                window.Subcircuitos.salvarMeu(nome, el.interno, r.desc);
+                this.mostrarCaminho(); this.guardar();
                 this.aviso(`“${nome}” salvo em Meus subcircuitos (neste navegador; exporte o .json para levar a outro computador).`);
             } catch (e) { this.aviso(e.message); }
+        },
+        /** Porta nova dentro do subcircuito aberto: entradas embaixo das entradas, saídas embaixo das saídas. */
+        novaPorta(direcao, pos) {
+            if (!this.ed.caminho.length) return;
+            const portas = this.ed.els.filter((e) => e.tipo === 'porta'), mesmas = portas.filter((p) => (p.props.direcao === 'saida') === (direcao === 'saida'));
+            const nomes = new Set(portas.map((p) => String(p.props.nome)));
+            const base = direcao === 'saida' ? 'OUT' : 'IN'; let k = 1, nome = base; while (nomes.has(nome)) nome = base + (++k);
+            let p = pos;
+            if (!p) {
+                const xs = mesmas.map((q) => q.pos[0]), ys = portas.map((q) => q.pos[1]);
+                const outros = this.ed.els.filter((e) => e.tipo !== 'porta');
+                const x = xs.length ? xs[0] : direcao === 'saida' ? 416 : 96;
+                const y = (ys.length ? Math.max(...ys) : 96) + 64;
+                p = [Math.round(x / 16) * 16, Math.round(y / 16) * 16]; void outros;
+            }
+            this.antes();
+            const el = this.novo('porta', { pos: p, rot: 0 }); el.props.nome = nome; el.props.direcao = direcao;
+            this.ed.selecionarSo(el); this.selecionou(el); this.mudouTopologia();
+            this.aviso(`Porta ${nome} criada (${direcao === 'saida' ? 'saída, à direita da caixa' : 'entrada, à esquerda da caixa'}). Ligue-a ao circuito e mude o nome nas propriedades.`);
         },
 
         excluir(id) {
@@ -889,6 +939,10 @@ void loop() {
                 case 'falstad-importar': this.importarFalstad($('#fal-texto').value); break;
                 case 'analises': if (window.AnalisesUI) window.AnalisesUI.abrir(); break;
                 case 'editar-firmware': if (sel) this.abrirFirmware(sel); break;
+                case 'sub-voltar': this.sairSub(this.ed.caminho.length - 1); break;
+                case 'sub-salvar': { const el = this.ed.subAberto(); if (el) this.salvarMeuSub(el); break; }
+                case 'sub-porta-entrada': this.novaPorta('entrada'); break;
+                case 'sub-porta-saida': this.novaPorta('saida'); break;
                 case 'projeto-solenoide': if (sel && window.Solenoide) window.Solenoide.abrirProjeto(sel, this); break;
                 case 'firmware-carregar': this.carregarFirmware(); break;
                 case 'firmware-fechar': $('#dlg-firmware').close(); break;
@@ -902,7 +956,7 @@ void loop() {
                 }
                 case 'desfazer': this.voltar(this.desfazer, this.refazer); break;
                 case 'refazer': this.voltar(this.refazer, this.desfazer); break;
-                case 'novo': if (confirm('Começar um circuito novo? O atual será apagado (salve antes se quiser).')) { this.antes(); this.ed.caminho = []; this.ed.raiz = []; this.mostrarCaminho(); this.osc = []; this.listarOsc(); this.reiniciar(); this.guardar(); } break;
+                case 'novo': this.pedir('Começar um circuito novo?', null, 'Começar', 'O atual será apagado (salve antes se quiser; Ctrl+Z desfaz).').then((ok) => { if (ok) { this.antes(); this.ed.caminho = []; this.ed.raiz = []; this.projetoFolhas = null; this.mostrarCaminho(); this.osc = []; this.listarOsc(); this.reiniciar(); this.guardar(); } }); break;
                 case 'salvar': this.jogo('salvar'); this.baixar(`circuito-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(this.dados(), null, 1), 'application/json'); break;
                 case 'abrir': $('#abrir-json').click(); break;
                 case 'exportar-kicad': this.exportarKicad(); break;
@@ -965,7 +1019,7 @@ void loop() {
                     <button type="button" class="btn btn-secondary btn-sm" data-acao="pm-limpar">Voltar ao modelo</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-acao="pm-novo" title="Salva estes parâmetros como um .model novo na biblioteca">Salvar como modelo novo</button></div></details>`);
         },
-        aplicarParametros(limpar, novo) {
+        async aplicarParametros(limpar, novo) {
             const el = this.ed.el(this.dlgPropEl);
             if (!el) return;
             const linhas = [...document.querySelectorAll('#dlg-prop-corpo [data-pm]')];
@@ -975,7 +1029,8 @@ void loop() {
             if (novo) {
                 const PAD = { diodo: 'D', zener: 'D', led: 'D', npn: 'NPN', pnp: 'PNP', nmos: 'NMOS', pmos: 'PMOS', njfet: 'NJF', pjfet: 'PJF' };
                 const base = el.props.modelo && this.lib.modelo(el.props.modelo);
-                const nome = (prompt('Nome do novo modelo:', ((el.props.modelo || el.tipo) + '_MEU').toUpperCase()) || '').trim().toUpperCase();
+                const rn = await this.pedir('Novo modelo', [{ k: 'n', r: 'Nome do novo modelo', v: ((el.props.modelo || el.tipo) + '_MEU').toUpperCase() }], 'Criar');
+                const nome = ((rn && rn.n) || '').trim().toUpperCase();
                 if (!nome) return;
                 const params = Object.assign({}, base ? base.params : {}, C.lerAjustes(aj.join(' ')));
                 const txt = `.model ${nome} ${base ? base.tipo : PAD[el.tipo]}(${Object.entries(params).map(([k, v]) => `${k}=${v}`).join(' ')})`;
@@ -1049,6 +1104,19 @@ void loop() {
             if (n > 1) {
                 box.innerHTML = `<p><b>${n} componentes selecionados</b></p><p class="muted">Arraste um deles para mover todos; setas movem na grade. Ctrl+C copia, Ctrl+D duplica, Delete apaga.</p>
                     <div class="prop-botoes"><button type="button" class="btn btn-secondary btn-sm" data-acao="duplicar">⧉ Duplicar</button><button type="button" class="btn btn-secondary btn-sm btn-perigo" data-acao="excluir">🗑 Excluir</button></div>`;
+                return;
+            }
+            if (!el && this.ed && this.ed.caminho.length) { // dentro de um subcircuito: nome, portas, salvar e voltar
+                const sub = this.ed.subAberto(), portas = this.ed.els.filter((e) => e.tipo === 'porta');
+                const e = (t) => esc(String(t ?? ''));
+                box.innerHTML = `<p><b>Dentro de ${e(sub.id)}</b> <span class="muted">(subcircuito)</span></p>
+                    <label class="campo"><span>Nome do subcircuito</span><input type="text" data-subprop="nome" value="${e(sub.props.nome)}"></label>
+                    <label class="campo"><span>Descrição</span><textarea data-subprop="desc" rows="2">${e(sub.props.desc)}</textarea></label>
+                    <p class="muted">Portas (viram os pinos da caixa): ${portas.length ? portas.map((p) => `<b>${e(p.props.nome)}</b> ${p.props.direcao === 'saida' ? '→' : '←'}`).join(', ') : 'nenhuma'}</p>
+                    <div class="prop-botoes"><button type="button" class="btn btn-secondary btn-sm" data-acao="sub-porta-entrada">✚ Porta de entrada</button><button type="button" class="btn btn-secondary btn-sm" data-acao="sub-porta-saida">✚ Porta de saída</button></div>
+                    <div class="prop-botoes"><button type="button" class="btn btn-primary btn-sm" data-acao="sub-salvar">⊕ Salvar em Meus subcircuitos</button><button type="button" class="btn btn-secondary btn-sm" data-acao="sub-voltar">⮤ Voltar ao circuito</button></div>
+                    <p class="muted">Também: ferramenta "Porta" na barra lateral, botão direito no esquema ou Esc para voltar. As alterações já ficam no circuito (Salvar grava o arquivo).</p>`;
+                box.querySelectorAll('[data-subprop]').forEach((i) => i.addEventListener('input', () => { sub.props[i.dataset.subprop] = i.value; this.mostrarCaminhoNome(); this.guardar(); }));
                 return;
             }
             if (!el) { box.innerHTML = '<p class="muted">Clique num componente para ver e editar os valores. Duplo clique também abre aqui.</p>'; return; }
@@ -1245,7 +1313,8 @@ void loop() {
             if (!window.showDirectoryPicker) { this.aviso('Este navegador não deixa salvar direto numa pasta: use 💾 Salvar (baixa o .json). Chrome e Edge permitem.'); return; }
             try {
                 const h = await window.showDirectoryPicker({ id: 'projeto-simulador', mode: 'readwrite' });
-                const nome = (prompt('Nome do projeto (nome dos arquivos):', this.nomeProjeto || 'circuito') || 'circuito').trim().replace(/[\\/:*?"<>|]/g, '_') || 'circuito';
+                const rn = await this.pedir('Nome do projeto', [{ k: 'n', r: 'Nome dos arquivos na pasta', v: this.nomeProjeto || 'circuito' }]);
+                const nome = ((rn && rn.n) || 'circuito').trim().replace(/[\\/:*?"<>|]/g, '_') || 'circuito';
                 this.pastaProjeto = h; this.nomeProjeto = nome;
                 await this.idb('readwrite', (s) => s.put({ h, nome }, 'projeto'));
                 await this.salvarNaPasta(true);
@@ -1504,7 +1573,11 @@ void loop() {
                     return;
                 }
                 if (ev.altKey) return;
-                if (k === 'Escape' && this.ed.caminho.length && this.ed.ferramenta === 'selecionar' && !this.ed.zoomJanela && !this.ed.sels.size) { ev.preventDefault(); this.sairSub(this.ed.caminho.length - 1); return; }
+                if (k === 'Escape' && this.ed.caminho.length && this.ed.ferramenta === 'selecionar' && !this.ed.zoomJanela) {
+                    ev.preventDefault();
+                    if (this.ed.sels.size) { this.ed.selecionarSo(null); this.selecionou(null); return; } // 1º Esc tira a seleção, o 2º volta
+                    this.sairSub(this.ed.caminho.length - 1); return;
+                }
                 if (k === 'Escape' || k === ' ') { ev.preventDefault(); if (this.ed.zoomJanela) { this.ed.zoomJanela = false; this.marcarZoomJanela(false); } this.escolherFerramenta('selecionar'); return; }
                 if (k === 'Delete' || k === 'Backspace') { ev.preventDefault(); this.excluirSelecao(); return; }
                 const setas = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };

@@ -1015,7 +1015,7 @@ teste('Girar na placa: todas as peças giram em volta do meio dos pinos, exato, 
         testadas++;
         let x = 10, y = 10, rot = 0, pivo = PF.pivoGiro(peg, x, y, rot);
         const furos = new Set(), pinos = (x, y, r) => peg.pads.map((p) => { const [a, b] = PF.girarPad(p.dx, p.dy, r); return [x + a, y + b]; });
-        const meio = (ps) => [ps.reduce((s, p) => s + p[0], 0) / ps.length, ps.reduce((s, p) => s + p[1], 0) / ps.length];
+        const meio = (ps) => { const xs = ps.map((p) => p[0]), ys = ps.map((p) => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; }; // meio da caixa dos pinos
         const m0 = meio(pinos(x, y, 0));
         for (let i = 0; i < 4; i++) {
             [x, y] = PF.girarEmVolta(x, y, pivo); rot = (rot + 1) % 4;
@@ -1217,8 +1217,16 @@ teste('Relés SRD/SLA: bobina da folha de dados (liga com 75 % e não liga abaix
     perto(rele('SLA-12VDC-SL-C', 12).i, 12 / 160, 1e-3);
     ok(Object.keys(Comp.DEFS.rele.RELES).length === 15, 'SRD 3–48 V e SLA 5–48 V');
     const peg = (m) => PF_.pegada({ id: 'K1', tipo: 'rele', pos: [0, 0], rot: 0, props: { modelo: m } }, L);
-    ok(peg('SRD-12VDC-SL-C').pads.length === 5 && peg('SLA-24VDC-SL-C').pads.length === 6, 'furos');
-    ok(peg('SLA-24VDC-SL-C').pads.filter((p) => p.pino === 2).length === 2, 'dois comuns no SLA');
+    const reais = (pg) => pg.pads.filter((p) => !p.soPerfurada);
+    ok(reais(peg('SRD-12VDC-SL-C')).length === 5 && reais(peg('SLA-24VDC-SL-C')).length === 6, 'furos');
+    // pino entre dois furos da grade (comum do SRD): furo extra marcado e duas ilhas na mesma rede; "entortar" mantém 5 furos na grade
+    const srd = peg('SRD-05VDC-SL-C'), com = srd.pads.filter((p) => p.pino === 2);
+    ok(com.length === 2 && Math.abs(com[0].dy - com[1].dy) === 1 && srd.furosExtra.length === 1 && srd.furosExtra[0].dy === 0.5, 'furo extra do comum');
+    const b = srd.pads.filter((p) => p.pino === 0 || p.pino === 1); ok(Math.abs(b[0].dy - b[1].dy) === 5, 'bobina a 5 furos (12,7 mm; real 12 mm)');
+    const ent = PF_.pegada({ tipo: 'rele', id: 'K1', pos: [0, 0], rot: 0, props: Object.assign({}, Comp.DEFS.rele.props, { modelo: 'SRD-05VDC-SL-C', encaixe: 'entortar' }) }, lib());
+    ok(ent.pads.length === 5 && !ent.furosExtra, 'entortar');
+    ok(Comp.DEFS.rele.props.modelo === 'SRD-05VDC-SL-C', 'relé novo já vem como SRD (pinos nos cantos, não em linha)');
+    ok(reais(peg('SLA-24VDC-SL-C')).filter((p) => p.pino === 2).length === 2, 'dois comuns no SLA');
 });
 teste('Relé com transistor e diodo de roda livre (BV do 1N4007) liga sem pico falso na partida', () => {
     const L = lib(), it = PRONTOS.find((p) => p.nome.startsWith('Acionamento de relé')), box = SC.instanciar(it, [0, 0], 'SC1');

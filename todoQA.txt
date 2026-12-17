@@ -404,6 +404,24 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    Exemplo "Placa de válvulas 12 V" (bateria, LM2596 5 V, ESP32, 3 relés: tanque IO25, dreno IO32, lavagem IO33), como
    a placa da foto, na 10 × 15.
 
+124 [resolvido 17/12/2026] Subcircuito: salvar e voltar não dependem mais de prompt()/confirm() (bloqueados em alguns
+   navegadores e janelas embutidas): janela própria para nome e descrição. Dentro de um subcircuito o painel de
+   propriedades mostra nome, descrição, portas e os botões "Porta de entrada", "Porta de saída", "Salvar em Meus
+   subcircuitos" e "Voltar ao circuito"; a barra do alto ganhou "+ Entrada" e "+ Saída"; o botão direito também. Esc com
+   algo selecionado tira a seleção e o seguinte volta (antes ficava preso). Novo circuito, nome do projeto e novo modelo
+   também usam a janela própria.
+125 [resolvido 17/12/2026] Relé na placa perfurada: o relé novo já vem como SRD-05VDC-SL-C (o genérico usava 5 furos em
+   linha). SRD com a bobina a 5 furos (12,7 mm; real 12 mm) e os contatos nos cantos; o comum, que cai entre dois furos,
+   ganha um furo extra marcado em vermelho (Ø1,3 mm) e solda nas duas ilhas vizinhas (mesma rede). SLA: 3 furos extras
+   (Ø1,7 mm). Opção "entortar os terminais" mantém tudo na grade. Furos extras listados nas folhas de projeto; no KiCad
+   a pegada continua a real (a 2ª ilha não vai).
+
+=== QA (17/12/2026, 38ª rodada)
+- 131 de 131 testes (relé: furo extra do comum, bobina a 5 furos, modo entortar, relé novo já SRD; giro na placa pelo
+  meio da caixa dos pinos).
+- Playwright: entrar no subcircuito, criar portas pelo painel e pela barra, salvar pela janela própria (sem diálogo
+  nativo), voltar pelo painel e por 2 Esc; placa do exemplo das válvulas com o furo extra do comum de cada relé.
+
 === QA (17/12/2026, 37ª rodada)
 - 131 de 131 testes (novos: conversores no tempo real — regulação, queda, limite, UVLO, elevador, potência de entrada;
   ngspice igual; placa 10 × 15 com o exemplo das válvulas sem curtos/abertas e pegada do LM2596; exemplo das válvulas

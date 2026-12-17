@@ -82,8 +82,25 @@
      *  SLA = T90 (Relay_SPDT_RAYEX-L90): A1/A2 bobina, 11A e 11B comum, 14 NA, 12 NF; 32 × 27,4 mm.
      * Pinos do elemento: 0 e 1 bobina, 2 comum, 3 NA, 4 NF.
      */
-    function relePeg(m, nome) {
+    function relePeg(m, nome, encaixe) {
         const P = (dx, dy, pino, rot, num, mm, furo) => Object.assign(pad(dx, dy, pino, rot, num), { mm, furo });
+        // "furo" (padrão): a bobina e os contatos caem nos furos (até ~0,5 mm de desvio) e o pino que fica entre dois furos
+        // (o comum do SRD; os contatos do SLA) leva um furo extra marcado, a fazer com broca entre os dois furos vizinhos: o
+        // pino solda nas duas ilhas (por isso as duas ficam na mesma rede; a segunda só existe na placa perfurada)
+        const Q = (dx, dy, pino, rot, num) => Object.assign(pad(dx, dy, pino, rot, num), { soPerfurada: true });
+        if (encaixe !== 'entortar' && m.serie === 'SRD') return {
+            pads: [P(1, -2, 0, 'B1', '5', [1.95, -5.95], 1.0), P(1, 3, 1, 'B2', '2', [1.95, 6.05], 1.0), P(0, 0, 2, 'C', '1', [0, 0], 1.3), Q(0, 1, 2, 'C', '1'), P(6, 3, 3, 'NA', '3', [14.15, 6.05], 1.3), P(6, -2, 4, 'NF', '4', [14.2, -6], 1.3)],
+            furosExtra: [{ dx: 0.23, dy: 0.5, d: 1.3, rot: 'C' }],
+            corpo: { t: 'rect', x0: -0.9, y0: -2.55, x1: 6.6, y1: 3.55 }, valor: nome, enc: 'relé SRD (19 × 15,5 mm)',
+            nota: 'SRD: fure Ø1,3 mm no ponto marcado entre os dois furos do comum (C); o pino solda nas duas ilhas. Bobina e contatos caem nos furos (desvio de até 0,5 mm)'
+        };
+        if (encaixe !== 'entortar' && m.serie !== 'SRD') return {
+            pads: [P(1, -2, 0, 'A1', 'A1', [2.54, -5.1], 1.1), P(1, 2, 1, 'A2', 'A2', [2.54, 5.1], 1.1), P(0, 0, 2, 'C', '11A', [0, 0], 1.6), P(6, -3, 2, 'C', '11B', [15.2, -8.9], 1.6), Q(6, -4, 2, 'C', '11B'),
+                P(7, 3, 3, 'NA', '14', [17.74, 8.9], 1.6), Q(7, 4, 3, 'NA', '14'), P(10, 3, 4, 'NF', '12', [25.34, 8.9], 1.6), Q(10, 4, 4, 'NF', '12')],
+            furosExtra: [{ dx: 6, dy: -3.5, d: 1.7, rot: 'C' }, { dx: 7, dy: 3.5, d: 1.7, rot: 'NA' }, { dx: 10, dy: 3.5, d: 1.7, rot: 'NF' }],
+            corpo: { t: 'rect', x0: -1.3, y0: -5.4, x1: 11.3, y1: 5.4 }, valor: nome, enc: 'relé SLA/T90 (32 × 27,4 mm)',
+            nota: 'SLA: fure Ø1,7 mm nos 3 pontos marcados (comum 11B, NA e NF ficam entre dois furos); bobina e comum 11A caem nos furos'
+        };
         if (m.serie === 'SRD') return {
             pads: [P(1, -2, 0, 'B1', '5', [1.95, -5.95], 1.0), P(1, 2, 1, 'B2', '2', [1.95, 6.05], 1.0), P(0, 0, 2, 'C', '1', [0, 0], 1.3), P(6, 2, 3, 'NA', '3', [14.15, 6.05], 1.3), P(6, -2, 4, 'NF', '4', [14.2, -6], 1.3)],
             corpo: { t: 'rect', x0: -0.9, y0: -3.05, x1: 6.6, y1: 3.05 }, valor: nome, enc: 'relé SRD (19 × 15,5 mm)',
@@ -260,8 +277,9 @@
             case 'saidaLogica': return Object.assign(emLinha([0], ['S'], 1), { valor: 'ponto de teste', enc: 'barra 1 pino' });
             case 'rele': {
                 const m = d.RELES && d.RELES[p.modelo];
-                if (m) return relePeg(m, p.modelo);
-                return Object.assign(emLinha([0, 1, 2, 3, 4], ['B1', 'B2', 'C', 'NA', 'NF'], 3), { valor: 'relé', enc: 'relé genérico (escolha o modelo nas propriedades para a pegada certa)' });
+                if (m) return relePeg(m, p.modelo, p.encaixe);
+                // genérico: pinagem do SRD (o mais comum nas placas)
+                return Object.assign(relePeg({ serie: 'SRD' }, 'relé', p.encaixe), { enc: 'relé genérico com a pinagem do SRD (escolha o modelo nas propriedades)' });
             }
             case 'npn': case 'pnp': {
                 const m = String(p.modelo || '').toUpperCase(), cbe = /^BC/.test(m), e = encDe(el), val = p.modelo || el.tipo.toUpperCase();
@@ -752,6 +770,7 @@
     function virarPeg(pc) {
         const peg = pc.peg, c = peg.corpo;
         peg.pads.forEach((p) => { p.dx = -p.dx; if (p.mm) p.mm = [-p.mm[0], p.mm[1]]; });
+        (peg.furosExtra || []).forEach((f) => { f.dx = -f.dx; });
         if (c && c.t === 'rect') { const a = -c.x1, b = -c.x0; c.x0 = a; c.x1 = b; } else if (c) c.cx = -c.cx;
         pc.face = pc.face === 'baixo' ? undefined : 'baixo';
         return pc;
@@ -1537,6 +1556,14 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         });
         // roteamento livre: linhas finas amarelas (ratsnest) por cima de tudo, e a trilha que está sendo desenhada
         // (na tela vão numa camada separada: opcoes.semSobreposicao)
+        // furos extras a fazer com broca (pino entre dois furos da grade): alvo vermelho
+        placa.pecas.forEach((pc) => {
+            if (pc.x === null || pc.fora || !pc.peg.furosExtra) return;
+            pc.peg.furosExtra.forEach((f) => {
+                const [a, b] = girarPad(f.dx, f.dy, pc.rot), x = X(pc.x + a), y = Y(pc.y + b), r = f.d / 2;
+                L.push(`<g pointer-events="none"><circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r.toFixed(2)}" fill="none" stroke="#d50000" stroke-width="0.25"/><line x1="${(x - r - 0.5).toFixed(2)}" y1="${y.toFixed(2)}" x2="${(x + r + 0.5).toFixed(2)}" y2="${y.toFixed(2)}" stroke="#d50000" stroke-width="0.15"/><line x1="${x.toFixed(2)}" y1="${(y - r - 0.5).toFixed(2)}" x2="${x.toFixed(2)}" y2="${(y + r + 0.5).toFixed(2)}" stroke="#d50000" stroke-width="0.15"/><title>${esc(pc.ref)} ${esc(f.rot || '')}: furar Ø${String(f.d).replace('.', ',')} mm aqui (o pino solda nas duas ilhas vizinhas)</title></g>`);
+            });
+        });
         if (!opcoes.semSobreposicao) L.push(sobreposicaoCorpo(placa, opcoes, X, Y));
         L.push(`<text x="${W - 1.5}" y="${H - 1.2}" font-size="${W < 60 ? 1 : 1.4}" text-anchor="end" fill="#666">${esc(opcoes.titulo || '')} · ${solda ? 'solda (espelhado)' : 'componentes'} · ${N} × ${M} furos · ${W} × ${H} mm · imprima em 100 %</text>`);
         L.push('</svg>');

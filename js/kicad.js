@@ -435,8 +435,9 @@ ${prefixo ? '' : `  (sheet_instances (path "/" (page "1")))\n`})
             const ref = refs[pc.ref] || pc.ref;
             const baixo = pc.face === 'baixo', L = baixo ? 'B' : 'F';
             // pegada com a posição exata dos pinos em mm (relés): a placa do KiCad usa a medida real, em volta do furo do pino de referência
-            const exato = pc.peg.pads.every((p) => p.mm), ref0 = exato && pc.peg.pads.find((p) => p.mm[0] === 0 && p.mm[1] === 0);
-            const furos = pc.peg.pads.map((p, i) => {
+            const padsK = pc.peg.pads.filter((p) => !p.soPerfurada); // a 2ª ilha do pino entre furos só existe na placa perfurada
+            const exato = padsK.every((p) => p.mm), ref0 = exato && padsK.find((p) => p.mm[0] === 0 && p.mm[1] === 0);
+            const furos = padsK.map((p, i) => {
                 if (exato && ref0) {
                     const [gx, gy] = PF.girarPad(ref0.dx, ref0.dy, pc.rot), [mx2, my2] = PF.girarPad(p.mm[0], p.mm[1], pc.rot), [dx, dy] = PF.girarPad(p.dx, p.dy, pc.rot);
                     const f = { p, n: numPad(p, i), x: r4(X(pc.x + gx) + mx2), y: r4(Y(pc.y + gy) + my2) };
