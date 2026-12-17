@@ -251,7 +251,7 @@
                 }
                 if (!this.sels.has(h.el.id)) this.selecionarSo(h.el); else this.sel = h.el.id;
                 this.app.selecionou(h.el);
-                this.arrasto = { tipo: 'mover', grupo: this.selecionados(), el: h.el, ultimo: gp, moveu: false, snapshot: JSON.stringify(this.els) };
+                this.arrasto = { tipo: 'mover', grupo: this.selecionados(), el: h.el, ultimo: gp, inicio: gp.slice(), moveu: false, snapshot: JSON.stringify(this.els) };
                 return;
             }
             // modo "zoom por janela": o retângulo arrastado vira a vista
@@ -350,6 +350,15 @@
             } else if (a.tipo === 'tamanho') {
                 if (a.criado && !a.moveu) { a.el.props.largura = '160'; a.el.props.altura = '112'; } // só um clique: tamanho padrão
                 this.selecionarSo(a.el); this.app.selecionou(a.el); this.app.mudouTopologia();
+            } else if (a.tipo === 'mover' && a.moveu && !a.criado && ev) {
+                // soltou o que arrastava em cima de um subcircuito: oferece pôr dentro dele
+                const grupo = a.grupo || [a.el], ids = new Set(grupo.map((e) => e.id)), pt = this.mundo(ev);
+                const alvo = this.els.find((e) => e.tipo === 'subcircuito' && !ids.has(e.id) && (() => { const [x, y, w, h] = this.caixa(e); return pt[0] >= x && pt[0] <= x + w && pt[1] >= y && pt[1] <= y + h; })());
+                if (alvo && grupo.some((e) => e.tipo !== 'porta')) {
+                    // as ligações são as de antes do arrasto: volta o grupo para onde estava e pergunta
+                    if (a.inicio) { this.deslocar(grupo, a.inicio[0] - a.ultimo[0], a.inicio[1] - a.ultimo[1]); this.app.mudouTopologia(); }
+                    this.app.oferecerPorDentro(grupo, alvo);
+                }
             } else if (a.tipo === 'mover' && a.criado) { this.selecionarSo(a.el); this.app.selecionou(a.el); this.app.mudouTopologia(); this.app.jogo('desenhar'); }
             else if (a.tipo === 'ponta') {
                 const e = a.el;

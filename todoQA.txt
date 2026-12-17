@@ -421,6 +421,21 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    "Subcircuitos, CIs e relés…" na barra lateral. O "click" que o navegador gera ao soltar o dedo não dispara mais o item
    que ficou embaixo dele.
 
+127 [resolvido 17/12/2026] Pôr componentes dentro de um subcircuito que já existe: arrastar a seleção e soltar sobre a
+   caixa (pergunta antes), botão direito/toque longo na caixa ("Pôr os N selecionados dentro desta caixa") ou "Pôr dentro
+   do subcircuito" no painel. Cada ligação que atravessa a fronteira vira uma porta nova (N1, N2…, entrada se o resto
+   estava à esquerda, saída se à direita) com fio até o ponto de dentro e fio de fora até onde se ligava; redes com nome
+   (rótulo, terra) ganham um rótulo/terra dentro em vez de porta. A caixa cresce: o 1º pino antigo fica no lugar e as
+   pontas de fio dos outros pinos antigos acompanham. Conferido pela corrente do resto do circuito (igual antes e depois).
+128 [resolvido 17/12/2026] Copiar subcircuito (e qualquer seleção) sem teclado: botões Duplicar, Copiar e Colar no painel
+   (Colar também dentro de outro subcircuito), "Copiar este subcircuito" e "Colar aqui" no botão direito/toque longo.
+   Com vários selecionados, o painel tem "Agrupar num subcircuito novo".
+
+=== QA (17/12/2026, 40ª rodada)
+- 131 de 131 testes. Playwright: pôr dentro por arrasto (com pergunta) e por função, com redes sem nome (porta nova),
+  com terra fora (terra dentro) e com pinos antigos já ligados (fios acompanham): corrente igual antes e depois;
+  copiar/colar subcircuito com o conteúdo.
+
 === QA (17/12/2026, 39ª rodada)
 - 131 de 131 testes. Playwright com Pixel 7 (toque): toque duplo entra no subcircuito; barra e painel com Entrada, Saída,
   Salvar (janela própria) e Voltar funcionam no toque; toque longo abre o menu sem acionar item; toque curto não abre;

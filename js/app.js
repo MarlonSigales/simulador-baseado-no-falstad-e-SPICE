@@ -178,6 +178,14 @@ void loop() {
             if (el) { this.ed.selecionarSo(el); this.selecionou(el); } else this.selecionou(null);
             this.mostrarCaminho(); this.enquadrar();
         },
+        /** "Colar" quando há algo copiado (funciona em qualquer nível: copie fora e cole dentro de um subcircuito, ou o contrário). */
+        botaoColar() { return this.area && this.area.els.length ? `<div class="prop-botoes"><button type="button" class="btn btn-secondary btn-sm" data-acao="colar" title="Ctrl+V">📋 Colar (${this.area.els.length} copiado${this.area.els.length > 1 ? 's' : ''})</button></div>` : ''; },
+        /** "Pôr dentro de…" com os subcircuitos deste nível (menos os escolhidos). */
+        botoesPorDentro(sel) {
+            const ids = new Set(sel.map((e) => e.id)), subs = this.ed.els.filter((e) => e.tipo === 'subcircuito' && !ids.has(e.id));
+            if (!subs.length || !sel.some((e) => e.tipo !== 'porta')) return '';
+            return `<div class="prop-botoes por-dentro"><label class="campo"><span>Pôr dentro do subcircuito</span><select data-por-dentro>${subs.map((e) => `<option value="${esc(e.id)}">${esc(e.id)} · ${esc(e.props.nome || '')}</option>`).join('')}</select></label><button type="button" class="btn btn-secondary btn-sm" data-acao="por-dentro">⇲ Pôr dentro</button></div>`;
+        },
         /** Só o nome no fim da barra (sem refazer os botões enquanto se digita). */
         mostrarCaminhoNome() { const sub = this.ed.subAberto(), b = $('#sub-caminho b'); if (sub && b) b.textContent = `${sub.id} · ${sub.props.nome || ''}`; },
         mostrarCaminho() {
@@ -207,8 +215,10 @@ void loop() {
             const meus = SC.meus();
             const sel = this.ed.selecionados().filter((e) => e.tipo !== 'porta');
             let html = '';
-            if (alvo) html += `<div class="ms-tit">${esc(alvo.id)} · ${esc(alvo.props.nome)}</div><button type="button" data-sub="entrar">✎ Editar por dentro (duplo clique)</button><button type="button" data-sub="salvar">⊕ Salvar em Meus subcircuitos</button><button type="button" data-sub="desfazer-caixa">⇄ Desagrupar (pôr o conteúdo no esquema)</button><hr>`;
+            const paraDentro = alvo ? sel.filter((e) => e.id !== alvo.id) : [];
+            if (alvo) html += `<div class="ms-tit">${esc(alvo.id)} · ${esc(alvo.props.nome)}</div>${paraDentro.length ? `<button type="button" data-sub="por-dentro">⇲ Pôr os ${paraDentro.length} selecionados dentro desta caixa</button>` : ''}<button type="button" data-sub="entrar">✎ Editar por dentro (duplo clique)</button><button type="button" data-sub="copiar-caixa">⧉ Copiar este subcircuito</button><button type="button" data-sub="salvar">⊕ Salvar em Meus subcircuitos</button><button type="button" data-sub="desfazer-caixa">⇄ Desagrupar (pôr o conteúdo no esquema)</button><hr>`;
             if (this.ed.caminho.length && !alvo) html += `<div class="ms-tit">Neste subcircuito</div><button type="button" data-sub="porta-entrada">✚ Porta de entrada aqui</button><button type="button" data-sub="porta-saida">✚ Porta de saída aqui</button><button type="button" data-sub="salvar-atual">⊕ Salvar em Meus subcircuitos</button><button type="button" data-nivel-sair="1">⮤ Voltar ao circuito</button><hr>`;
+            if (this.area && this.area.els.length) html += `<button type="button" data-sub="colar">📋 Colar aqui (${this.area.els.length} copiado${this.area.els.length > 1 ? 's' : ''})</button>`;
             html += `<button type="button" data-sub="vazio">✚ Subcircuito vazio (com portas IN, OUT e GND)</button>`;
             if (sel.length > 1 && !alvo) html += `<button type="button" data-sub="agrupar">⊞ Agrupar os ${sel.length} selecionados num subcircuito</button>`;
             Object.entries(grupos).forEach(([g, bs]) => { html += `<div class="ms-tit">Das aulas · ${esc(g)}</div>${bs.join('')}`; });
@@ -253,8 +263,11 @@ void loop() {
         acaoSub(acao, alvo, pos, sel) {
             const SC = window.Subcircuitos;
             if (acao === 'entrar' && alvo) this.entrarSub(alvo);
+            else if (acao === 'por-dentro' && alvo) this.porDentro(sel, alvo);
+            else if (acao === 'copiar-caixa' && alvo) { this.ed.selecionarSo(alvo); this.selecionou(alvo); this.copiar(); this.mostrarPropriedades(alvo); }
             else if (acao === 'salvar' && alvo) this.salvarMeuSub(alvo);
             else if (acao === 'salvar-atual') { const el = this.ed.subAberto(); if (el) this.salvarMeuSub(el); }
+            else if (acao === 'colar') this.colar(pos);
             else if (acao === 'porta-entrada' || acao === 'porta-saida') this.novaPorta(acao === 'porta-saida' ? 'saida' : 'entrada', pos);
             else if (acao === 'vazio') { this.antes(); const el = SC.instanciar({ nome: 'Subcircuito', interno: SC.vazio() }, pos, this.novoId('subcircuito')); this.ed.els.push(el); this.ed.selecionarSo(el); this.selecionou(el); this.mudouTopologia(); }
             else if (acao === 'agrupar') {
@@ -340,6 +353,107 @@ void loop() {
                 this.mostrarCaminho(); this.guardar();
                 this.aviso(`“${nome}” salvo em Meus subcircuitos (neste navegador; exporte o .json para levar a outro computador).`);
             } catch (e) { this.aviso(e.message); }
+        },
+        async oferecerPorDentro(grupo, alvo) {
+            const n = grupo.filter((e) => e.tipo !== 'porta').length;
+            const ok = await this.pedir(`Pôr ${n} componente(s) dentro de ${alvo.id} (${alvo.props.nome || 'subcircuito'})?`, null, 'Pôr dentro',
+                'As ligações com o resto do circuito viram portas (pinos novos da caixa) e fios até elas; rótulos de nó e terra continuam valendo lá dentro. Ctrl+Z desfaz.');
+            if (ok) this.porDentro(grupo, alvo, true);
+        },
+        /**
+         * Põe os elementos (do nível aberto) dentro do subcircuito alvo, do mesmo nível. Cada ligação que atravessa a
+         * fronteira vira uma porta nova (pino da caixa) ligada por fio, dentro, ao ponto de onde saía e, fora, ao resto do
+         * circuito; redes com nome (rótulo de nó, terra) continuam pelo nome. Os pinos que já existiam e mudaram de lugar
+         * (a caixa cresce) são religados com fio.
+         */
+        porDentro(grupo, alvo, jaGuardado) {
+            const lib = this.lib, nivel = this.ed.els, chave = (p) => p[0] + ',' + p[1];
+            let sel = grupo.filter((e) => e.id !== alvo.id && e.tipo !== 'porta' && nivel.includes(e));
+            if (!sel.length) return;
+            this.antes(); void jaGuardado;
+            const pinosDe = (el) => { try { return C.pinos(el, lib) || []; } catch (e) { return []; } };
+            // redes do nível: fios juntam as pontas; rótulos e terra juntam pelo nome
+            const pai = new Map(), f = (k) => { if (!pai.has(k)) pai.set(k, k); let r = k; while (pai.get(r) !== r) r = pai.get(r); pai.set(k, r); return r; }, u = (a, b) => pai.set(f(a), f(b));
+            nivel.forEach((el) => {
+                const ps = pinosDe(el); ps.forEach((p) => f(chave(p)));
+                if (el.tipo === 'fio' && ps.length === 2) u(chave(ps[0]), chave(ps[1]));
+                const d = C.DEFS[el.tipo];
+            });
+            // nome de cada rede física (rótulo de nó ou terra ligado a ela): vale também lá dentro, pelo nome
+            const nomeEl = (el) => { if (el.tipo === 'terra') return 'GND'; const d = C.DEFS[el.tipo]; if (d && d.rotuloNo) { const nm = d.rotuloNo(el); return nm === '0' ? 'GND' : nm || null; } return null; };
+            const nomeDaRede = new Map();
+            nivel.forEach((el) => { const nm = nomeEl(el), ps = pinosDe(el); if (nm && ps.length) { const r = f(chave(ps[0])); if (!nomeDaRede.has(r) || nm === 'GND') nomeDaRede.set(r, nm); } });
+            // fio escolhido que toca em algo de fora fica fora (é ele que vai até a caixa)
+            let ids = new Set(sel.map((e) => e.id));
+            const foraPts = () => { const s2 = new Set(); nivel.forEach((el) => { if (!ids.has(el.id)) pinosDe(el).forEach((p) => s2.add(chave(p))); }); return s2; };
+            let fora = foraPts();
+            sel = sel.filter((e) => !(e.tipo === 'fio' && pinosDe(e).some((p) => fora.has(chave(p)))));
+            if (!sel.some((e) => e.tipo !== 'fio')) { this.aviso('Nada para pôr dentro (só fios ligados ao resto).'); return; }
+            ids = new Set(sel.map((e) => e.id)); fora = foraPts();
+            const redes = new Map(); // raiz → { dentro: [pts], fora: [pts] }
+            const R = (k) => { const r = f(k); if (!redes.has(r)) redes.set(r, { dentro: [], fora: [] }); return redes.get(r); };
+            nivel.forEach((el) => { const lado = ids.has(el.id) ? 'dentro' : 'fora'; pinosDe(el).forEach((p) => R(chave(p))[lado].push(p)); });
+            // portas e pinos atuais da caixa (para religar o que mudar de lugar)
+            const portasAntes = window.Subcircuitos.portas(alvo), pinosAntes = new Map(portasAntes.map((pt, i) => [pt.id, pinosDe(alvo)[i]]));
+            // o que está ligado em cada pino atual da caixa (pontas de fio e pinos encostados), para religar se o pino andar
+            const ligados = new Map();
+            pinosAntes.forEach((pp, idp) => {
+                const k = chave(pp), fios = [], outros = [];
+                nivel.forEach((el) => { if (el === alvo || ids.has(el.id)) return; if (el.tipo === 'fio') el.p.forEach((q, j) => { if (chave(q) === k) fios.push([el, j]); }); else if (pinosDe(el).some((q) => chave(q) === k)) outros.push(el); });
+                ligados.set(idp, { fios, outros });
+            });
+            // posição dentro: à direita do que já existe lá
+            const interno = alvo.interno || (alvo.interno = window.Subcircuitos.vazio());
+            const caixaDe = (els) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; els.forEach((e) => { const [x, y, w, h] = this.ed.caixa(e); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); }); return { x0, y0, x1, y1 }; };
+            const cxSel = caixaDe(sel), cxIn = interno.els.length ? caixaDe(interno.els) : { x0: 0, y0: 0, x1: 0, y1: 0 };
+            const G = C.GRADE, dx = Math.round(((interno.els.length ? cxIn.x1 + 160 : 192) - cxSel.x0) / G) * G, dy = Math.round(((interno.els.length ? cxIn.y0 : 96) - cxSel.y0) / G) * G;
+            const usados = new Set(interno.els.map((e) => e.id));
+            const novoIdDentro = (tipo, idOrig) => { let id = idOrig; const base = String(idOrig || tipo).replace(/\d+$/, '') || 'E'; let k = 1; while (!id || usados.has(id)) id = base + (k++); usados.add(id); return id; };
+            const movidos = sel.map((e) => { const c = JSON.parse(JSON.stringify(e)); c.id = novoIdDentro(c.tipo, c.id); return c; });
+            this.ed.deslocar(movidos, dx, dy);
+            const extrasDentro = [], fiosFora = [], novasPortas = [];
+            const nomesPortas = new Set(portasAntes.map((p) => String(p.props.nome)));
+            let nRede = 0;
+            const meioX = (cxSel.x0 + cxSel.x1) / 2;
+            redes.forEach((r, raiz) => {
+                if (!r.dentro.length || !r.fora.length) return;
+                // ponto de dentro mais perto do que ficou fora, e o ponto de fora mais perto dele
+                let melhor = null;
+                r.dentro.forEach((p) => r.fora.forEach((q) => { const d2 = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2; if (!melhor || d2 < melhor.d2) melhor = { p, q, d2 }; }));
+                const P = [melhor.p[0] + dx, melhor.p[1] + dy], esq = melhor.q[0] <= meioX;
+                const ponta = [P[0] + (esq ? -64 : 64), P[1]];
+                if (nomeDaRede.has(raiz)) { // rede com nome: um rótulo (ou terra) dentro basta
+                    const nm = nomeDaRede.get(raiz), temDentro = sel.some((e) => nomeEl(e) && f(chave(pinosDe(e)[0])) === raiz);
+                    if (temDentro) return;
+                    extrasDentro.push(nm === 'GND' ? { id: novoIdDentro('terra', 'GND1'), tipo: 'terra', pos: ponta, rot: 0, props: {} } : { id: novoIdDentro('rotuloNo', 'LBL1'), tipo: 'rotuloNo', pos: ponta, rot: 0, props: { nome: nm } });
+                    extrasDentro.push({ id: novoIdDentro('fio', 'W1'), tipo: 'fio', p: [ponta, P], props: {} });
+                    return;
+                }
+                let nome; do { nome = 'N' + (++nRede); } while (nomesPortas.has(nome)); nomesPortas.add(nome);
+                const porta = { id: novoIdDentro('porta', 'P1'), tipo: 'porta', pos: ponta, rot: 0, props: { nome, direcao: esq ? 'entrada' : 'saida' } };
+                extrasDentro.push(porta, { id: novoIdDentro('fio', 'W1'), tipo: 'fio', p: [ponta, P], props: {} });
+                novasPortas.push({ porta, q: melhor.q });
+            });
+            interno.els.push(...movidos, ...extrasDentro);
+            this.ed.els = nivel.filter((e) => !ids.has(e.id));
+            // a caixa mudou de tamanho: mantém o 1º pino antigo no lugar e religa os outros que andaram
+            const portasDepois = window.Subcircuitos.portas(alvo);
+            let pinosDepois = pinosDe(alvo);
+            const ref = portasDepois.findIndex((pt) => pinosAntes.has(pt.id));
+            if (ref >= 0) { const a0 = pinosAntes.get(portasDepois[ref].id), b0 = pinosDepois[ref]; alvo.pos = [alvo.pos[0] + a0[0] - b0[0], alvo.pos[1] + a0[1] - b0[1]]; pinosDepois = pinosDe(alvo); }
+            portasDepois.forEach((pt, i) => {
+                const antes = pinosAntes.get(pt.id), agora = pinosDepois[i];
+                if (antes && (antes[0] !== agora[0] || antes[1] !== agora[1])) { // pino antigo andou: as pontas de fio vão junto
+                    const lg = ligados.get(pt.id);
+                    lg.fios.forEach(([fio, j]) => { fio.p[j] = agora.slice(); });
+                    if (lg.outros.length) fiosFora.push([antes, agora]);
+                }
+                const nova = novasPortas.find((x) => x.porta === pt);
+                if (nova) fiosFora.push([agora, nova.q]);
+            });
+            fiosFora.forEach(([a, b]) => { if (a[0] !== b[0] || a[1] !== b[1]) this.novo('fio', { p: [a.slice(), b.slice()] }); });
+            this.ed.selecionarSo(alvo); this.selecionou(alvo); this.mudouTopologia();
+            this.aviso(`${movidos.filter((e) => e.tipo !== 'fio').length} componente(s) foram para dentro de ${alvo.id}${novasPortas.length ? `, com ${novasPortas.length} porta(s) nova(s) (${novasPortas.map((x) => x.porta.props.nome).join(', ')})` : ''}. Os fios novos podem ser ajeitados; duplo clique abre a caixa.`);
         },
         /** Porta nova dentro do subcircuito aberto: entradas embaixo das entradas, saídas embaixo das saídas. */
         novaPorta(direcao, pos) {
@@ -949,6 +1063,12 @@ void loop() {
                 case 'falstad-importar': this.importarFalstad($('#fal-texto').value); break;
                 case 'analises': if (window.AnalisesUI) window.AnalisesUI.abrir(); break;
                 case 'editar-firmware': if (sel) this.abrirFirmware(sel); break;
+                case 'copiar': this.copiar(); this.mostrarPropriedades(this.ed.selecionado()); break;
+                case 'colar': this.colar(); break;
+                case 'agrupar': { const sl = this.ed.selecionados().filter((e) => e.tipo !== 'porta'); if (sl.length) this.acaoSub('agrupar', null, null, sl); break; }
+                case 'por-dentro': { const sv = document.querySelector('[data-por-dentro]'), alvo = sv && this.ed.el(sv.value); if (alvo) this.porDentro(this.ed.selecionados(), alvo); break; }
+                case 'sub-entrar': if (sel && sel.tipo === 'subcircuito') this.entrarSub(sel); break;
+                case 'sub-salvar-sel': if (sel && sel.tipo === 'subcircuito') this.salvarMeuSub(sel); break;
                 case 'sub-voltar': this.sairSub(this.ed.caminho.length - 1); break;
                 case 'sub-salvar': { const el = this.ed.subAberto(); if (el) this.salvarMeuSub(el); break; }
                 case 'sub-porta-entrada': this.novaPorta('entrada'); break;
@@ -1069,7 +1189,7 @@ void loop() {
             this.aviso(`${els.length} componente(s) copiado(s).`);
             return true;
         },
-        colar() {
+        colar(pos) {
             if (!this.area || !this.area.els.length) return;
             this.antes();
             this.area.vezes++;
@@ -1080,7 +1200,10 @@ void loop() {
                 this.ed.els.push(c); // já entra na lista para o próximo id não repetir
                 return c;
             });
-            this.ed.deslocar(novos, d, d);
+            if (pos) { // no ponto escolhido (menu do botão direito / toque longo): o canto de cima do que foi copiado vai lá
+                let x0 = Infinity, y0 = Infinity; novos.forEach((e) => { const [x, y] = this.ed.caixa(e); x0 = Math.min(x0, x); y0 = Math.min(y0, y); });
+                const G = C.GRADE; this.ed.deslocar(novos, Math.round((pos[0] - x0) / G) * G, Math.round((pos[1] - y0) / G) * G);
+            } else this.ed.deslocar(novos, d, d);
             this.ed.sels = new Set(novos.map((e) => e.id)); this.ed.sel = novos.length === 1 ? novos[0].id : null;
             this.selecionou(this.ed.selecionado());
             this.mudouTopologia();
@@ -1113,7 +1236,7 @@ void loop() {
             const n = this.ed ? this.ed.sels.size : 0;
             if (n > 1) {
                 box.innerHTML = `<p><b>${n} componentes selecionados</b></p><p class="muted">Arraste um deles para mover todos; setas movem na grade. Ctrl+C copia, Ctrl+D duplica, Delete apaga.</p>
-                    <div class="prop-botoes"><button type="button" class="btn btn-secondary btn-sm" data-acao="duplicar">⧉ Duplicar</button><button type="button" class="btn btn-secondary btn-sm btn-perigo" data-acao="excluir">🗑 Excluir</button></div>`;
+                    <div class="prop-botoes"><button type="button" class="btn btn-secondary btn-sm" data-acao="duplicar">⧉ Duplicar</button><button type="button" class="btn btn-secondary btn-sm" data-acao="copiar">⧉ Copiar</button><button type="button" class="btn btn-secondary btn-sm" data-acao="agrupar">⊞ Agrupar num subcircuito novo</button><button type="button" class="btn btn-secondary btn-sm btn-perigo" data-acao="excluir">🗑 Excluir</button></div>${this.botoesPorDentro(this.ed.selecionados())}`;
                 return;
             }
             if (!el && this.ed && this.ed.caminho.length) { // dentro de um subcircuito: nome, portas, salvar e voltar
@@ -1125,11 +1248,12 @@ void loop() {
                     <p class="muted">Portas (viram os pinos da caixa): ${portas.length ? portas.map((p) => `<b>${e(p.props.nome)}</b> ${p.props.direcao === 'saida' ? '→' : '←'}`).join(', ') : 'nenhuma'}</p>
                     <div class="prop-botoes"><button type="button" class="btn btn-secondary btn-sm" data-acao="sub-porta-entrada">✚ Porta de entrada</button><button type="button" class="btn btn-secondary btn-sm" data-acao="sub-porta-saida">✚ Porta de saída</button></div>
                     <div class="prop-botoes"><button type="button" class="btn btn-primary btn-sm" data-acao="sub-salvar">⊕ Salvar em Meus subcircuitos</button><button type="button" class="btn btn-secondary btn-sm" data-acao="sub-voltar">⮤ Voltar ao circuito</button></div>
+                    ${this.botaoColar()}
                     <p class="muted">Também: ferramenta "Porta" na barra lateral, botão direito no esquema ou Esc para voltar. As alterações já ficam no circuito (Salvar grava o arquivo).</p>`;
                 box.querySelectorAll('[data-subprop]').forEach((i) => i.addEventListener('input', () => { sub.props[i.dataset.subprop] = i.value; this.mostrarCaminhoNome(); this.guardar(); }));
                 return;
             }
-            if (!el) { box.innerHTML = '<p class="muted">Clique num componente para ver e editar os valores. Duplo clique também abre aqui.</p>'; return; }
+            if (!el) { box.innerHTML = '<p class="muted">Clique num componente para ver e editar os valores. Duplo clique também abre aqui.</p>' + this.botaoColar(); return; }
             const d = C.DEFS[el.tipo];
             Object.keys(d.props || {}).forEach((k) => { if (el.props[k] === undefined) el.props[k] = d.props[k]; }); // arquivos antigos: completa com o ideal
             if (d.preencher) d.preencher(el.props, false); // motor CC: parâmetros vazios aparecem com os valores do modelo
@@ -1200,8 +1324,9 @@ void loop() {
                     <button type="button" class="btn btn-secondary btn-sm" data-acao="osc-v">📈 No osciloscópio (V)</button>
                     ${d.bipolo ? '<button type="button" class="btn btn-secondary btn-sm" data-acao="osc-i">📈 (I)</button><button type="button" class="btn btn-secondary btn-sm" data-acao="osc-p">📈 (P)</button>' : ''}
                     <button type="button" class="btn btn-secondary btn-sm" data-acao="girar" title="R ou Tab (com o componente selecionado): gira 90° em volta do centro">⟳ Girar</button><button type="button" class="btn btn-secondary btn-sm" data-acao="espelhar-x" title="X: espelha (esquerda ↔ direita)">⇋ Espelhar X</button><button type="button" class="btn btn-secondary btn-sm" data-acao="espelhar-y" title="Y: espelha (cima ↔ baixo)">⇵ Espelhar Y</button>${d.bipolo ? '<button type="button" class="btn btn-secondary btn-sm" data-acao="inverter" title="Troca as pontas (polaridade)">⇄ Inverter</button>' : ''}
+                    <button type="button" class="btn btn-secondary btn-sm" data-acao="duplicar" title="Ctrl+D">⧉ Duplicar</button><button type="button" class="btn btn-secondary btn-sm" data-acao="copiar" title="Ctrl+C (cola com Ctrl+V ou o botão Colar, aqui ou dentro de outro subcircuito)">⧉ Copiar</button>
                     <button type="button" class="btn btn-secondary btn-sm btn-perigo" data-acao="excluir" title="Delete">🗑 Excluir</button>
-                </div>`;
+                </div>${el.tipo === 'subcircuito' ? `<div class="prop-botoes"><button type="button" class="btn btn-primary btn-sm" data-acao="sub-entrar">✎ Editar por dentro</button><button type="button" class="btn btn-secondary btn-sm" data-acao="sub-salvar-sel">⊕ Salvar em Meus subcircuitos</button></div>` : ''}${this.botoesPorDentro([el])}`;
             if (naJanela) this.secaoModelo(el, box);
             box.querySelectorAll('[data-faixa]').forEach((inp) => {
                 let marcado = false;

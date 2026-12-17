@@ -13,7 +13,7 @@ const MAPA = {
   '⤓': 'download', '⤒': 'upload', '🖨': 'printer', '📏': 'ruler', '📚': 'library', '✚': 'plus', '⌫': 'delete', '☰': 'menu',
   '🏆': 'trophy', '🏅': 'medal', '🌱': 'sprout', '🔌': 'plug', '🔧': 'wrench', '🔬': 'microscope', '🎛': 'sliders-horizontal',
   '📡': 'radio-tower', '🔁': 'repeat', '💽': 'hard-drive', '💡': 'lightbulb', '⬚': 'square-dashed', '✦': 'sparkle', '⇢': 'arrow-right-from-line',
-  '🔥': 'flame', '⊞': 'box', '⇥': 'arrow-right-to-line', '⮤': 'corner-left-up', '⊕': 'bookmark-plus', '⎘': 'file-output', '▦': 'circuit-board', '🌡': 'thermometer', '⚙': 'cog', '⟲': 'rotate-ccw', '✲': 'fan', '⎓': 'battery-charging'
+  '🔥': 'flame', '⊞': 'box', '⇥': 'arrow-right-to-line', '⮤': 'corner-left-up', '⊕': 'bookmark-plus', '⎘': 'file-output', '▦': 'circuit-board', '🌡': 'thermometer', '⚙': 'cog', '⟲': 'rotate-ccw', '✲': 'fan', '⎓': 'battery-charging', '⧉': 'copy', '📋': 'clipboard-paste', '⇲': 'log-in'
 };
 const ICONES = {};
 for (const n of new Set(Object.values(MAPA))) {
