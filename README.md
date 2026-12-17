@@ -155,6 +155,18 @@ CIs também queimam por sobrecarga (corrente das saídas e potência do encapsul
   baixo carbono 1010/1018 (B_sat ≈ 1,6 T); fio esmaltado IEC 60317 grau 2. São estimativas: confirme em protótipo.
 - Exemplo: "Abrir exemplo…" → **Atuadores com ESP32**. Use a velocidade "Tempo real (1×)" para ver relés e motores.
 
+## Folhas de projeto (PDF A4)
+
+"Folhas de projeto (PDF)" (na barra lateral e na janela da placa perfurada) gera a documentação do circuito em A4
+paisagem, no padrão das folhas do QElectroTech (quadro com colunas 1–17 e linhas A–H, margens da NBR 10068):
+capa, informações do projeto (placa de identificação, revisões, notas, ART) com **campos de assinatura digital**
+(Projetou, Verificou, Aprovou e o responsável técnico, para assinar no Adobe, Foxit, Okular ou no assinador do gov.br),
+índice com links, lista de materiais com a folha e a quadrícula de cada peça, legenda dos símbolos usados,
+esquemático (uma folha por subcircuito), firmware, a placa perfurada em todas as camadas (componentes, solda
+espelhada, ligações) em escala 1:1 e as listas da placa (materiais dimensionados, posições, fios, jumpers, cortes e
+redes), e a folha de verificação de montagem. Os dados vêm pré-preenchidos (circuito, simulação e última exportação),
+podem ser alterados e ficam salvos com o circuito.
+
 ## Exportar para o KiCad
 
 Botão **Exportar para o KiCad** (lateral) ou **KiCad (.zip)** na janela da placa perfurada. O .zip tem o projeto
@@ -213,6 +225,8 @@ js/exemplos.js           circuitos de exemplo
 js/subcircuitos.js       subcircuitos desenhados (caixa, portas, achatar, Meus subcircuitos)
 js/subcircuitos-prontos.js subcircuitos das aulas de Eletrônica Embarcada para Agricultura
 js/kicad.js              exportação para o KiCad (esquemático hierárquico, placa, bibliotecas)
+js/pdf.js                gerador de PDF próprio (contexto 2D → PDF, SVG, assinaturas, compressão)
+js/folhas.js             folhas de projeto em PDF A4 (capa, índice, listas, esquemático, placa, assinaturas)
 js/sensores.js           blocos sensores (escala física → equação da folha de dados → subcircuito SPICE)
 js/exemplos-sensores.js  exemplos de sensores com ESP32 e condicionamento
 js/realce-c.js           realce de sintaxe do C/Arduino no editor de firmware

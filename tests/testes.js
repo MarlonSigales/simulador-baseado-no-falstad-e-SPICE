@@ -1672,6 +1672,47 @@ teste('Exemplo ESP32 + solenoide: o pico fecha o êmbolo, a retenção por PWM o
     ok(/Retenção: 30 %/.test(g.estado(els[0].id).serial), 'serial');
 });
 
+teste('Folhas de projeto (PDF A4): todas as folhas, índice com links, assinaturas digitais, referências cruzadas e PDF válido', () => {
+    const FO = require('../js/folhas.js'), PDFm = require('../js/pdf.js');
+    // contexto 2D → PDF: texto com Ω e µ (fonte Symbol com ToUnicode) e medida de texto pela métrica da Helvetica
+    perto(PDFm.largura('Hello', 10), (722 + 556 + 222 + 222 + 556) / 100, 1e-9);
+    const L = lib(), box = SC.instanciar(PRONTOS.find((p) => p.nome.startsWith('Acionamento de relé')), [0, 0], 'SC1'), pins = Comp.pinos(box, L);
+    const els = [box, { id: 'R1', tipo: 'resistor', p: [pins[1], [pins[1][0] - 64, pins[1][1]]], props: { R: '4.7k' } }, { id: 'GND1', tipo: 'terra', pos: pins[2], rot: 0, props: {} },
+        { id: 'V1', tipo: 'fonteV', p: [[pins[0][0] - 96, pins[0][1] + 96], [pins[0][0] - 96, pins[0][1]]], props: Object.assign({}, Comp.DEFS.fonteV.props) },
+        { id: 'W1', tipo: 'fio', p: [[pins[0][0] - 96, pins[0][1]], pins[0]], props: { R: '0' } }, { id: 'GND2', tipo: 'terra', pos: [pins[0][0] - 96, pins[0][1] + 96], rot: 0, props: {} }];
+    const placa = PF_.montar(SC.achatar(els, L), L, { auto: true });
+    const meta = FO.padrao({ nome: 'Teste', els });
+    ok(meta.placa.tensao === '5 V CC' && meta.folhas.esquematico, 'pré-preenchido: ' + meta.placa.tensao);
+    meta.assin.projetou = 'Fulano de Tal'; meta.notas = 'R = 10 kΩ, C = 1 µF';
+    const r = FO.gerar(meta, { els, lib: L, placa }), txt = Buffer.from(r.bytes).toString('latin1');
+    const tit = r.folhas.map((f) => f.titulo);
+    ['Informações do projeto', 'Índice', 'Lista de materiais', 'Legenda de componentes', 'Esquemático', 'Placa perfurada: lado dos componentes (montagem)', 'Placa perfurada: lado da solda (espelhado)', 'Placa perfurada: ligações (redes)', 'Placa: posições de montagem', 'Verificação de montagem e testes']
+        .forEach((t) => ok(tit.includes(t), 'falta a folha ' + t));
+    ok(tit.some((t) => t.startsWith('Subcircuito SC1')), 'folha do subcircuito');
+    ok(new RegExp(`/Count ${r.folhas.length} `).test(txt), 'número de páginas');
+    ok((txt.match(/\/FT \/Sig/g) || []).length === 4 && /\/AcroForm/.test(txt), 'campos de assinatura digital');
+    ok((txt.match(/\/Subtype \/Link/g) || []).length >= r.folhas.length, 'links do índice');
+    ok(/\/Outlines/.test(txt) && /\/ToUnicode/.test(txt), 'marcadores e ToUnicode');
+    const xref = +txt.match(/startxref\n(\d+)/)[1]; ok(txt.slice(xref, xref + 4) === 'xref', 'xref');
+    // cada objeto no deslocamento que a tabela xref diz
+    const offs = txt.slice(xref).split('\n').slice(3).filter((l) => / 00000 n $/.test(l)).map((l) => +l.slice(0, 10));
+    offs.forEach((o, i) => ok(txt.startsWith(`${i + 1} 0 obj`, o), 'objeto ' + (i + 1)));
+    // referência cruzada: lista de materiais aponta folha-quadrícula das peças de dentro do subcircuito
+    const nSub = r.folhas.find((f) => f.titulo.startsWith('Subcircuito')).n;
+    ok(new RegExp(`SC1\\.Q1 \\\\\\(${nSub}-[A-H]\\d+\\\\\\)`).test(txt), 'referência cruzada SC1.Q1'); // no PDF os parênteses vão escapados
+    ok(FO.quadricula(FO.AREA.x + 0.1, FO.AREA.y + 0.1) === 'A1' && FO.quadricula(FO.AREA.x + FO.AREA.w - 0.1, FO.AREA.y + FO.AREA.h - 0.1) === 'H17', 'quadrículas');
+    // sem placa e sem firmware: as folhas da placa somem
+    const r2 = FO.gerar(FO.padrao({ nome: 'Só esquema', els }), { els, lib: L, placa: null });
+    ok(!r2.folhas.some((f) => /Placa/.test(f.titulo)), 'sem placa');
+    // exemplo com ESP32: folha de firmware
+    const ex = EXEMPLOS.find((e) => e.id === 'esp32-solenoide'), e3 = comIds(ex.els, ex.ligar);
+    const r3 = FO.gerar(FO.padrao({ nome: ex.nome, els: e3 }), { els: e3, lib: L, placa: PF_.montar(SC.achatar(e3, L), L, { auto: true }) });
+    ok(r3.folhas.some((f) => /^Firmware/.test(f.titulo)), 'firmware');
+    // comprimido (FlateDecode): bem menor, e cada página volta igual ao descomprimir
+    const zl = require('zlib'), zs = r3.doc.paginas.map((p) => new Uint8Array(zl.deflateSync(Buffer.from(p.ops.join('\n'), 'latin1')))), bz = r3.doc.gerar(zs);
+    ok(bz.length < r3.bytes.length / 2 && /FlateDecode/.test(Buffer.from(bz).toString('latin1')), `comprimido ${bz.length} de ${r3.bytes.length}`);
+});
+
 TESTES.forEach((t) => {
     try { t.f(); passou++; console.log('  ok  ' + t.nome); } catch (e) { console.log('FALHOU ' + t.nome + '\n      ' + e.message); }
 });

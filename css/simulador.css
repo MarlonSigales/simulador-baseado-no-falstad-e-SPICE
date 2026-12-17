@@ -441,3 +441,16 @@ html[data-tema="escuro"] .queimado-box { background: #3a1a18; color: #ffb4ab; bo
 .tabela-sol td { padding: 0.25rem 0; }
 .tabela-sol tr + tr { border-top: 1px solid #e3e8e7; }
 #dlg-solenoide { width: min(720px, 96vw); }
+#dlg-folhas { width: min(980px, 96vw); }
+#dlg-folhas .fo-corpo { max-height: 68vh; overflow: auto; }
+.fo-grupo { border: 1px solid #d5e0dd; border-radius: 8px; padding: 0.4rem 0.8rem 0.7rem; margin: 0 0 0.7rem; }
+.fo-grupo legend { font-weight: 600; color: #085357; padding: 0 0.3rem; }
+.fo-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.45rem 0.8rem; }
+.fo-grade label, .fo-folhas label { display: flex; flex-direction: column; font-size: 0.82rem; color: #50615f; gap: 0.15rem; }
+.fo-folhas { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.25rem 0.8rem; }
+.fo-folhas label { flex-direction: row; align-items: center; gap: 0.4rem; color: #1d2b2b; }
+.fo-grade input[type=text], .fo-grade textarea { font: inherit; font-size: 0.88rem; padding: 0.3rem 0.45rem; border: 1px solid #c3d0cd; border-radius: 6px; color: #1d2b2b; }
+.fo-grade .fo-largo { grid-column: 1 / -1; }
+.fo-logo { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.fo-logo img { max-height: 40px; max-width: 120px; border: 1px solid #d5e0dd; background: #fff; }
+.fo-msg { margin-right: auto; }

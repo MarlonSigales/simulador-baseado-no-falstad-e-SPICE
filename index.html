@@ -10,7 +10,7 @@
     <link rel="apple-touch-icon" href="img/icone-instagri-180.png">
     <script>try { var t = localStorage.getItem('simfs-tema'); if (t === 'escuro' || (!t && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.tema = 'escuro'; } catch (e) {}</script>
     <link rel="stylesheet" href="css/style.css?v=20261214e">
-    <link rel="stylesheet" href="css/simulador.css?v=20261217g">
+    <link rel="stylesheet" href="css/simulador.css?v=20261217h">
 </head>
 <body>
     <header class="topbar">
@@ -38,6 +38,7 @@
                     <button type="button" class="sidebar-btn2" data-acao="exportar-spice" title="Netlist para ngspice/LTspice">⤓ Netlist SPICE</button>
                     <button type="button" class="sidebar-btn2" data-acao="novo">✚ Novo</button>
                     <button type="button" class="sidebar-btn2 sidebar-largo" data-acao="exportar-kicad" title="Projeto do KiCad (.zip): esquemático com uma folha por subcircuito e a placa perfurada (.kicad_pcb)">⎘ Exportar para o KiCad</button>
+                    <button type="button" class="sidebar-btn2 sidebar-largo" data-acao="folhas-projeto" title="Folhas de projeto em PDF A4 (NBR 10068): capa, informações e assinaturas digitais, índice, lista de materiais, legenda, esquemático, subcircuitos, firmware, placa perfurada em todas as camadas e listas">📄 Folhas de projeto (PDF)</button>
                     <button type="button" class="sidebar-btn2 sidebar-largo" data-acao="importar-falstad" title="Cole o texto exportado ou o link de um circuito do falstad.com">⤒ Importar do Falstad</button>
                 </div>
                 <input type="file" id="abrir-json" accept=".json,application/json" hidden>
@@ -270,6 +271,7 @@
     <script src="js/sensores.js?v=20261217a"></script>
     <script src="js/atuadores.js?v=20261217e"></script>
     <script src="js/solenoide.js?v=20261217c"></script>
+    <script src="js/pdf.js?v=20261217b"></script>
     <script src="js/subcircuitos.js?v=20261214e"></script>
     <script src="js/subcircuitos-prontos.js?v=20261214e"></script>
     <script src="js/placas.js?v=20261214e"></script>
@@ -286,14 +288,15 @@
     <script src="js/analises.js?v=20261214e"></script>
     <script src="js/analises-ui.js?v=20261214e"></script>
     <script src="js/perfurada.js?v=20261217c"></script>
-    <script src="js/perfurada-ui.js?v=20261214e"></script>
+    <script src="js/perfurada-ui.js?v=20261217h"></script>
     <script src="js/kicad.js?v=20261217dx"></script>
+    <script src="js/folhas.js?v=20261217d"></script>
     <script src="js/compilador-ino.js?v=20261214e"></script>
     <script src="js/gamificacao.js?v=20261214e"></script>
     <script src="js/atalhos.js?v=20261214e"></script>
     <script src="js/colaboradores.js?v=20261214e"></script>
     <script src="js/movel.js?v=20261214e"></script>
-    <script src="js/app.js?v=20261217g"></script>
+    <script src="js/app.js?v=20261217i"></script>
 <div class="menu-sub" id="menu-sub" hidden role="menu"></div>
 </body>
 </html>

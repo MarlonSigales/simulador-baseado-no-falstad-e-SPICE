@@ -906,6 +906,7 @@ void loop() {
                 case 'salvar': this.jogo('salvar'); this.baixar(`circuito-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(this.dados(), null, 1), 'application/json'); break;
                 case 'abrir': $('#abrir-json').click(); break;
                 case 'exportar-kicad': this.exportarKicad(); break;
+                case 'folhas-projeto': if (window.Folhas) window.Folhas.abrir(this); break;
                 case 'exportar-spice': this.baixar('circuito.cir', Circ.exportarSpice(this.plano(), this.lib, { passo: String(this.dt), tempo: String(Math.max(this.dt * 2000, 0.02)) }), 'text/plain'); break;
                 case 'girar': { const g = this.ed.selecionados(); if (g.length) { this.antes(); g.forEach((e) => this.girarNoCentro(e)); this.mudouTopologia(); } break; }
                 case 'espelhar-x': case 'espelhar-y': { const g = this.ed.selecionados(); if (g.length) { this.antes(); g.forEach((e) => this.espelhar(e, a === 'espelhar-y')); this.mudouTopologia(); } break; }
@@ -1401,7 +1402,7 @@ void loop() {
         },
 
         // ------------------------------------------------------------ arquivos
-        dados() { return { formato: 'simulador-falstad-spice', versao: 1, els: this.ed.raiz.map((e) => { const c = Object.assign({}, e); delete c._fase; return c; }), dt: this.dt, dtAuto: !!this.dtAuto, perfTrilhas: this.perfTrilhas || undefined, perfLivres: this.perfLivres || undefined, perfLivre: this.perfLivre || undefined, velocidade: this.velocidade, osc: this.osc.map((o) => ({ el: o.el, g: o.g, escala: o.escala, pos: o.pos })), oscN: this.oscN, oscTdiv: this.oscTdiv, oscTrig: this.oscTrig, oscNivel: this.oscNivel }; },
+        dados() { return { formato: 'simulador-falstad-spice', versao: 1, els: this.ed.raiz.map((e) => { const c = Object.assign({}, e); delete c._fase; return c; }), dt: this.dt, dtAuto: !!this.dtAuto, perfTrilhas: this.perfTrilhas || undefined, perfLivres: this.perfLivres || undefined, perfLivre: this.perfLivre || undefined, velocidade: this.velocidade, osc: this.osc.map((o) => ({ el: o.el, g: o.g, escala: o.escala, pos: o.pos })), oscN: this.oscN, oscTdiv: this.oscTdiv, oscTrig: this.oscTrig, oscNivel: this.oscNivel, projeto: this.projetoFolhas || undefined }; },
         /** Grava já (sem esperar) e avisa as outras abas abertas (placa em nova aba). */
         salvarAgora() { clearTimeout(this._g); salvarLS(CHAVE_CIRCUITO, this.dados()); this.avisarAbas(); },
         /** Sincroniza o circuito entre abas (ex.: a placa aberta numa aba nova): quem muda manda, as outras aplicam. */
@@ -1440,6 +1441,7 @@ void loop() {
             this.dtAuto = !!d.dtAuto;
             this.perfTrilhas = d.perfTrilhas || null;
             this.perfLivres = d.perfLivres || null; this.perfLivre = !!d.perfLivre;
+            this.projetoFolhas = d.projeto || null;
             this.velocidade = VELOCIDADES.some(([v]) => v === d.velocidade) ? d.velocidade : '0.01';
             this.oscN = d.oscN || 5;
             if (this.dtAuto) this.dt = this.passoSugerido();
@@ -1460,7 +1462,7 @@ void loop() {
             if (!ex) return;
             this.antes();
             const els = Ex.comIds(ex.els, ex.ligar);
-            this.abrirDados({ els, dt: ex.passo, dtAuto: !!ex.passoAuto, oscTdiv: ex.oscTdiv, velocidade: ex.velocidade || '0.01', osc: (ex.osc || []).map((o) => ({ el: els[o.el].id, g: o.g })), oscN: 5 });
+            this.abrirDados({ els, dt: ex.passo, dtAuto: !!ex.passoAuto, oscTdiv: ex.oscTdiv, velocidade: ex.velocidade || '0.01', osc: (ex.osc || []).map((o) => ({ el: els[o.el].id, g: o.g })), oscN: 5, projeto: { titulo: ex.nome.split(':')[0].trim(), subtitulo: ex.nome.includes(':') ? ex.nome.slice(ex.nome.indexOf(':') + 1).trim() : undefined } });
             this.rodando = true; this.atualizarBotaoRodar();
             this.aviso(ex.dica);
         },

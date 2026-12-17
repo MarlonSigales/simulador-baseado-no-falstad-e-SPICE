@@ -72,6 +72,7 @@
                         </div>
                         <div class="prop-botoes">
                             <button type="button" class="btn btn-primary btn-sm" data-pf="imprimir">🖨 Imprimir (1:1)</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-pf="folhas" title="Folhas de projeto em PDF A4 com todas as camadas e listas da placa">📄 Folhas de projeto (PDF)</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="svg-top">⤓ SVG componentes</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="svg-solda">⤓ SVG solda</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="gerber" title="Cobre, serigrafia, contorno e furação (.zip) para fresar ou mandar fabricar">⤓ Gerber (.zip)</button>
@@ -715,6 +716,7 @@
                 case 'svg-solda': this.app.baixar('placa-solda.svg', PF.svg(this.placa, { lado: 'solda', titulo: 'Simulador de Circuitos' }), 'image/svg+xml'); break;
                 case 'imprimir': this.imprimir(); break;
                 case 'kicad': this.app.exportarKicad(this.placa); break;
+                case 'folhas': if (window.Folhas) window.Folhas.abrir(this.app); break;
                 case 'gerber': this.app.jogo('imprimir'); this.app.baixar('placa-gerber.zip', PF.zip(PF.gerber(this.placa)), 'application/zip'); this.app.aviso('Gerber de uma face: cobre embaixo, serigrafia em cima, contorno e furação (mm).'); break;
                 case 'gabarito': this.abrirImpressao(PF.gabarito(), 'Gabarito dos módulos'); break;
                 case 'csv': this.app.baixar('lista-de-materiais.csv', '\ufeff' + PF.materiaisCSV(this.placa, this.app.esforcos, this.fs), 'text/csv'); break;

@@ -383,6 +383,24 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    sem biblioteca); "Aplicar ao componente" leva N, R e massa ao modelo. Exemplo "ESP32 + solenoide" (pico e retenção).
    Janelas (.dlg-firmware) agora centralizadas.
 
+121 [resolvido 17/12/2026] Folhas de projeto em PDF A4 (modelo das folhas do QElectroTech do projeto Agriaço): quadro com
+   colunas 1–17 e linhas A–H, margens da NBR 10068, legenda com autor, data, código, arquivo, folha n/N, revisão,
+   escala e Projetou/Verificou/Aprovou. Folhas: capa (cliente, projeto e manufatura, logotipos, responsáveis técnicos),
+   informações do projeto (placa de identificação, aviso, revisões, notas, ART) com 4 campos de assinatura digital
+   (AcroForm /Sig), índice com links e marcadores, lista de materiais com folha-quadrícula de cada peça, legenda dos
+   símbolos usados, esquemático e uma folha por subcircuito (vetor: as funções de desenho do editor escrevem no PDF
+   por um contexto 2D próprio), firmware com cores, placa perfurada em todas as camadas (componentes, solda espelhada,
+   ligações) em 1:1 com régua, listas da placa (materiais dimensionados, posições, fios/jumpers/cortes, redes) e a
+   verificação de montagem com o resultado da checagem automática. Dados pré-preenchidos (circuito, simulação, última
+   exportação), editáveis e salvos com o circuito. Gerador de PDF próprio (js/pdf.js), comprimido (FlateDecode).
+
+=== QA (17/12/2026, 36ª rodada)
+- 127 de 127 testes (novo: folhas de projeto — todas as folhas, 4 campos de assinatura, links do índice, marcadores,
+  ToUnicode, xref objeto a objeto, referência cruzada folha-quadrícula de peça de subcircuito, sem placa, firmware,
+  compressão).
+- Playwright: janela preenchida, logotipo enviado, PDF de 15 folhas baixado (291 kB), dados salvos no circuito e
+  pré-preenchidos de novo; aberto no MuPDF sem reparo, 4 campos de assinatura reconhecidos.
+
 === QA (17/12/2026, 35ª rodada)
 - 126 de 126 testes (novos: projeto cumpre a força pedida, I = V/R, carcaça/sem carcaça, PDF válido de 2 páginas com
   xref; avanço mais rápido com mais tensão (6/12/18 V); carga contrária de 30 N impede; carga a favor acelera; mola a
