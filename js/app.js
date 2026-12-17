@@ -569,10 +569,11 @@ void loop() {
             const soma = this.net.correnteDe && this.net.correnteDe[id];
             if (soma) soma.forEach((nm) => { const q = this.motor.prim(nm); if (q) i += q.i; }); // série + paralelos = corrente no terminal
             else if (p) i = p.i;
+            else if (C.DEFS[el.tipo] && C.DEFS[el.tipo].correnteSub) { const [nm, sinal] = C.DEFS[el.tipo].correnteSub, q = this.motor.prim(`X${id}.${nm}`); if (q) i = sinal * q.i; } // ex.: motor CC (fonte de 0 V em série)
             const pp = this.net.papeis && this.net.papeis[id];
             const prims = {};
             if (pp) Object.entries(pp).forEach(([k, nm]) => { prims[k] = this.motor.prim(nm); });
-            return { v, i, cor: vazio.cor, prim: p, prims, mcu: C.DEFS[el.tipo].criarExecucao ? this.gerente.estado(id) : null };
+            return { v, i, cor: vazio.cor, prim: p, prims, sub: (nm) => this.motor.prim(`X${id}.${nm}`), mcu: C.DEFS[el.tipo].criarExecucao ? this.gerente.estado(id) : null };
         },
         /**
          * Tensão de um bipolo como no Falstad: v(p0) − v(p1), de modo que V·I > 0 = potência consumida.

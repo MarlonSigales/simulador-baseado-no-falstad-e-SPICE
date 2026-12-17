@@ -12,8 +12,17 @@
 (function (raiz) {
     const nodeJS = typeof module !== 'undefined' && module.exports;
     const C = nodeJS ? require('./componentes.js') : raiz.Componentes;
-    if (nodeJS) { require('./mcu.js'); require('./sensores.js'); }
+    if (nodeJS) { require('./mcu.js'); require('./sensores.js'); require('./atuadores.js'); require('./componentes-extra.js'); }
 
+    // biblioteca embutida (cis.lib): a geometria da caixa de um CI depende do subcircuito de verdade
+    let libE = null;
+    const libEmbutida = () => {
+        if (libE) return libE;
+        const B = nodeJS ? require('./biblioteca.js').Biblioteca : raiz.Biblioteca;
+        const M = nodeJS ? require('./modelos-embutidos.js') : (typeof MODELOS_EMBUTIDOS !== 'undefined' ? MODELOS_EMBUTIDOS : {}); // eslint-disable-line no-undef
+        libE = new B(); Object.entries(M).forEach(([k, t]) => libE.adicionar(k, t, 'embutido'));
+        return libE;
+    };
     const ESP = { x: 160, y: 320 };
     const COL = (i) => 448 + i * 224;   // colunas das peças do condicionamento
     const SX = 1232;                    // coluna dos sensores
@@ -60,6 +69,17 @@
             },
             /** Caixa "fora da placa": o que fica dentro (cargas, bateria) vira borne na placa perfurada. */
             fora(col, y, w, h, nome) { els.push({ tipo: 'externo', pos: [COL(col) - 32, y], rot: 0, props: { nome, passo: '5.08', largura: String(w), altura: String(h) } }); },
+            /** Peça qualquer em (x, y) com um rótulo por pino (fio curto para fora; 'GND' vira terra). ci: true para caixa de CI da biblioteca embutida. */
+            peca(tipo, x, y, props, rot, ci) {
+                const el = { tipo, pos: [x, y], rot: 0, props: Object.assign({}, props) };
+                els.push(el);
+                const libF = ci ? libEmbutida() : null;
+                C.pinos(Object.assign({}, el, { props: Object.assign({}, C.DEFS[tipo].props, el.props) }), libF).forEach(([px, py], i) => {
+                    if (!rot[i]) return;
+                    const dx = px - x, dy = py - y, h = tipo === 'caixa' || Math.abs(dx) >= Math.abs(dy), q = h ? [px + Math.sign(dx || -1) * 32, py] : [px, py + Math.sign(dy) * 32];
+                    W([px, py], q); L(q[0], q[1], rot[i]);
+                });
+            },
             txt(col, y, texto) { els.push({ tipo: 'texto', pos: [COL(col), y], rot: 0, props: { texto } }); }
         };
         // alimentação da ESP32: 5 V no VIN (o regulador da placa dá os 3,3 V no pino 3V3)
@@ -67,7 +87,7 @@
         els.push({ tipo: 'trilho', pos: [ESP.x - 112, ESP.y - 224], rot: 0, props: { forma: 'dc', V: '5' } });
         L(ESP.x - 112, ESP.y - 224, '5V');
         def.montar(c);
-        return { id: def.id, nome: def.nome, grupo: 'Sensores com ESP32', dica: def.dica, passo: def.passo || 50e-6, velocidade: def.velocidade || '0.1', els, ligar, osc: def.osc };
+        return { id: def.id, nome: def.nome, grupo: def.grupo || 'Sensores com ESP32', dica: def.dica, passo: def.passo || 50e-6, velocidade: def.velocidade || '0.1', els, ligar, osc: def.osc };
     }
 
     // ---------------------------------------------------------------- os exemplos (firmware no estilo Arduino)
@@ -695,6 +715,71 @@ void loop() {
 `
         }
     ];
+
+    DEFS.push({
+        id: 'esp32-motores', grupo: 'Atuadores com ESP32', velocidade: '1', passo: 50e-6,
+        nome: 'ESP32 + atuadores: servo SG90, motor de passo 28BYJ-48 com ULN2003 e motor CC ligado por relé',
+        dica: 'Tempo real (1×): o servo varre de 0° a 180°, o motor de passo gira em meio passo pelo ULN2003 e o relé (transistor + diodo de roda livre) liga e desliga o motor CC a cada 1 s. Veja o pico de corrente na partida do motor.',
+        montar(c) {
+            ['D13', 'D25', 'D26', 'D27', 'D14', 'D2'].forEach((p) => c.esp(p, 'IO' + p.slice(1)));
+            c.txt(0, -40, 'Servo: sinal direto do IO13 (pulso de 3,3 V basta)');
+            c.peca('servo', SX + 64, 32, { modelo: 'SG90' }, ['GND', '5V', 'IO13']);
+            c.txt(0, 160, 'Motor de passo: ULN2003 (IN1–IN4 nos IO25, 26, 27 e 14)');
+            c.peca('caixa', COL(1), 320, { modelo: 'ULN2003', simbolo: 'caixa' }, ['IO25', 'IO26', 'IO27', 'IO14', null, null, null, 'GND', '5V', null, null, null, 'B4', 'B3', 'B2', 'B1'], true);
+            c.peca('passo', SX + 64, 320, {}, ['5V', 'B1', 'B2', 'B3', 'B4']);
+            c.txt(0, 520, 'Relé: NPN com 1 kΩ na base e diodo de roda livre na bobina; o contato NA liga o motor');
+            c.R(0, 600, '1k', 'IO2', 'BASE');
+            c.peca('npn', COL(1) + 64, 640, {}, ['BOB', 'BASE', 'GND']);
+            c.bip('diodo', 2, 560, 'BOB', '5V', {});
+            c.peca('rele', COL(2) + 96, 720, { modelo: 'SRD-05VDC-SL-C' }, ['5V', 'BOB', '5V', 'MOT', null]);
+            c.bip('motorcc', 3, 720, 'MOT', 'GND', { modelo: 'DC-130' });
+        },
+        codigo: CAB('Servo (IO13), motor de passo pelo ULN2003 (IO25, 26, 27, 14) e relé do motor CC (IO2)').replace('// ESP32: ADC de 12 bits (0 a 4095 para 0 a 3,3 V). Monitor serial em 115200.', '// ESP32. Monitor serial em 115200.') + `#include <Servo.h>
+
+Servo servo;
+const int BOBINAS[4] = {25, 26, 27, 14};
+// meio passo: A, AB, B, BC, C, CD, D, DA
+const int SEQ[8][4] = {{1,0,0,0}, {1,1,0,0}, {0,1,0,0}, {0,1,1,0}, {0,0,1,0}, {0,0,1,1}, {0,0,0,1}, {1,0,0,1}};
+int passo = 0;
+int angulo = 0;
+int sentido = 1;
+long ultimoServo = 0;
+long ultimoRele = 0;
+int rele = 0;
+
+void setup() {
+  Serial.begin(115200);
+  servo.attach(13);
+  for (int k = 0; k < 4; k++) pinMode(BOBINAS[k], OUTPUT);
+  pinMode(2, OUTPUT);
+}
+
+void loop() {
+  // motor de passo: um meio passo a cada 2 ms (500 meios passos por segundo)
+  for (int k = 0; k < 4; k++) digitalWrite(BOBINAS[k], SEQ[passo % 8][k]);
+  passo++;
+
+  // servo: 10 graus a cada 50 ms, vai e volta
+  if (millis() - ultimoServo >= 50) {
+    ultimoServo = millis();
+    angulo = angulo + 10 * sentido;
+    if (angulo >= 180 || angulo <= 0) sentido = -sentido;
+    servo.write(angulo);
+  }
+
+  // relé do motor CC: troca a cada 1 s
+  if (millis() - ultimoRele >= 1000) {
+    ultimoRele = millis();
+    rele = !rele;
+    digitalWrite(2, rele);
+    Serial.print("Relé: "); Serial.print(rele ? "ligado" : "desligado");
+    Serial.print("   servo: "); Serial.print(angulo);
+    Serial.print(" graus   passos: "); Serial.println(passo);
+  }
+  delay(2);
+}
+`
+    });
 
     const lista = () => DEFS.map(montar);
     if (nodeJS) module.exports = lista; else raiz.ExemplosSensores = lista;

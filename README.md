@@ -142,6 +142,13 @@ CIs também queimam por sobrecarga (corrente das saídas e potência do encapsul
 - Saída em tensão só funciona alimentada dentro da faixa da folha de dados; alimentação acima do máximo queima o sensor.
 - Na placa perfurada e no KiCad o sensor vira um borne (o sensor fica fora da placa, ligado por fios).
 
+## Atuadores
+
+- Grupo **Atuadores (motores)**: motor CC (gira na tela com a rotação em rpm; modelo eletromecânico com força
+  contraeletromotriz, inércia, atrito, carga e redução, igual no tempo real e no ngspice), servo SG90/MG996R (lê o pulso
+  de 0,5–2,4 ms do fio de sinal; use a biblioteca Servo) e motor de passo 28BYJ-48 (pelo ULN2003; meio passo).
+- Exemplo: "Abrir exemplo…" → **Atuadores com ESP32**. Use a velocidade "Tempo real (1×)" para ver relés e motores.
+
 ## Exportar para o KiCad
 
 Botão **Exportar para o KiCad** (lateral) ou **KiCad (.zip)** na janela da placa perfurada. O .zip tem o projeto
@@ -203,6 +210,7 @@ js/kicad.js              exportação para o KiCad (esquemático hierárquico, p
 js/sensores.js           blocos sensores (escala física → equação da folha de dados → subcircuito SPICE)
 js/exemplos-sensores.js  exemplos de sensores com ESP32 e condicionamento
 js/realce-c.js           realce de sintaxe do C/Arduino no editor de firmware
+js/atuadores.js          motor CC, servo e motor de passo
 vendor/                  JSCPP, avr8js, avr-gcc (Arduino em WebAssembly), eecircuit-engine/ngspice e lz-string, com as licenças
 js/modelos-embutidos.js  cópia de modelos/*.lib (para abrir do disco)
 modelos/                 pasta de modelos SPICE (+ indice.json)

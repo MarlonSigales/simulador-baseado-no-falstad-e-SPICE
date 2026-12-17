@@ -34,6 +34,16 @@
         branco: { nome: 'LED_BRANCO_PADRAO', tipo: 'D', params: { IS: 2.4e-28, N: 2, RS: 5 } }
     };
     const CORES_LED = { vermelho: '#ff2a2a', verde: '#2bd94a', azul: '#3a7bff', amarelo: '#ffd21a', branco: '#ffe9a0' }; // branco brilha amarelado para aparecer no fundo claro
+    /** Cor do brilho: a do modelo escolhido na biblioteca (pelo nome: LED_VERDE, ..._BLUE, IR...) ou a do campo "cor". */
+    function corDoLed(el) {
+        const m = String(el.props.modelo || '').toUpperCase();
+        if (m) {
+            if (/\bIR\b|_IR|IR_|INFRA/.test(m)) return 'ir';
+            for (const [re, c] of [[/VERD|GREEN|GRN/, 'verde'], [/AZUL|BLUE|BLU/, 'azul'], [/AMAREL|YELLOW|YEL|AMBER|LARANJ|ORANGE/, 'amarelo'], [/BRANC|WHITE|WHT/, 'branco'], [/VERMELH|RED/, 'vermelho']]) if (re.test(m)) return c;
+        }
+        return el.props.cor || 'vermelho';
+    }
+    CORES_LED.ir = '#9b59d0'; // infravermelho é invisível: brilho lilás fraco, como numa câmera de celular
 
     // ------------------------------------------------------------ geometria
     function girar([dx, dy], rot) {
@@ -401,7 +411,7 @@
                 bipolo(g, el, info, 32, (g, c) => {
                     const brilho = Math.min(1, Math.sqrt(i / 0.01)); // 1 mA já aparece; 10 mA = brilho total
                     if (brilho > 0.02) {
-                        g.save(); g.globalAlpha = 0.25 + 0.6 * brilho; g.fillStyle = CORES_LED[el.props.cor] || '#f22';
+                        const cl = corDoLed(el); g.save(); g.globalAlpha = (cl === 'ir' ? 0.4 : 1) * (0.25 + 0.6 * brilho); g.fillStyle = CORES_LED[cl] || '#f22';
                         g.beginPath(); g.arc(c / 2, 0, 12 + 6 * brilho, 0, 7); g.fill(); g.restore();
                     }
                     desenhaDiodo(g, c, info, (g, x0, x1) => {
@@ -731,7 +741,7 @@
         return d.bipolo ? el.p : d.pinos ? d.pinos.call(d, el, lib) : [];
     }
 
-    const API = { DEFS, GRUPOS, GRADE, MODELOS_PADRAO, CORES_LED, LED_COR, RMIN, pinos, girar, girarEl, desGiro, rotulo, caixaGirada, comGiro, pinosPorOffsets, num, lerAjustes, comAjustes };
+    const API = { DEFS, GRUPOS, GRADE, MODELOS_PADRAO, CORES_LED, LED_COR, corDoLed, RMIN, pinos, girar, girarEl, desGiro, rotulo, caixaGirada, comGiro, pinosPorOffsets, num, lerAjustes, comAjustes };
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
     else raiz.Componentes = API;
 })(typeof window !== 'undefined' ? window : globalThis);

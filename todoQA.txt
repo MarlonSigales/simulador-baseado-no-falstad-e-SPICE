@@ -357,6 +357,21 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    675 Hz com 50 µs.
 115 [resolvido 17/12/2026] Sensores com saída em tensão exportavam if() (função do LTspice) e derrubavam o ngspice; viraram
    ?:. A exportação também traduz if() e limit() escritos pelo usuário em fontes B.
+116 [resolvido 17/12/2026] LEDs de todas as cores: as cinco cores conduzem e acendem; o brilho agora segue a cor do modelo
+   escolhido na biblioteca (LED_VERDE, LED_AZUL, IR em lilás fraco) — antes, com modelo, brilhava sempre vermelho.
+117 [resolvido 17/12/2026] Atuadores (grupo "Atuadores (motores)"): motor CC eletromecânico em SPICE padrão (força
+   contraeletromotriz, inércia, atrito, carga, redução; roda no tempo real e no ngspice) com eixo girando e rpm na tela;
+   servo SG90/MG996R que lê o pulso do fio de sinal e gira o braço; motor de passo 28BYJ-48 (meio passo, 4096/volta) pelo
+   ULN2003. Relé conferido (troca de estado e mostra LIGADO). Exemplo "ESP32 + atuadores" em tempo real (1×).
+118 [resolvido 17/12/2026] Gerador de exemplos: fio curto dos pinos de CI saía na vertical e encostava no pino vizinho.
+   KiCad: jumper reto vira desenho (Dwgs.User) e ligação a fazer, não trilha de cobre cruzando pinos. Motor: eliminação na
+   ordem de grau mínimo em circuitos não lineares grandes (~20 % mais rápido).
+
+=== QA (17/12/2026, 33ª rodada)
+- 120 de 120 testes (novos: motor CC — pico na partida, rpm em vazio ≈ V/Ke, motorredutor 1:34 ≈ 175 rpm; servo a 30° e
+  150° e 28BYJ-48 pelo ULN2003 com firmware; LED de todas as cores). Varredura dos componentes inclui os atuadores.
+- Playwright: exemplo de atuadores rodando (servo, passos, relé ligado, motor subindo de rotação), sem erro no console.
+- Simulação do exemplo de atuadores a ~0,1× do tempo real (132 incógnitas, 14 transistores do ULN2003).
 
 === QA (17/12/2026, 32ª rodada)
 - 117 de 117 testes. Novo teste varre todos os componentes (105 variantes: cada modelo dos seletores, 47 sensores, 15

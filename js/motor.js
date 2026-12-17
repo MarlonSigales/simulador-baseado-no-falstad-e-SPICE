@@ -68,6 +68,31 @@
     }
 
     let COLS = new Int32Array(64);
+    /**
+     * Ordem de eliminação por grau mínimo (como no SPICE): elimina primeiro as incógnitas com menos vizinhos, o que reduz
+     * o preenchimento da matriz esparsa. Calculada uma vez por topologia, a partir do padrão de não nulos.
+     */
+    function ordemGrauMinimo(A, n) {
+        const viz = Array.from({ length: n }, () => new Set());
+        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j && (A[i * n + j] !== 0 || A[j * n + i] !== 0)) viz[i].add(j);
+        const ordem = [], fora = new Uint8Array(n);
+        for (let k = 0; k < n; k++) {
+            let m = -1, g = Infinity;
+            for (let i = 0; i < n; i++) if (!fora[i] && viz[i].size < g) { g = viz[i].size; m = i; }
+            ordem.push(m); fora[m] = 1;
+            const vs = [...viz[m]];
+            vs.forEach((a) => { viz[a].delete(m); vs.forEach((c) => { if (a !== c) viz[a].add(c); }); });
+        }
+        return Int32Array.from(ordem);
+    }
+    /** Resolve com as incógnitas reordenadas (ordem[k] = qual incógnita entra na posição k). */
+    function resolverOrdenado(A, b, n, ordem, Ap, bp) {
+        for (let i = 0; i < n; i++) { const oi = ordem[i] * n, ri = i * n; for (let j = 0; j < n; j++) Ap[ri + j] = A[oi + ordem[j]]; bp[i] = b[ordem[i]]; }
+        if (!resolver(Ap, bp, n)) return false;
+        for (let i = 0; i < n; i++) b[ordem[i]] = bp[i];
+        return true;
+    }
+
     function resolver(A, b, n) {
         if (COLS.length < n) COLS = new Int32Array(n * 2);
         // eliminação de Gauss com pivotamento parcial (A em linha, n×n)
@@ -196,6 +221,8 @@
                 if (p.tipo === 'VD' || p.tipo === 'RELE' || p.tipo === 'PINO') this.temDigitais = true;
                 if (p.tipo === 'RELE') { const e = estadoAnterior && estadoAnterior[p.nome]; p.ligado = e ? e.ligado : false; }
                 if (p.tipo === 'SWH') { const e = estadoAnterior && estadoAnterior[p.nome]; if (e) p.ligado = e.ligado; }
+                // elemento mecânico (servo, motor de passo): roda a função dele depois de cada passo; o estado sobrevive à reconstrução
+                if (p.tipo === 'MEC') { const e = estadoAnterior && estadoAnterior[p.nome]; if (e && e.mec) Object.assign(p.mec, e.mec); }
                 if (p.tipo === 'C' || p.tipo === 'L') {
                     const e = estadoAnterior && estadoAnterior[p.nome];
                     p.vant = e ? e.v : 0; p.iant = e ? e.i : 0;
@@ -258,7 +285,7 @@
                         this.luOk = true; this.fatoracoes = (this.fatoracoes || 0) + 1;
                     }
                     substituir(this.LU, n, this.perm, b, this.tmp);
-                } else if (!resolver(A, b, n)) throw new Error('Circuito sem solução: verifique nós soltos, fontes de tensão em paralelo ou laço de indutores e fontes.');
+                } else if (!(n > 24 ? this.resolverOrd(A, b, n) : resolver(A, b, n))) throw new Error('Circuito sem solução: verifique nós soltos, fontes de tensão em paralelo ou laço de indutores e fontes.');
                 // Newton amortecido (só com MOSFET): o passo inteiro é encolhido para nenhuma tensão mudar mais de 2 V
                 // por iteração. Encolher o vetor todo mantém as equações lineares (fontes, fios) coerentes; portas CMOS divergem sem isso.
                 let limitou = false;
@@ -294,6 +321,8 @@
             this.aceitar(dt, t1);
             this.t = t1;
             this.dtUlt = dt;
+            if (this.mecs === undefined) this.mecs = this.prims.filter((p) => p.tipo === 'MEC');
+            for (const e of this.mecs) e.passo(this, dt);
             if (this.temDigitais) this.digitais();
             if (this.aoPasso) this.aoPasso(this);
             return convergiu;
@@ -584,6 +613,12 @@
             }
         }
 
+        /** Circuito não linear grande: elimina na ordem de grau mínimo (o padrão de não nulos é o da primeira montagem). */
+        resolverOrd(A, b, n) {
+            if (!this.ordem || this.ordem.length !== n) { this.ordem = ordemGrauMinimo(A, n); this.Ap = new Float64Array(n * n); this.bp = new Float64Array(n); }
+            return resolverOrdenado(A, b, n, this.ordem, this.Ap, this.bp);
+        }
+
         /** Alguma chave com histerese mudaria de estado com a solução atual (this.x)? */
         vaiComutar() {
             const N = this.nNos - 1;
@@ -642,6 +677,7 @@
                 if (p.tipo === 'K2') s[p.nome] = { ant: p.ant };
                 if (p.tipo === 'LAMP') s[p.nome] = { teta: p.teta };
                 if (p.tipo === 'RELE' || p.tipo === 'SWH') s[p.nome] = { ligado: p.ligado };
+                if (p.tipo === 'MEC') s[p.nome] = { mec: Object.assign({}, p.mec) };
             });
             return s;
         }

@@ -506,8 +506,9 @@ ${prefixo ? '' : `  (sheet_instances (path "/" (page "1")))\n`})
         // fio por cima que termina num furo sem pino (só trilha embaixo, ou furo da borda junto da faixa): via liga as duas faces
         const via = ([i, j], nm) => { const kf = `${i},${j}`; if (furosPecas.has(kf) || i < 0 || j < 0) return; furosPecas.add(kf); out.push(`(via (at ${X(i)} ${Y(j)}) (size 1.8) (drill 1) (layers "F.Cu" "B.Cu") (net ${rede(nm)}) (tstamp ${q(novoUuid())}))`); };
         placa.trilhas.forEach((t) => { if (t.camada === 'top' && t.pontos.length) { via(t.pontos[0], t.rede); via(t.pontos[t.pontos.length - 1], t.rede); } });
-        (placa.jumpers || []).forEach((j) => { via(j.de, j.rede); via(j.para, j.rede); });
-        (placa.jumpers || []).forEach((j) => out.push(`(segment (start ${X(j.de[0])} ${Y(j.de[1])}) (end ${X(j.para[0])} ${Y(j.para[1])}) (width 0.8) (layer "F.Cu") (net ${rede(j.rede)}) (tstamp ${q(novoUuid())}))`));
+        // jumper reto (o roteador não achou caminho): é um fio soldado por cima, não cobre — vai desenhado na camada Dwgs.User e a
+        // ligação fica "a fazer" no KiCad (como trilha de cobre ele cruzaria pinos de outras redes)
+        (placa.jumpers || []).forEach((j) => out.push(`(gr_line (start ${X(j.de[0])} ${Y(j.de[1])}) (end ${X(j.para[0])} ${Y(j.para[1])}) (stroke (width 0.6) (type dash)) (layer "Dwgs.User") (tstamp ${q(novoUuid())}))`));
         out.push(`(gr_rect (start ${OX} ${OY}) (end ${r4(OX + W)} ${r4(OY + H)}) (stroke (width 0.1) (type default)) (fill none) (layer "Edge.Cuts") (tstamp ${q(novoUuid())}))`);
         out.push(`(gr_text ${q(`${nome} — placa ${placa.tipo === 'tiras' ? 'de tiras' : 'perfurada'} ${placa.N}×${placa.M || placa.N} furos (passo 2,54 mm)`)} (at ${r4(OX)} ${r4(OY + H + 4)}) (layer "Cmts.User") (tstamp ${q(novoUuid())}) (effects (font (size 1.5 1.5) (thickness 0.2)) (justify left)))`);
         return `(kicad_pcb (version 20221018) (generator simulador_falstad_spice)

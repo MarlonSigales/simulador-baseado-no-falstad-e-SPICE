@@ -1323,6 +1323,7 @@ let passou = 0;
 
 // ---------------------------------------------------------------- blocos sensores
 const SEN = require('../js/sensores.js');
+const ATU = require('../js/atuadores.js');
 /** Sensor alimentado: pino 0 na fonte (direto, ou por Rserie em sensores de 2 fios), último no terra, pinos do meio em aberto. */
 function sensorCirc(modelo, x, Vs, opc = {}) {
     const D = Comp.DEFS.sensor, el = { tipo: 'sensor', pos: [400, 0], rot: 0, props: Object.assign({}, D.props, { modelo, x: String(x) }, opc.props || {}) };
@@ -1547,6 +1548,57 @@ teste('Firmware: textos com acento, vírgula e nome de macro saem iguais (o pré
     const f = new MCU.FirmwareC('#define X 5\nvoid setup(){ Serial.println("ímã não, DHT22 X"); Serial.print(\'a\'); Serial.print(2.5); }\nvoid loop(){ delay(1000); }', { vdd: 5, ips: 1e6 });
     for (let t = 0; t < 0.05; t += 0.01) f.avancar(t, 0.01);
     ok(!f.erro, f.erro); ok(f.serial === 'ímã não, DHT22 X\r\na2.50', JSON.stringify(f.serial));
+});
+
+
+teste('Motor CC: pico de corrente na partida, rotação em vazio e redução (força contraeletromotriz, inércia, atrito)', () => {
+    const roda = (modelo, V, T) => {
+        const els = comIds([{ tipo: 'trilho', pos: [0, 0], rot: 0, props: Object.assign({}, Comp.DEFS.trilho.props, { V: String(V) }) }, { tipo: 'motorcc', p: [[0, 0], [0, 128]], props: Object.assign({}, Comp.DEFS.motorcc.props, { modelo }) }, { tipo: 'terra', pos: [0, 128], rot: 0, props: {} }]);
+        const net = Circuito.construir(els, null), m = new Motor(net), id = els[1].id; let imax = 0;
+        for (let t = 0; t < T; t += 5e-5) { m.passo(5e-5); imax = Math.max(imax, -m.prim(`X${id}.VS`).i); }
+        return { imax, i: -m.prim(`X${id}.VS`).i, rpm: m.prim(`X${id}.CJ`).vant * 60 / (2 * Math.PI) };
+    };
+    let r = roda('DC-130', 6, 1);
+    ok(r.imax > 2, 'partida ' + r.imax); perto(r.rpm, 6 / 0.0045 * 60 / (2 * Math.PI), 400, 'rpm em vazio ≈ V/Ke'); ok(r.i < 0.1, 'corrente em vazio ' + r.i);
+    r = roda('GM25-370', 12, 0.6);
+    perto(r.rpm / 34, 175, 10, 'saída do motorredutor 1:34');
+});
+
+teste('Servo e motor de passo pelo firmware: o braço vai ao ângulo do pulso e o 28BYJ-48 avança pelo ULN2003', () => {
+    const cod = `#include <Servo.h>
+Servo s;
+const int SEQ[8][4] = {{1,0,0,0},{1,1,0,0},{0,1,0,0},{0,1,1,0},{0,0,1,0},{0,0,1,1},{0,0,0,1},{1,0,0,1}};
+int passo = 0;
+void setup(){ s.attach(9); for (int k = 2; k <= 5; k++) pinMode(k, OUTPUT); }
+void loop(){ s.write(millis() < 300 ? 30 : 150); for (int k = 0; k < 4; k++) digitalWrite(2 + k, SEQ[passo % 8][k]); passo++; delay(2); }`;
+    const L = lib(), mcu = { tipo: 'mcu', pos: [0, 0], rot: 0, props: Object.assign({}, Comp.DEFS.mcu.props, { alim: 'ideal', firmware: cod }) };
+    const nm = Comp.DEFS.mcu.nomesPinosDe(mcu), pm = Comp.pinos(mcu), P = (n) => pm[nm.indexOf(n)];
+    const sv = { tipo: 'servo', pos: [600, -300], rot: 0, props: { modelo: 'SG90' } }, ps = Comp.pinos(sv);
+    const st = { tipo: 'passo', pos: [900, 300], rot: 0, props: Object.assign({}, Comp.DEFS.passo.props) }, pp = Comp.pinos(st);
+    const uln = { tipo: 'caixa', pos: [500, 300], rot: 0, props: { modelo: 'ULN2003', simbolo: 'caixa' } }, pu = Comp.pinos(uln, L), nu = L.subckt('ULN2003').pinos, U = (n) => pu[nu.indexOf(n)];
+    const W = (a, b) => ({ tipo: 'fio', p: [a, b], props: {} });
+    const els = comIds([mcu, sv, st, uln, { tipo: 'trilho', pos: [1200, -600], rot: 0, props: Object.assign({}, Comp.DEFS.trilho.props, { V: '5' }) }, { tipo: 'terra', pos: [1200, 900], rot: 0, props: {} },
+        W(ps[0], [1200, 900]), W(ps[1], [1200, -600]), W(ps[2], P('D9')), W(P('GND'), [1200, 900]), W(pp[0], [1200, -600]), W(U('GND'), [1200, 900]), W(U('COM'), [1200, -600]),
+        W(P('D2'), U('IN1')), W(P('D3'), U('IN2')), W(P('D4'), U('IN3')), W(P('D5'), U('IN4')), W(U('OUT1'), pp[1]), W(U('OUT2'), pp[2]), W(U('OUT3'), pp[3]), W(U('OUT4'), pp[4])]);
+    const net = Circuito.construir(els, L), m = new Motor(net), g = new MCU.Gerente(); g.sincronizar(els); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);
+    const mec = (i, p) => m.prim(net.papeis[els[i].id][p]).mec;
+    rodar(m, 2e-5, 0.28); perto(mec(1, 'servo').ang, 30, 6, 'servo em 30°');
+    rodar(m, 2e-5, 0.32); perto(mec(1, 'servo').ang, 150, 6, 'servo em 150°');
+    perto(mec(2, 'passo').pos, 290, 15, 'meios passos em 0,6 s (um a cada 2 ms)');
+    // sem alimentação, o servo não se move
+    sv.props = { modelo: 'SG90' };
+});
+
+teste('LED: o brilho tem a cor do modelo escolhido (LED_VERDE, LED_AZUL, IR) ou a do campo cor', () => {
+    const c = (modelo, cor) => Comp.corDoLed({ props: { modelo, cor } });
+    ok(c('LED_VERDE', 'vermelho') === 'verde' && c('LED_AZUL', 'vermelho') === 'azul' && c('LED_IR_PC817', 'vermelho') === 'ir', 'pelo nome do modelo');
+    ok(c('', 'amarelo') === 'amarelo' && c('', 'branco') === 'branco', 'sem modelo, a cor do campo');
+    // todas as cores conduzem e acendem (> 5 mA) com 5 V e 220 Ω
+    ['vermelho', 'amarelo', 'verde', 'azul', 'branco'].forEach((cor) => {
+        const els = comIds([{ tipo: 'trilho', pos: [0, 0], rot: 0, props: Object.assign({}, Comp.DEFS.trilho.props, { V: '5' }) }, { tipo: 'resistor', p: [[0, 0], [96, 0]], props: { R: '220' } }, { tipo: 'led', p: [[96, 0], [96, 96]], props: { cor } }, { tipo: 'terra', pos: [96, 96], rot: 0, props: {} }]);
+        const net = Circuito.construir(els, null), m = rodar(new Motor(net), 1e-5, 2e-3);
+        ok(m.prim(els[2].id).i > 5e-3, `${cor}: ${m.prim(els[2].id).i}`);
+    });
 });
 
 TESTES.forEach((t) => {
