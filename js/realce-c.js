@@ -13,7 +13,7 @@
         + 'uint8_t uint16_t uint32_t uint64_t int8_t int16_t int32_t int64_t size_t String auto extern register').split(' '));
     const CONTROLE = new Set('if else for while do switch case default break continue return goto sizeof new delete'.split(' '));
     const CONSTANTES = new Set('HIGH LOW INPUT OUTPUT INPUT_PULLUP INPUT_PULLDOWN LED_BUILTIN true false NULL PI'.split(' '));
-    const COMANDOS = new Set(('pinMode digitalWrite digitalRead analogRead analogWrite analogReadResolution delay delayMicroseconds millis micros '
+    const COMANDOS = new Set(('pinMode digitalWrite digitalRead analogRead analogWrite analogWriteFrequency analogReadResolution delay delayMicroseconds millis micros '
         + 'map constrain random randomSeed min max abs pow sqrt sin cos tan atan atan2 exp log log10 floor ceil round fabs isnan isinf '
         + 'tone noTone pulseIn shiftOut shiftIn attachInterrupt detachInterrupt printf sprintf '
         + 'Serial Wire SPI begin print println available read peek parseInt write attach writeMicroseconds detach setCursor clear home '

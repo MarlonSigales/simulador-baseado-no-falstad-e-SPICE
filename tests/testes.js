@@ -1601,6 +1601,25 @@ teste('LED: o brilho tem a cor do modelo escolhido (LED_VERDE, LED_AZUL, IR) ou 
     });
 });
 
+
+teste('Motor CC: Ra, La, Ke, Kt, Jm, Bm editáveis; zona morta e saturação na entrada; PWM vira a tensão média', () => {
+    const roda = (fonte, props, T = 1.2) => {
+        const els = comIds([{ tipo: 'trilho', pos: [0, 0], rot: 0, props: Object.assign({}, Comp.DEFS.trilho.props, fonte) }, { tipo: 'motorcc', p: [[0, 0], [0, 128]], props: Object.assign({}, Comp.DEFS.motorcc.props, props) }, { tipo: 'terra', pos: [0, 128], rot: 0, props: {} }]);
+        const net = Circuito.construir(els, null), m = new Motor(net), id = els[1].id; let s = 0, n = 0;
+        for (let t = 0; t < T; t += 2e-5) { m.passo(2e-5); if (t > T - 0.2) { s += m.prim(`X${id}.CJ`).vant; n++; } }
+        return s / n * 60 / (2 * Math.PI);
+    };
+    const dc = (V, p = {}) => roda({ forma: 'dc', V: String(V) }, p);
+    perto(roda({ forma: 'quadrada', amplitude: '3', offset: '3', freq: '490', duty: '0.25' }, {}), dc(1.5), 30, 'PWM 25 % de 6 V = 1,5 V');
+    ok(dc(0.8, { Vdz: '1' }) < 1, 'zona morta: 0,8 V não gira'); perto(dc(3, { Vdz: '1' }), dc(2), 5, 'zona morta: 3 V gira como 2 V');
+    perto(dc(6, { Vsat: '4' }), dc(4), 5, 'saturação em 4 V');
+    // em regime: ω = Kt·V / (Ra·Bm + Kt·Ke) — confere com outros parâmetros
+    const p = { Ra: '3', La: '0.2m', Ke: '0.01', Kt: '0.012', Jm: '2u', Bm: '1u' };
+    perto(dc(6, p), 0.012 * 6 / (3 * 1e-6 + 0.012 * 0.01) * 60 / (2 * Math.PI), 20, 'regime com os parâmetros editados');
+    // o modelo escolhido preenche os campos vazios e a troca de modelo sobrescreve
+    const pr = { modelo: 'RS-385', Ra: '', La: '' }; ATU.preencherMotor(pr, false); ok(Math.abs(S.valor(pr.Ra) - 2) < 1e-9 && Math.abs(S.valor(pr.Ke) - 0.019) < 1e-9, JSON.stringify(pr));
+});
+
 TESTES.forEach((t) => {
     try { t.f(); passou++; console.log('  ok  ' + t.nome); } catch (e) { console.log('FALHOU ' + t.nome + '\n      ' + e.message); }
 });
@@ -1670,6 +1689,14 @@ async function testesNgspice() {
             }
             ok(vars.length > 100, 'variantes: ' + vars.length);
             ok(!ruins.length, ruins.join('; '));
+        }],
+        ['ngspice: motor CC com PWM, zona morta e saturação dá a mesma rotação do tempo real', async () => {
+            for (const [fonte, props, esp] of [[{ forma: 'quadrada', amplitude: '3', offset: '3', freq: '490', duty: '0.5' }, {}, 6231], [{ forma: 'dc', V: '3' }, { Vdz: '1' }, 4154], [{ forma: 'dc', V: '6' }, { Vsat: '4' }, 8307]]) {
+                const els = comIds([{ tipo: 'trilho', pos: [0, 0], rot: 0, props: Object.assign({}, Comp.DEFS.trilho.props, fonte) }, { tipo: 'motorcc', p: [[0, 0], [0, 128]], props: Object.assign({}, Comp.DEFS.motorcc.props, props) }, { tipo: 'terra', pos: [0, 128], rot: 0, props: {} }]);
+                const r = await An.rodar(sim, Circuito.exportarSpice(els, null, { analise: ['.tran 20u 1.2'], shunt: true }));
+                const w = r.data.find((d) => /\.w\)$/i.test(d.name)).values, k = Math.floor(w.length / 6);
+                perto(w.slice(-k).reduce((a, b) => a + b, 0) / k * 60 / (2 * Math.PI), esp, 40, JSON.stringify(props));
+            }
         }],
         ['Exportação: if() e limit() do LTspice viram ?: e min/max para o ngspice', async () => {
             const el = { id: 'S1', tipo: 'sensor', pos: [0, 0], rot: 0, props: Object.assign({}, Comp.DEFS.sensor.props, { modelo: 'PERSONALIZADO', equacao: 'if(x>50, limit(VS*0.01*x, 0, 4), 0.5)', x: '80' }) };

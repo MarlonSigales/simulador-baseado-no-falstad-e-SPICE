@@ -1052,6 +1052,7 @@ void loop() {
             if (!el) { box.innerHTML = '<p class="muted">Clique num componente para ver e editar os valores. Duplo clique também abre aqui.</p>'; return; }
             const d = C.DEFS[el.tipo];
             Object.keys(d.props || {}).forEach((k) => { if (el.props[k] === undefined) el.props[k] = d.props[k]; }); // arquivos antigos: completa com o ideal
+            if (d.preencher) d.preencher(el.props, false); // motor CC: parâmetros vazios aparecem com os valores do modelo
             const campos = (d.campos || []).filter((c) => !c.se || c.se(el.props));
             const html = (c) => {
                 const id = `campo-${c.k}`;
@@ -1155,6 +1156,7 @@ void loop() {
                     if (c && c.tipo === 'modelo') val = val.toUpperCase();
                     else if (inp.type === 'text' && !['pinos', 'titulo', 'pontos'].includes(k) && !(c && c.texto) && isNaN(c && c.ni ? C.num(val) : S.valor(val))) { this.aviso(`Valor inválido em ${c.r}: use número com sufixo SPICE (ex.: 4.7k, 10u, 1meg)${c.ni ? ' ou ∞' : ''}.`); inp.value = el.props[k]; return; }
                     el.props[k] = val;
+                    if (el.tipo === 'motorcc' && k === 'modelo' && d.preencher) d.preencher(el.props, true); // o modelo novo preenche Ra, La, Ke, Kt, Jm, Bm
                     if (el.tipo === 'sensor' && k === 'modelo') { const m = d.MODELOS[val]; if (m) { el.props.x = String(m.x0 ?? m.min ?? 0); if (m.faixa) { el.props.xmin = String(m.min); el.props.xmax = String(m.max); } el.props.limiar = ''; if (m.enderecos) el.props.endereco = m.enderecos[0]; } }
                     this.mudouValor(el);
                 });

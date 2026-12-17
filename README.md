@@ -144,8 +144,8 @@ CIs também queimam por sobrecarga (corrente das saídas e potência do encapsul
 
 ## Atuadores
 
-- Grupo **Atuadores (motores)**: motor CC (gira na tela com a rotação em rpm; modelo eletromecânico com força
-  contraeletromotriz, inércia, atrito, carga e redução, igual no tempo real e no ngspice), servo SG90/MG996R (lê o pulso
+- Grupo **Atuadores (motores)**: motor CC (gira na tela com a rotação em rpm; Ra, La, Ke, Kt, Jm, Bm, carga, redução,
+  saturação e zona morta da entrada editáveis; responde ao PWM pela tensão média; igual no tempo real e no ngspice), servo SG90/MG996R (lê o pulso
   de 0,5–2,4 ms do fio de sinal; use a biblioteca Servo) e motor de passo 28BYJ-48 (pelo ULN2003; meio passo).
 - Exemplo: "Abrir exemplo…" → **Atuadores com ESP32**. Use a velocidade "Tempo real (1×)" para ver relés e motores.
 

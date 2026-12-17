@@ -27,32 +27,48 @@
     const fio = (g, info, i, x0, y0, x1, y1) => { g.strokeStyle = info.cor(info.v[i]); g.lineWidth = 3; linha(g, x0, y0, x1, y1); };
     const texto = (g, el, f) => { g.save(); g.rotate(C.desGiro(el)); f(); g.restore(); };
     const rpm = (w) => w * 60 / (2 * Math.PI);
+    const VIS = new WeakMap(); // ângulo desenhado de cada motor (por elemento)
 
     // ---------------------------------------------------------------- motor CC
-    // valores típicos (calcule os seus: Ke = V/ω em vazio, Ra = V/I com o eixo travado)
+    // valores típicos (calcule os seus: Ke = V/ω em vazio, Ra = V/I com o eixo travado, Jm e Bm pelo ensaio de desaceleração)
     const MOTORES = {
-        'DC-130': { nome: 'Motor CC tipo 130 (3–6 V)', Ra: 2.2, La: 0.1e-3, Ke: 0.0045, J: 1e-6, b: 2e-7, Vn: 6 },
-        'RS-385': { nome: 'Motor CC RS-385 (12 V)', Ra: 2, La: 0.5e-3, Ke: 0.019, J: 1e-5, b: 3e-6, Vn: 12 },
-        'GM25-370': { nome: 'Motorredutor JGA25-370 (12 V, 1:34)', Ra: 7, La: 1e-3, Ke: 0.019, J: 2e-6, b: 1e-6, Vn: 12, reducao: 34 },
-        PERSONALIZADO: { nome: 'Personalizado (seus parâmetros)' }
+        'DC-130': { nome: 'Motor CC tipo 130 (3–6 V)', Ra: 2.2, La: 0.1e-3, Ke: 0.0045, Kt: 0.0045, Jm: 1e-6, Bm: 2e-7 },
+        'RS-385': { nome: 'Motor CC RS-385 (12 V)', Ra: 2, La: 0.5e-3, Ke: 0.019, Kt: 0.019, Jm: 1e-5, Bm: 3e-6 },
+        'GM25-370': { nome: 'Motorredutor JGA25-370 (12 V, 1:34)', Ra: 7, La: 1e-3, Ke: 0.019, Kt: 0.019, Jm: 2e-6, Bm: 1e-6, reducao: 34 }
     };
+    const PARAMS = ['Ra', 'La', 'Ke', 'Kt', 'Jm', 'Bm', 'reducao'];
+    /** Parâmetros do motor: o que estiver preenchido nas propriedades; o que estiver vazio vem do modelo escolhido. */
     const parMotor = (p) => {
         const m = MOTORES[p.modelo] || MOTORES['DC-130'];
-        const P = (k) => (p.modelo === 'PERSONALIZADO' ? num(p[k], 0) : m[k]);
-        return { Ra: Math.max(P('Ra'), 1e-3), La: Math.max(P('La'), 0), Ke: Math.max(P('Ke'), 1e-6), J: Math.max(P('J'), 1e-9), b: Math.max(P('b'), 1e-12),
-            carga: num(p.carga, 0), reducao: Math.max(p.modelo === 'PERSONALIZADO' ? num(p.reducao, 1) : m.reducao || 1, 1) };
+        const P = (k, pad) => { const v = String(p[k] ?? '').trim(); return v !== '' ? num(v, pad) : (m[k] ?? pad); };
+        const vs = String(p.Vsat ?? '').trim();
+        return { Ra: Math.max(P('Ra', 1), 1e-3), La: Math.max(P('La', 0), 0), Ke: Math.max(P('Ke', 0.01), 1e-6), Kt: Math.max(P('Kt', P('Ke', 0.01)), 1e-6),
+            Jm: Math.max(P('Jm', 1e-6), 1e-12), Bm: Math.max(P('Bm', 1e-7), 1e-12), reducao: Math.max(P('reducao', 1), 1),
+            carga: num(p.carga, 0), Vsat: vs === '' || vs === '∞' ? Infinity : Math.abs(num(vs, Infinity)), Vdz: Math.abs(num(p.Vdz, 0)) };
     };
-    /** Subcircuito SPICE do motor (pinos + e −): o nó W é a velocidade (rad/s) e TH o ângulo (rad) do eixo do motor. */
+    /**
+     * Subcircuito SPICE do motor (pinos + e −). Entrada: a tensão nos terminais passa pela zona morta e pela saturação
+     * (como um driver) e vira a tensão da armadura; os terminais consomem a corrente da armadura. W = velocidade (rad/s),
+     * TH = ângulo (rad) do eixo do motor (a integral da velocidade).
+     */
     function textoMotor(p) {
         const q = parMotor(p);
+        const vin = 'V(P,N)';
+        let va = vin;
+        if (q.Vdz > 0) va = `(max(${va}-${n6(q.Vdz)},0)+min(${va}+${n6(q.Vdz)},0))`;          // zona morta ±Vdz
+        if (isFinite(q.Vsat)) va = `min(max(${va},-${n6(q.Vsat)}),${n6(q.Vsat)})`;              // saturação ±Vsat
+        const direto = va === vin;
         return [`.subckt MOTORCC P N`,
-            `R1 P A ${n6(q.Ra)}`,
+            direto ? `R1 P A ${n6(q.Ra)}` : `BV A0 N V=${va}`,
+            direto ? '' : `R1 A0 A ${n6(q.Ra)}`,
+            direto ? '' : 'FIN P N VS 1',                    // os terminais consomem a corrente da armadura
+            direto ? '' : 'RIN P N 100MEG',
             q.La > 0 ? `L1 A B ${n6(q.La)}` : 'R2 A B 1u',
             'VS B C 0',
-            `BE C N V=${n6(q.Ke)}*V(W)`,                      // força contraeletromotriz
-            `F1 0 W VS ${n6(q.Ke)}`,                          // torque Kt·i (Kt = Ke em unidades SI) entra no nó da velocidade
-            `CJ W 0 ${n6(q.J)}`,                              // inércia
-            `RB W 0 ${n6(1 / q.b)}`,                          // atrito viscoso
+            `BE C N V=${n6(q.Ke)}*V(W)`,                      // força contraeletromotriz E = Ke·ω
+            `F1 0 W VS ${n6(q.Kt)}`,                          // torque T = Kt·i no nó da velocidade
+            `CJ W 0 ${n6(q.Jm)}`,                             // inércia Jm
+            `RB W 0 ${n6(1 / q.Bm)}`,                         // atrito viscoso Bm
             q.carga ? `BL W 0 I=${n6(q.carga / q.reducao)}*tanh(V(W)*20)` : '',   // torque de carga no eixo de saída (opõe-se ao giro)
             'G1 0 TH W 0 1', 'CTH TH 0 1', 'RTH TH 0 1T',     // ângulo = integral da velocidade
             '.ends MOTORCC'].filter(Boolean).join('\n') + '\n';
@@ -62,13 +78,15 @@
 
     DEFS.motorcc = {
         icone: '⚙', nome: 'Motor CC (gira na tela: velocidade, corrente de partida, força contraeletromotriz)', curto: 'Motor CC', grupo: 'atuadores', bipolo: true,
-        props: { modelo: 'DC-130', carga: '0', Ra: '2.2', La: '0.1m', Ke: '0.0045', J: '1u', b: '0.2u', reducao: '1' },
-        MOTORES, parMotor, textoMotor, correnteSub: ['VS', -1],
+        props: { modelo: 'DC-130', Ra: '', La: '', Ke: '', Kt: '', Jm: '', Bm: '', Vsat: '∞', Vdz: '0', carga: '0', reducao: '' }, // vazio = do modelo
+        MOTORES, PARAMS, parMotor, textoMotor, correnteSub: ['VS', -1],
         campos: [
-            { k: 'modelo', r: 'Motor', tipo: 'sel', op: Object.entries(MOTORES).map(([k, m]) => [k, m.nome]) },
-            { k: 'carga', r: 'Torque de carga no eixo de saída', u: 'N·m', dica: '0 = em vazio' },
-            ...[['Ra', 'Resistência da armadura', 'Ω'], ['La', 'Indutância da armadura', 'H'], ['Ke', 'Constante (Ke = Kt)', 'V·s/rad'], ['J', 'Inércia do rotor', 'kg·m²'], ['b', 'Atrito viscoso', 'N·m·s/rad'], ['reducao', 'Redução (1 = sem redução)', '']]
-                .map(([k, r, u]) => ({ k, r, u, se: (p) => p.modelo === 'PERSONALIZADO' }))
+            { k: 'modelo', r: 'Motor (preenche os parâmetros abaixo; depois é só editar)', tipo: 'sel', op: Object.entries(MOTORES).map(([k, m]) => [k, m.nome]) },
+            { k: 'Ra', r: 'Resistência da armadura Ra', u: 'Ω' }, { k: 'La', r: 'Indutância da armadura La', u: 'H' },
+            { k: 'Ke', r: 'Constante de força contraeletromotriz Ke', u: 'V·s/rad' }, { k: 'Kt', r: 'Constante de torque Kt', u: 'N·m/A' },
+            { k: 'Jm', r: 'Momento de inércia Jm', u: 'kg·m²' }, { k: 'Bm', r: 'Atrito viscoso Bm', u: 'N·m·s/rad' },
+            { k: 'Vsat', r: 'Saturação da tensão de entrada (±)', u: 'V', dica: '∞ = sem saturação' }, { k: 'Vdz', r: 'Zona morta da tensão de entrada (±)', u: 'V', dica: '0 = sem zona morta' },
+            { k: 'carga', r: 'Torque de carga no eixo de saída', u: 'N·m', dica: '0 = em vazio' }, { k: 'reducao', r: 'Redução (1 = sem redução)' }
         ],
         dica: 'Ligue numa fonte: veja o pico de corrente na partida, a rotação subir e a corrente cair com a força contraeletromotriz.',
         texto: (el) => el.props.modelo || 'DC-130',
@@ -84,8 +102,15 @@
             g.translate(L / 2, 0); g.rotate(-ang);
             g.fillStyle = '#eef6f3'; g.strokeStyle = '#085357'; g.lineWidth = 2.5;
             g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill(); g.stroke();
-            // eixo girando: três raios no ângulo de saída (motor / redução)
-            const th = st.th / st.red;
+            // eixo girando no ângulo de saída (integral da velocidade / redução). Por quadro, um salto acima de ~30° viraria
+            // efeito estroboscópico (parece parado ou girando ao contrário): o desenho acumula o salto comprimido, que continua
+            // crescendo com a velocidade; o valor em rpm embaixo é o real
+            const vis = VIS.get(el) || { ang: 0, ult: st.th / st.red };
+            let d = st.th / st.red - vis.ult;
+            const salto = Math.abs(d);
+            if (salto > 0.5) d = Math.sign(d) * Math.min(1.1, 0.5 + 0.25 * Math.log(salto / 0.5));
+            vis.ang += d; vis.ult = st.th / st.red; VIS.set(el, vis);
+            const th = vis.ang;
             g.strokeStyle = '#409580'; g.lineWidth = 3;
             for (let k = 0; k < 3; k++) { const t = th + k * 2 * Math.PI / 3; linha(g, 0, 0, 15 * Math.cos(t), 15 * Math.sin(t)); }
             g.fillStyle = '#085357'; g.beginPath(); g.arc(0, 0, 4, 0, 7); g.fill();
@@ -203,6 +228,12 @@
         spice(el, n) { const Rb = n6(Math.max(num(el.props.Rb, 50), 1)); return [1, 2, 3, 4].map((i) => `R${el.id}_${i} ${n[0]} ${n[i]} ${Rb}`).join('\n'); }
     };
 
-    const API = { MOTORES, SERVOS, textoMotor };
+    /** Preenche os parâmetros do motor com os do modelo (todos, ou só os vazios), em notação SPICE, para aparecerem editáveis. */
+    function preencherMotor(props, todos) {
+        const m = MOTORES[props.modelo] || MOTORES['DC-130'];
+        PARAMS.forEach((k) => { if (todos || String(props[k] ?? '').trim() === '') props[k] = S.formatar ? S.formatar(m[k] ?? 1, '').replace(/\s+/g, '') : String(m[k] ?? 1); });
+    }
+    DEFS.motorcc.preencher = preencherMotor;
+    const API = { MOTORES, SERVOS, textoMotor, parMotor, preencherMotor };
     if (nodeJS) module.exports = API; else raiz.Atuadores = API;
 })(typeof window !== 'undefined' ? window : globalThis);

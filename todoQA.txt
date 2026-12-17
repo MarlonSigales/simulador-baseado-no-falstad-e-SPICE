@@ -366,6 +366,17 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
 118 [resolvido 17/12/2026] Gerador de exemplos: fio curto dos pinos de CI saía na vertical e encostava no pino vizinho.
    KiCad: jumper reto vira desenho (Dwgs.User) e ligação a fazer, não trilha de cobre cruzando pinos. Motor: eliminação na
    ordem de grau mínimo em circuitos não lineares grandes (~20 % mais rápido).
+119 [resolvido 17/12/2026] Motor CC com todos os parâmetros editáveis: Ra, La, Ke, Kt (separados), Jm, Bm, carga e redução
+   (o modelo escolhido preenche os campos; depois é só editar), saturação (±Vsat) e zona morta (±Vdz) na tensão de
+   entrada, como num driver. A rotação segue a integral do PWM (indutância e inércia): fonte PWM ideal a 490 Hz dá
+   exatamente D·V. O eixo desenhado acumula o ângulo integrado sem efeito estroboscópico em alta rotação.
+   Firmware: analogWriteFrequency(pino, f). Exemplo "ESP32 + motor CC com PWM" (MOSFET + diodo de roda livre: em vazio a
+   corrente fica descontínua e a rotação sobe mais que D·V — comportamento real, explicado no exemplo).
+
+=== QA (17/12/2026, 34ª rodada)
+- 122 de 122 testes (novos: PWM 25 % = 1,5 V; zona morta 1 V (0,8 V parado, 3 V como 2 V); saturação em 4 V; regime
+  ω = Kt·V/(Ra·Bm + Kt·Ke) com parâmetros editados; preenchimento pelo modelo; ngspice igual ao tempo real nos 3 casos).
+- Playwright: campos do motor preenchidos e editáveis, troca de modelo reescreve os parâmetros, motor acelerando.
 
 === QA (17/12/2026, 33ª rodada)
 - 120 de 120 testes (novos: motor CC — pico na partida, rpm em vazio ≈ V/Ke, motorredutor 1:34 ≈ 175 rpm; servo a 30° e

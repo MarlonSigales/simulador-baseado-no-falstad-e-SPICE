@@ -220,6 +220,8 @@ void loop() {
                     rt.regFunc((rt, _t, p) => rt.val(I, eu.lerTensao(p.v) > eu.op.vdd / 2 ? 1 : 0), g, 'digitalRead', [I], I);
                     rt.regFunc((rt, _t, p) => rt.val(I, Math.max(0, Math.min(adcMax, Math.round(eu.lerTensao(an(p.v)) / eu.op.vdd * adcMax)))), g, 'analogRead', [I], I);
                     rt.regFunc((rt, _t, p, v) => { const q = eu.pino(p.v); q.modo = 'saida'; q.pwm = Math.max(0, Math.min(255, v.v)) / 255; }, g, 'analogWrite', [I, I], V);
+                    // frequência do PWM do pino (ESP32: analogWriteFrequency; o padrão aqui é 490 Hz, como no Uno/Nano)
+                    rt.regFunc((rt, _t, p, f) => { eu.pino(p.v).freq = Math.max(1, Math.min(100000, f.v)); }, g, 'analogWriteFrequency', [I, I], V);
                     rt.regFunc((rt, _t, ms) => { eu.ate = eu.t + Math.max(0, ms.v) * 1e-3; }, g, 'delay', [I], V);
                     rt.regFunc((rt, _t, us) => { eu.ate = eu.t + Math.max(0, us.v) * 1e-6; }, g, 'delayMicroseconds', [I], V);
                     rt.regFunc((rt) => rt.val(I, Math.floor(eu.t * 1e3) | 0), g, 'millis', [], I);
@@ -364,7 +366,7 @@ void loop() {
             const q = this.pinos[num];
             if (!q) return { modo: 'entrada', alto: false };
             if (q.servo && q.modo === 'saida') return { modo: 'saida', alto: (t % 0.02) < q.servo };
-            if (q.pwm !== null && q.modo === 'saida') return { modo: 'saida', alto: ((t * 490) % 1) < q.pwm };
+            if (q.pwm !== null && q.modo === 'saida') return { modo: 'saida', alto: ((t * (q.freq || 490)) % 1) < q.pwm };
             return { modo: q.modo, alto: q.alto };
         }
     }

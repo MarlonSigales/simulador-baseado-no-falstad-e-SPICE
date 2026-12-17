@@ -47,7 +47,7 @@
                 L(px + dx, py, rotulo);
             },
             /** Bipolo horizontal (96 px) com rótulos nas pontas. */
-            bip(tipo, col, y, a, b, props) { const x = COL(col); els.push({ tipo, p: [[x, y], [x + 96, y]], props }); L(x, y, a); L(x + 96, y, b); },
+            bip(tipo, col, y, a, b, props, comp) { const x = COL(col), w = comp || 96; els.push({ tipo, p: [[x, y], [x + w, y]], props }); L(x, y, a); L(x + w, y, b); },
             R(col, y, valor, a, b, P) { this.bip('resistor', col, y, a, b, Object.assign({ R: valor }, P ? { Pn: P } : {})); },
             Cp(col, y, valor, a, b) { this.bip(/u$/.test(valor) && parseFloat(valor) >= 1 ? 'eletrolitico' : 'capacitor', col, y, a, b, { C: valor }); },
             led(col, y, a, b) { this.bip('led', col, y, a, b, { cor: 'vermelho' }); },
@@ -732,7 +732,7 @@ void loop() {
             c.peca('npn', COL(1) + 64, 640, {}, ['BOB', 'BASE', 'GND']);
             c.bip('diodo', 2, 560, 'BOB', '5V', {});
             c.peca('rele', COL(2) + 96, 720, { modelo: 'SRD-05VDC-SL-C' }, ['5V', 'BOB', '5V', 'MOT', null]);
-            c.bip('motorcc', 3, 720, 'MOT', 'GND', { modelo: 'DC-130' });
+            c.bip('motorcc', 3, 720, 'MOT', 'GND', { modelo: 'DC-130' }, 160);
         },
         codigo: CAB('Servo (IO13), motor de passo pelo ULN2003 (IO25, 26, 27, 14) e relé do motor CC (IO2)').replace('// ESP32: ADC de 12 bits (0 a 4095 para 0 a 3,3 V). Monitor serial em 115200.', '// ESP32. Monitor serial em 115200.') + `#include <Servo.h>
 
@@ -777,6 +777,41 @@ void loop() {
     Serial.print(" graus   passos: "); Serial.println(passo);
   }
   delay(2);
+}
+`
+    });
+
+    DEFS.push({
+        id: 'esp32-motor-pwm', grupo: 'Atuadores com ESP32', velocidade: '1', passo: 20e-6,
+        nome: 'ESP32 + motor CC com PWM: velocidade pela razão cíclica (MOSFET de nível lógico e diodo de roda livre)',
+        dica: 'A ESP32 muda a razão cíclica do PWM a cada 0,4 s (0 a 100 %). O motor integra o PWM (indutância e inércia). Com MOSFET e diodo de roda livre, em vazio a corrente zera a cada ciclo (La/Ra = 45 µs) e o terminal fica na força contraeletromotriz: a rotação sobe mais que D·V. Ponha carga, aumente La ou use analogWriteFrequency() e compare. Ra, La, Ke, Kt, Jm, Bm, saturação e zona morta ficam nas propriedades do motor.',
+        montar(c) {
+            c.esp('D25', 'IO25');
+            c.fonte(0, -64, 'BAT', { V: '6' });
+            c.txt(0, 16, 'Driver low-side: 100 Ω na porta, 10 kΩ de pull-down, diodo de roda livre no motor');
+            c.R(0, 64, '100', 'IO25', 'PORTA'); c.R(0, 128, '10k', 'PORTA', 'GND');
+            c.peca('nmos', COL(1) + 64, 128, { modelo: 'MOSFET_N_GENERICO', ajustes: 'VTO=1.2 KP=5' }, ['MOTN', 'PORTA', 'GND']);
+            c.bip('motorcc', 2, 96, 'BAT', 'MOTN', { modelo: 'DC-130' }, 192);
+            c.bip('diodo', 2, 224, 'MOTN', 'BAT', {}, 192);
+        },
+        codigo: CAB('Motor CC por PWM no IO25 (490 Hz)').replace('// ESP32: ADC de 12 bits (0 a 4095 para 0 a 3,3 V). Monitor serial em 115200.', '// ESP32. Monitor serial em 115200.') + `const int PWM = 25;
+int degrau = 0;
+// analogWriteFrequency(PWM, 5000);  // experimente outra frequência no setup()
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(PWM, OUTPUT);
+}
+
+void loop() {
+  int duty = degrau * 64;             // 0, 64, 128, 192, 255 (0 a 100 %)
+  if (duty > 255) duty = 255;
+  analogWrite(PWM, duty);
+  Serial.print("Razão cíclica: ");
+  Serial.print(duty * 100 / 255);
+  Serial.println(" %");
+  degrau = (degrau + 1) % 5;
+  delay(400);
 }
 `
     });
