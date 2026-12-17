@@ -25,8 +25,8 @@
      */
     const TAMANHOS = {};
     [['2x8', 20, 80, 8, 28], ['3x7', 30, 70, 10, 24], ['4x6', 40, 60, 14, 20], ['5x7', 50, 70, 18, 24], ['7x9', 70, 90, 24, 30],
-        ['8x12', 80, 120, 28, 42, true], ['9x15', 90, 150, 32, 56, true], ['10x10', 100, 100, 34, 34, false, true], ['10x15', 100, 150, 36, 56, true], ['12x18', 120, 180, 44, 68, true]]
-        .forEach(([id, w, h, N, M, confira, barramentos]) => { TAMANHOS[id] = { id, w, h, N, M, barramentos: !!barramentos, nome: `${w / 10} × ${h / 10} cm${barramentos ? ' (com barramentos)' : ''}${confira ? ' — confira os furos' : ''}` }; });
+        ['8x12', 80, 120, 28, 42, true], ['9x15', 90, 150, 32, 56, true], ['10x10', 100, 100, 34, 34, false, true], ['10x15', 100, 150, 34, 54, false, true], ['10x15s', 100, 150, 36, 56, true], ['12x18', 120, 180, 44, 68, true]]
+        .forEach(([id, w, h, N, M, confira, barramentos]) => { TAMANHOS[id] = { id, w, h, N, M, barramentos: !!barramentos, nome: `${w / 10} × ${h / 10} cm${barramentos ? ` (com barramentos, ${N} × ${M} furos)` : ' (sem barramentos)'}${confira ? ' — confira os furos' : ''}` }; });
     /**
      * Placa personalizada: furos X × Y escolhidos (passo 2,54 mm); a medida, se não for dada, é a dos furos mais 3 mm de
      * margem de cada lado. Sem barramentos.
@@ -239,6 +239,13 @@
             case 'fonteI': return borneDe(el, [0, 1], ['1', '2'], 'fonte de corrente');
             case 'trilho': return borneDe(el, [0, 'GND'], ['+', 'G'], (p.forma === 'dc' ? v(p.V, 'V') : 'sinal'));
             // atuadores ficam fora da placa: borne para o motor, conector de 3 (servo) e de 5 vias (28BYJ-48, como o do ULN2003)
+            case 'dcdc': { // módulo soldado pelos 4 furos dos cantos (pinos ou fios rígidos), corpo por cima
+                const md = (d.MODELOS && d.MODELOS[p.modelo]) || { mm: [43, 21], furos: [15, 7], nome: 'conversor' }, [fx, fy] = md.furos, [wmm, hmm] = md.mm;
+                const mx = (wmm / PASSO - fx) / 2, my = (hmm / PASSO - fy) / 2;
+                return { pads: [pad(0, 0, 0, 'IN+', 1), pad(0, fy, 1, 'IN−', 2), pad(fx, 0, 2, 'OUT+', 3), pad(fx, fy, 3, 'OUT−', 4)],
+                    corpo: { t: 'rect', x0: -mx, y0: -my, x1: fx + mx, y1: fy + my }, nomeCorpo: p.modelo, valor: `${p.modelo} ${p.Vout || ''} V`,
+                    enc: `módulo ${wmm} × ${hmm} mm (furos dos cantos a ${fx} × ${fy} passos)`, nota: 'confira a distância dos furos no seu módulo; solde com pinos de barra ou fio rígido e ajuste a saída antes de ligar a carga' };
+            }
             case 'solenoide': return Object.assign(borneDe(el, [0, 1], ['+', '−'], 'solenoide'), { nota: 'solenoide fora da placa, ligado pelo borne' });
             case 'motorcc': return Object.assign(borneDe(el, [0, 1], ['+', '−'], 'motor CC'), { nota: 'motor fora da placa, ligado pelo borne' });
             case 'servo': return Object.assign(borneDe(el, [0, 1, 2], ['GND', '+V', 'S'], `servo ${p.modelo || 'SG90'}`), { nota: 'servo fora da placa: conector de 3 vias (marrom, vermelho, laranja)' });
@@ -952,7 +959,7 @@
     const acima = (tab, x) => tab.find((v) => v >= x * (1 - 1e-9));
     const NOME_W = { 0.125: '1/8 W', 0.25: '1/4 W', 0.5: '1/2 W' };
     const txtW = (w) => NOME_W[w] || fmtN(w, 'W');
-    const NOME_TIPO = { resistor: 'Resistor', potenciometro: 'Potenciômetro', capacitor: 'Capacitor', eletrolitico: 'Capacitor eletrolítico', indutor: 'Indutor', diodo: 'Diodo', zener: 'Zener', led: 'LED', npn: 'Transistor NPN', pnp: 'Transistor PNP', nmos: 'MOSFET N', pmos: 'MOSFET P', njfet: 'JFET N', pjfet: 'JFET P', fonteV: 'Fonte (borne)', trilho: 'Alimentação (borne)', fonteI: 'Fonte de corrente (borne)', lampada: 'Lâmpada', chave: 'Chave', chave2: 'Chave 1P2T', rele: 'Relé', ampop: 'Amp-op', caixa: 'CI / subcircuito', externo: 'Borne de saída', mcu: 'Microcontrolador', arduino: 'Arduino', borne: 'Borne', transformador: 'Transformador (borne)', sensor: 'Sensor (borne)', motorcc: 'Motor CC (borne)', solenoide: 'Solenoide (borne)', servo: 'Servo (conector)', passo: 'Motor de passo (conector)' };
+    const NOME_TIPO = { resistor: 'Resistor', potenciometro: 'Potenciômetro', capacitor: 'Capacitor', eletrolitico: 'Capacitor eletrolítico', indutor: 'Indutor', diodo: 'Diodo', zener: 'Zener', led: 'LED', npn: 'Transistor NPN', pnp: 'Transistor PNP', nmos: 'MOSFET N', pmos: 'MOSFET P', njfet: 'JFET N', pjfet: 'JFET P', fonteV: 'Fonte (borne)', trilho: 'Alimentação (borne)', fonteI: 'Fonte de corrente (borne)', lampada: 'Lâmpada', chave: 'Chave', chave2: 'Chave 1P2T', rele: 'Relé', ampop: 'Amp-op', caixa: 'CI / subcircuito', externo: 'Borne de saída', mcu: 'Microcontrolador', arduino: 'Arduino', borne: 'Borne', transformador: 'Transformador (borne)', sensor: 'Sensor (borne)', motorcc: 'Motor CC (borne)', solenoide: 'Solenoide (borne)', dcdc: 'Conversor CC-CC (módulo)', servo: 'Servo (conector)', passo: 'Motor de passo (conector)' };
     const VALOR_E = { resistor: ['R', 'Ω'], potenciometro: ['R', 'Ω'], capacitor: ['C', 'F'], eletrolitico: ['C', 'F'], indutor: ['L', 'H'] };
     /**
      * Medidas da simulação de uma peça: e = { vmax, vrev, imax, i2, iabs, ppico, energia, t, ciclos } (app.esforcos).

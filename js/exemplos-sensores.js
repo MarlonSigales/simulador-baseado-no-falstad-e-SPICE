@@ -12,7 +12,7 @@
 (function (raiz) {
     const nodeJS = typeof module !== 'undefined' && module.exports;
     const C = nodeJS ? require('./componentes.js') : raiz.Componentes;
-    if (nodeJS) { require('./mcu.js'); require('./sensores.js'); require('./atuadores.js'); require('./componentes-extra.js'); }
+    if (nodeJS) { require('./mcu.js'); require('./sensores.js'); require('./atuadores.js'); require('./solenoide.js'); require('./conversores.js'); require('./componentes-extra.js'); }
 
     // biblioteca embutida (cis.lib): a geometria da caixa de um CI depende do subcircuito de verdade
     let libE = null;
@@ -84,10 +84,12 @@
         };
         // alimentação da ESP32: 5 V no VIN (o regulador da placa dá os 3,3 V no pino 3V3)
         c.esp('VIN', '5V'); c.esp('GND', 'GND'); c.esp('3V3', '3V3');
-        els.push({ tipo: 'trilho', pos: [ESP.x - 112, ESP.y - 224], rot: 0, props: { forma: 'dc', V: '5' } });
-        L(ESP.x - 112, ESP.y - 224, '5V');
+        if (!def.semFonte5V) { // sem ela, os 5 V vêm de um conversor do próprio exemplo
+            els.push({ tipo: 'trilho', pos: [ESP.x - 112, ESP.y - 224], rot: 0, props: { forma: 'dc', V: '5' } });
+            L(ESP.x - 112, ESP.y - 224, '5V');
+        }
         def.montar(c);
-        return { id: def.id, nome: def.nome, grupo: def.grupo || 'Sensores com ESP32', dica: def.dica, passo: def.passo || 50e-6, velocidade: def.velocidade || '0.1', els, ligar, osc: def.osc };
+        return { id: def.id, nome: def.nome, grupo: def.grupo || 'Sensores com ESP32', dica: def.dica, passo: def.passo || 50e-6, velocidade: def.velocidade || '0.1', els, ligar, osc: def.osc, placa: def.placa };
     }
 
     // ---------------------------------------------------------------- os exemplos (firmware no estilo Arduino)
@@ -849,6 +851,54 @@ void loop() {
   Serial.println("Desligado");
   analogWrite(SOL, 0);
   delay(300);
+}
+`
+    });
+
+    DEFS.push({
+        id: 'esp32-valvulas-12v', grupo: 'Atuadores com ESP32', velocidade: '1', passo: 50e-6, semFonte5V: true, placa: '10x15',
+        nome: 'Placa de válvulas 12 V: bateria, conversor LM2596 (5 V), ESP32 e 3 relés (tanque, dreno, lavagem)',
+        dica: 'Como a placa da foto (aqui na 10 × 15 com barramentos, porque o capacitor de desacoplamento da ESP32 não coube na 10 × 10): a bateria de 12 V alimenta as válvulas pelos contatos dos relés e o conversor LM2596 (ajustado em 5 V) alimenta a ESP32 e as bobinas dos relés. Cada canal: 1 kΩ na base, NPN, diodo de roda livre e relé SRD-05VDC. A ESP32 abre uma válvula por vez (IO25 tanque, IO32 dreno, IO33 lavagem). Veja no conversor a corrente de entrada menor que a de saída (rendimento).',
+        montar(c) {
+            ['D25', 'D32', 'D33'].forEach((p) => c.esp(p, 'IO' + p.slice(1)));
+            c.fonte(0, -320, 'BAT12', { V: '12' });
+            c.txt(0, -380, 'Bateria 12 V → LM2596 (5 V) → ESP32 e bobinas dos relés; as válvulas ficam nos 12 V');
+            c.peca('dcdc', COL(2) + 64, -320, { modelo: 'LM2596', Vout: '5' }, ['BAT12', 'GND', '5V', 'GND']);
+            [['IO25', 'TANQUE', 'Tanque'], ['IO32', 'DRENO', 'Dreno'], ['IO33', 'LAVAGEM', 'Lavagem']].forEach(([io, nome, rot], k) => {
+                const y = k * 300;
+                c.txt(0, y - 40, `Válvula ${rot} (${io}): NPN, diodo de roda livre e relé; contato NA liga os 12 V na válvula`);
+                c.R(0, y + 40, '1k', io, 'B' + k);
+                c.peca('npn', COL(1) + 64, y + 80, { modelo: 'BC548' }, ['BOB' + k, 'B' + k, 'GND']);
+                c.bip('diodo', 2, y, 'BOB' + k, '5V', { modelo: '1N4007' });
+                c.peca('rele', COL(2) + 96, y + 160, { modelo: 'SRD-05VDC-SL-C' }, ['5V', 'BOB' + k, 'BAT12', nome, null]);
+                c.bip('solenoide', 3, y + 160, nome, 'GND', { Vn: '12', dEmb: '10', curso: '4', Fini: '5', ciclo: '100', tipo: 'NF' }, 192);
+            });
+        },
+        codigo: CAB('Placa de válvulas: tanque (IO25), dreno (IO32) e lavagem (IO33) por relés').replace('// ESP32: ADC de 12 bits (0 a 4095 para 0 a 3,3 V). Monitor serial em 115200.', '// ESP32 alimentada pelo LM2596 (5 V no VIN). Monitor serial em 115200.') + `const int VALVULAS[3] = {25, 32, 33};
+int atual = 0;
+
+void nome(int k) {
+  if (k == 0) Serial.println("tanque");
+  else if (k == 1) Serial.println("dreno");
+  else Serial.println("lavagem");
+}
+
+void setup() {
+  Serial.begin(115200);
+  for (int k = 0; k < 3; k++) {
+    pinMode(VALVULAS[k], OUTPUT);
+    digitalWrite(VALVULAS[k], LOW);
+  }
+}
+
+void loop() {
+  // abre uma válvula por vez, 400 ms cada, com 100 ms entre elas
+  digitalWrite(VALVULAS[atual], HIGH);
+  Serial.print("Abrindo: "); nome(atual);
+  delay(400);
+  digitalWrite(VALVULAS[atual], LOW);
+  delay(100);
+  atual = (atual + 1) % 3;
 }
 `
     });

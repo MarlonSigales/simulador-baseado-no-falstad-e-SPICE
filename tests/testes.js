@@ -691,14 +691,14 @@ teste('IL300: IP1 ≈ K1·IF (K1 ≈ 0,007) e IP2 ≈ IP1 (K3 ≈ 1)', () => {
 // ---------------------------------------------------------------- placa perfurada
 teste('Placa perfurada: todos os exemplos montam dentro da matriz de 34 × 34 furos, sem peças sobrepostas e com todas as redes ligadas', () => {
     for (const ex of EXEMPLOS) {
-        const els = comIds(ex.els, ex.ligar), pl = PF.montar(els, lib(), { auto: true });
+        const els = comIds(ex.els, ex.ligar), pl = PF.montar(els, lib(), { auto: true, tamanho: ex.placa || '10x10' });
         const usados = new Map();
         pl.pecas.forEach((pc) => {
             if (pc.unido) return; // fonte de mesma tensão: um borne só
             ok(pc.x !== null && !pc.fora, `${ex.id}: ${pc.ref} ficou fora`);
             pc.peg.pads.forEach((p) => {
                 const [dx, dy] = PF.girarPad(p.dx, p.dy, pc.rot), k = (pc.x + dx) + ',' + (pc.y + dy);
-                if (!pc.canto) ok(pc.x + dx >= 0 && pc.y + dy >= 0 && pc.x + dx < pl.N && pc.y + dy < pl.N, `${ex.id}: ${pc.ref} fora da grade`);
+                if (!pc.canto) ok(pc.x + dx >= 0 && pc.y + dy >= 0 && pc.x + dx < pl.N && pc.y + dy < (pl.M || pl.N), `${ex.id}: ${pc.ref} fora da grade`);
                 ok(!usados.has(k), `${ex.id}: furo ${k} de ${pc.ref} e ${usados.get(k)}`); usados.set(k, pc.ref);
             });
         });
@@ -723,7 +723,7 @@ teste('Placa perfurada: todos os exemplos montam dentro da matriz de 34 × 34 fu
             ok(new Set(ps.map(f)).size === 1, `${ex.id}: rede ${rede} não ficou toda ligada`);
         }
         const svg = PF.svg(pl, { lado: 'componentes' });
-        ok(/width="100mm" height="100mm"/.test(svg) && /viewBox="0 0 100 100"/.test(svg), ex.id + ': SVG não está em 1:1');
+        ok(svg.includes(`width="${pl.W}mm" height="${pl.H}mm"`) && svg.includes(`viewBox="0 0 ${pl.W} ${pl.H}"`), ex.id + ': SVG não está em 1:1');
     }
 });
 teste('Placa perfurada: fonte contínua no borne do canto e redes nas faixas; ESP32 com fileiras a 0,9" ou 1,0"', () => {
@@ -1325,6 +1325,7 @@ let passou = 0;
 const SEN = require('../js/sensores.js');
 const ATU = require('../js/atuadores.js');
 const SOL = require('../js/solenoide.js');
+const CV = require('../js/conversores.js');
 /** Sensor alimentado: pino 0 na fonte (direto, ou por Rserie em sensores de 2 fios), último no terra, pinos do meio em aberto. */
 function sensorCirc(modelo, x, Vs, opc = {}) {
     const D = Comp.DEFS.sensor, el = { tipo: 'sensor', pos: [400, 0], rot: 0, props: Object.assign({}, D.props, { modelo, x: String(x) }, opc.props || {}) };
@@ -1713,6 +1714,56 @@ teste('Folhas de projeto (PDF A4): todas as folhas, índice com links, assinatur
     ok(bz.length < r3.bytes.length / 2 && /FlateDecode/.test(Buffer.from(bz).toString('latin1')), `comprimido ${bz.length} de ${r3.bytes.length}`);
 });
 
+/** Fonte → conversor CC-CC → resistor de carga. */
+function circDcdc(Vin, props, Rl) {
+    const d = { tipo: 'dcdc', pos: [0, 0], rot: 0, props: Object.assign({}, Comp.DEFS.dcdc.props, props) }, p = Comp.pinos(d);
+    return comIds([{ tipo: 'fonteV', p: [[p[1][0] - 64, p[1][1]], [p[0][0] - 64, p[0][1]]], props: Object.assign({}, Comp.DEFS.fonteV.props, { V: String(Vin) }) },
+        { tipo: 'fio', p: [[p[0][0] - 64, p[0][1]], p[0]], props: {} }, { tipo: 'fio', p: [[p[1][0] - 64, p[1][1]], p[1]], props: {} },
+        d, { tipo: 'resistor', p: [p[2], p[3]], props: { R: String(Rl) } }, { tipo: 'terra', pos: p[1], rot: 0, props: {} }]);
+}
+function rodaDcdc(Vin, props, Rl, T = 0.02) {
+    const els = circDcdc(Vin, props, Rl), net = Circuito.construir(els, null), m = new Motor(net), id = els[3].id;
+    for (let t = 0; t < T; t += 1e-5) m.passo(1e-5);
+    const p = net.pinos[id], vo = m.v(p[2]) - m.v(p[3]);
+    return { vo, io: vo / Rl, iin: Math.abs(m.prim(net.primDe[els[0].id]).i || 0), els };
+}
+
+teste('Conversor CC-CC: abaixador regula, entra em queda, limita corrente e desliga no UVLO; elevador eleva e deixa passar a entrada; Pin = Pout/η', () => {
+    let r = rodaDcdc(12, { modelo: 'LM2596', Vout: '5' }, 10);
+    perto(r.vo, 5, 0.02, 'LM2596 5 V'); perto(r.iin, r.vo * r.io / (0.85 * 12) + 0.005, 0.01, 'corrente de entrada pela energia');
+    perto(rodaDcdc(6, { modelo: 'LM2596', Vout: '5' }, 10).vo, 4.5, 0.02, 'queda (Vin − 1,5 V)');
+    perto(rodaDcdc(12, { modelo: 'LM2596', Vout: '5' }, 1).io, 3, 0.02, 'limite de 3 A');
+    ok(rodaDcdc(3, { modelo: 'LM2596', Vout: '5' }, 10).vo < 0.05, 'UVLO');
+    perto(rodaDcdc(5, { modelo: 'XL6009', Vout: '12' }, 100).vo, 12, 0.02, 'XL6009 5 → 12 V');
+    perto(rodaDcdc(15, { modelo: 'XL6009', Vout: '12' }, 100).vo, 14.6, 0.03, 'elevador com entrada acima do ajuste: Vin − 0,4 V');
+    perto(rodaDcdc(14.4, { modelo: 'MP1584', Vout: '3.3' }, 10).vo, 3.3, 0.02, 'MP1584 3,3 V');
+    perto(rodaDcdc(12, { modelo: 'LM2596', Vout: '50' }, 100).vo, 10.5, 0.02, 'ajuste limitado à faixa do módulo e à queda');
+    const lim = require('../js/danos.js').limites({ tipo: 'dcdc', props: { modelo: 'LM2596' } });
+    ok(lim && lim.pares[0][2] === 45, 'entrada acima de 45 V queima o LM2596');
+});
+
+teste('Placa 10 × 15 com barramentos (34 × 54 furos) e conversor CC-CC como módulo de 4 furos', () => {
+    const t = PF_.TAMANHOS['10x15']; ok(t.N === 34 && t.M === 54 && t.barramentos, '10x15');
+    const ex = EXEMPLOS.find((e) => e.id === 'esp32-valvulas-12v'), els = comIds(ex.els, ex.ligar), L = lib();
+    const placa = PF_.montar(SC.achatar(els, L), L, { auto: true, tamanho: '10x15' }), v = PF_.verificar(placa);
+    ok(!v.curtos.length && !v.abertas.length, 'placa 10x15 sem curtos/abertas: ' + v.curtos.concat(v.abertas).join('; '));
+    ok(placa.N === 34 && placa.M === 54, 'furos da placa');
+    const cv = placa.pecas.find((p) => p.el && p.el.tipo === 'dcdc') || placa.pecas.find((p) => /^CV/.test(p.ref));
+    ok(cv && cv.peg.pads.length === 4 && cv.peg.pads[3].dx === 15 && cv.peg.pads[3].dy === 7, 'pegada do LM2596');
+});
+
+teste('Exemplo placa de válvulas: LM2596 dá 5 V à ESP32 e aos relés; uma válvula por vez', () => {
+    const ex = EXEMPLOS.find((e) => e.id === 'esp32-valvulas-12v'), els = comIds(ex.els, ex.ligar), net = Circuito.construir(els, lib()), m = new Motor(net), g = new MCU.Gerente();
+    g.sincronizar(els); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);
+    const sols = els.filter((e) => e.tipo === 'solenoide'), dc = els.find((e) => e.tipo === 'dcdc'), p = net.pinos[dc.id];
+    rodar(m, ex.passo, 0.3);
+    perto(m.v(p[2]) - m.v(p[3]), 5, 0.02, '5 V do conversor');
+    const x = () => sols.map((s) => m.prim(`X${s.id}.CX`).vant * 1000);
+    perto(x()[0], 4, 0.1, 'tanque aberto'); ok(x()[1] < 0.1 && x()[2] < 0.1, 'só uma');
+    rodar(m, ex.passo, 0.4); ok(x()[1] > 3.9 && x()[0] < 0.1, 'dreno depois');
+    ok(/Abrindo: dreno/.test(g.estado(els[0].id).serial), 'serial');
+});
+
 TESTES.forEach((t) => {
     try { t.f(); passou++; console.log('  ok  ' + t.nome); } catch (e) { console.log('FALHOU ' + t.nome + '\n      ' + e.message); }
 });
@@ -1789,6 +1840,17 @@ async function testesNgspice() {
                 const r = await An.rodar(sim, Circuito.exportarSpice(els, null, { analise: ['.tran 20u 1.2'], shunt: true }));
                 const w = r.data.find((d) => /\.w\)$/i.test(d.name)).values, k = Math.floor(w.length / 6);
                 perto(w.slice(-k).reduce((a, b) => a + b, 0) / k * 60 / (2 * Math.PI), esp, 40, JSON.stringify(props));
+            }
+        }],
+        ['ngspice: conversores CC-CC com as mesmas tensões e correntes do tempo real', async () => {
+            for (const [Vin, props, Rl] of [[12, { modelo: 'LM2596', Vout: '5' }, 10], [12, { modelo: 'LM2596', Vout: '5' }, 1], [5, { modelo: 'XL6009', Vout: '12' }, 100], [3.7, { modelo: 'MT3608', Vout: '12' }, 10]]) {
+                const rt = rodaDcdc(Vin, props, Rl);
+                const r = await An.rodar(sim, Circuito.exportarSpice(rt.els, null, { analise: ['.tran 10u 20m'], shunt: true }));
+                const nome = (k) => r.data.find((d) => d.name.toLowerCase() === k), vs = r.data.filter((d) => /^v\(/i.test(d.name));
+                const ult = (d) => d.values[d.values.length - 1];
+                const vo = Math.max(...vs.map(ult).filter((v) => v < Vin * 4));
+                ok(vs.some((d) => Math.abs(ult(d) - rt.vo) < 0.02 * Math.max(1, rt.vo)), `${props.modelo}: ngspice sem ${rt.vo.toFixed(3)} V (${vs.map((d) => d.name + '=' + ult(d).toFixed(3)).join(' ')})`);
+                void nome; void vo;
             }
         }],
         ['ngspice: solenoide fecha no mesmo tempo do tempo real (12 V e PWM 50 %)', async () => {

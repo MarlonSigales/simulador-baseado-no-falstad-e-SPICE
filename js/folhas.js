@@ -341,7 +341,13 @@
             f.esq.els.forEach((el) => { const c = caixaEl(el, lib); if (!c) return; refs.pos[f.esq.prefixo + el.id] = `${f.n}-${quadricula(f.enq.ox + (c[0] + c[2] / 2) * f.enq.e, f.enq.oy + (c[1] + c[3] / 2) * f.enq.e)}`; });
             if (f.esq.prefixo) refs.subFolha[f.esq.prefixo.slice(0, -1)] = f.n;
         });
-        plano.forEach((f) => { if (f.tipo === 'camada') { const e = Math.min(1, (AREA.w - 70) / (placa.W || 100), (AREA.h - 16) / (placa.H || 100)); f.escala = e === 1 ? '1:1' : `1:${(1 / e).toFixed(2).replace('.', ',')}`; } else if (f.tipo === 'esquema') f.escala = 'sem escala'; });
+        /** Escala da placa na folha: 1:1 se couber; se só couber girada 90°, gira; senão reduz. */
+        function escalaPlaca() {
+            const W0 = placa.W || 100, H0 = placa.H || 100, mw = AREA.w - 70, mh = AREA.h - 18;
+            const e0 = Math.min(1, mw / W0, mh / H0), e1 = Math.min(1, mw / H0, mh / W0), gira = e1 > e0 + 1e-9;
+            return { W0, H0, gira, e: gira ? e1 : e0 };
+        }
+        plano.forEach((f) => { if (f.tipo === 'camada') { const { e } = escalaPlaca(); f.escala = e === 1 ? '1:1' : `1:${(1 / e).toFixed(2).replace('.', ',')}`; } else if (f.tipo === 'esquema') f.escala = 'sem escala'; });
         // desenho
         plano.forEach((f) => {
             const pg = doc.pagina(P.A4.w, P.A4.h);
@@ -469,10 +475,11 @@
             g.strokeStyle = '#c5d3df'; g.lineWidth = 0.15; g.beginPath(); g.moveTo(AREA.x + 4 + colW, y0); g.lineTo(AREA.x + 4 + colW, AREA.y + AREA.h - 2); g.stroke();
         }
         function camada(g, f) {
-            const W = placa.W || 100, H = placa.H || 100, mw = AREA.w - 70, mh = AREA.h - 16;
-            const e = Math.min(1, mw / W, mh / H), x = AREA.x + 4, y = AREA.y + 12;
-            caixaTexto(g, f.titulo, AREA.x + 4, AREA.y + 7, mw, 4, { neg: true });
-            P.svg(g, PFm.svg(placa, Object.assign({ titulo: meta.titulo }, f.camada.op)), x, y, e);
+            const { W0, H0, gira, e } = escalaPlaca(), W = gira ? H0 : W0, H = gira ? W0 : H0, x = AREA.x + 4, y = AREA.y + 12, mw = AREA.w - 70;
+            caixaTexto(g, f.titulo + (gira ? ' (girada 90°)' : ''), AREA.x + 4, AREA.y + 7, mw, 4, { neg: true });
+            const svgTxt = PFm.svg(placa, Object.assign({ titulo: meta.titulo }, f.camada.op));
+            if (gira) { g.save(); g.translate(x, y + H * e); g.rotate(-Math.PI / 2); P.svg(g, svgTxt, 0, 0, e); g.restore(); }
+            else P.svg(g, svgTxt, x, y, e);
             // régua de 50 mm para conferir a impressão
             const ry = y + H * e + 4; g.strokeStyle = '#000'; g.lineWidth = 0.25; g.beginPath(); g.moveTo(x, ry); g.lineTo(x + 50 * e, ry); g.stroke();
             for (let i = 0; i <= 5; i++) { g.beginPath(); g.moveTo(x + i * 10 * e, ry - 1.2); g.lineTo(x + i * 10 * e, ry + 1.2); g.stroke(); }
@@ -482,6 +489,7 @@
             g.strokeStyle = CORES.escuro; g.lineWidth = 0.3; g.beginPath(); g.roundRect(lx, ly - 4, 60, 72, 2); g.stroke();
             [['Placa', placa.nome || ''], ['Tipo', placa.tipo === 'tiras' ? 'com tiras (stripboard)' : 'ilhas (perfurada)'], ['Furos', `${placa.N} × ${placa.M || placa.N} (passo 2,54 mm)`], ['Dimensões', `${W} × ${H} mm`], ['Peças', String(placa.pecas.length)],
                 ['Fios por cima', String((placa.trilhas || []).filter((t) => t.camada === 'top').length)], ['Jumpers', String((placa.jumpers || []).length)], ['Cortes', String((placa.cortes || []).length)], ['Lado', f.camada.op.lado === 'solda' ? 'solda (visto por baixo, espelhado)' : 'componentes (visto por cima)']]
+                .concat(gira ? [['Posição', 'girada 90° (linha 1 à esquerda)']] : [])
                 .forEach(([k, v]) => { caixaTexto(g, k, lx + 2, ly, 20, 2.4, { neg: true }); caixaTexto(g, v, lx + 22, ly, 36, 2.4); ly += 6.6; });
             const vf = placa.verificacao || PFm.verificar(placa);
             ly += 2; const okv = !vf.curtos.length && !vf.abertas.length;

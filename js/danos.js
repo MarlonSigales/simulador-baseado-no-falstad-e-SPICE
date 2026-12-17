@@ -99,6 +99,10 @@
                 if (sm.vmax) return { pares: [[0, 1, sm.vmax, 'tensão']], fonte: el.props.modelo };
                 return null;
             }
+            case 'dcdc': { // entrada acima do máximo absoluto do CI (folha de dados) queima o módulo
+                const md = C.DEFS.dcdc && C.DEFS.dcdc.MODELOS[p.modelo];
+                return md ? { pares: [[0, 1, md.vin[2], 'entrada IN+/IN−'], [2, 3, md.vout[1] * 1.15, 'saída OUT+/OUT−']], fonte: `${p.modelo}: máximo absoluto` } : null;
+            }
             case 'mcu': case 'arduino': return { saidas: [[null, 0.04, 'pino de E/S (máx. absoluto 40 mA)', 'PINO']], totalPinos: 0.2, fonte: 'microcontrolador' };
             default: return null;
         }

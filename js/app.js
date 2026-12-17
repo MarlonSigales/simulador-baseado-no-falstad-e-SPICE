@@ -145,7 +145,7 @@ void loop() {
 
         // ------------------------------------------------------------ circuito
         novoId(tipo) {
-            const letra = { fio: 'W', resistor: 'R', capacitor: 'C', indutor: 'L', chave: 'S', fonteV: 'V', trilho: 'V', fonteI: 'I', terra: 'GND', diodo: 'D', zener: 'DZ', led: 'LED', mcu: 'MCU', arduino: 'UNO', potenciometro: 'P', eletrolitico: 'C', chave2: 'S', transformador: 'T', lampada: 'LP', rele: 'K', amperimetro: 'AM', entradaLogica: 'IN', saidaLogica: 'OUT', rotuloNo: 'LBL', texto: 'TXT', porta_not: 'U', porta_and: 'U', porta_nand: 'U', porta_or: 'U', porta_nor: 'U', porta_xor: 'U', porta_xnor: 'U', npn: 'Q', pnp: 'Q', nmos: 'M', pmos: 'M', njfet: 'J', pjfet: 'J', ampop: 'U', caixa: 'X', voltimetro: 'VM', borne: 'CN', subcircuito: 'SC', porta: 'P', motorcc: 'MOT', servo: 'SV', passo: 'MP', solenoide: 'SOL' }[tipo] || 'E';
+            const letra = { fio: 'W', resistor: 'R', capacitor: 'C', indutor: 'L', chave: 'S', fonteV: 'V', trilho: 'V', fonteI: 'I', terra: 'GND', diodo: 'D', zener: 'DZ', led: 'LED', mcu: 'MCU', arduino: 'UNO', potenciometro: 'P', eletrolitico: 'C', chave2: 'S', transformador: 'T', lampada: 'LP', rele: 'K', amperimetro: 'AM', entradaLogica: 'IN', saidaLogica: 'OUT', rotuloNo: 'LBL', texto: 'TXT', porta_not: 'U', porta_and: 'U', porta_nand: 'U', porta_or: 'U', porta_nor: 'U', porta_xor: 'U', porta_xnor: 'U', npn: 'Q', pnp: 'Q', nmos: 'M', pmos: 'M', njfet: 'J', pjfet: 'J', ampop: 'U', caixa: 'X', voltimetro: 'VM', borne: 'CN', subcircuito: 'SC', porta: 'P', motorcc: 'MOT', servo: 'SV', passo: 'MP', solenoide: 'SOL', dcdc: 'CV' }[tipo] || 'E';
             let n = 1;
             const usados = new Set(this.ed.els.map((e) => e.id));
             while (usados.has(letra + n)) n++;
@@ -1462,6 +1462,7 @@ void loop() {
             if (!ex) return;
             this.antes();
             const els = Ex.comIds(ex.els, ex.ligar);
+            if (ex.placa && window.PerfuradaUI && window.Perfurada && window.Perfurada.TAMANHOS[ex.placa]) { window.PerfuradaUI.op.tamanho = ex.placa; const st = document.getElementById('pf-tamanho'); if (st) st.value = ex.placa; } // placa perfurada indicada pelo exemplo
             this.abrirDados({ els, dt: ex.passo, dtAuto: !!ex.passoAuto, oscTdiv: ex.oscTdiv, velocidade: ex.velocidade || '0.01', osc: (ex.osc || []).map((o) => ({ el: els[o.el].id, g: o.g })), oscN: 5, projeto: { titulo: ex.nome.split(':')[0].trim(), subtitulo: ex.nome.includes(':') ? ex.nome.slice(ex.nome.indexOf(':') + 1).trim() : undefined } });
             this.rodando = true; this.atualizarBotaoRodar();
             this.aviso(ex.dica);

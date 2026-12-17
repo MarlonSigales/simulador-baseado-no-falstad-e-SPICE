@@ -155,6 +155,14 @@ CIs também queimam por sobrecarga (corrente das saídas e potência do encapsul
   baixo carbono 1010/1018 (B_sat ≈ 1,6 T); fio esmaltado IEC 60317 grau 2. São estimativas: confirme em protótipo.
 - Exemplo: "Abrir exemplo…" → **Atuadores com ESP32**. Use a velocidade "Tempo real (1×)" para ver relés e motores.
 
+## Conversores CC-CC
+
+Módulos das lojas de eletrônica: LM2596, XL4015 e MP1584 (abaixadores) e XL6009 e MT3608 (elevadores), com 4 pinos
+(IN+, IN−, OUT+, OUT−). A saída é ajustada nas propriedades (o trimpot). Modelo médio (sem a ondulação de chaveamento):
+regula, cai quando a entrada é baixa (abaixador: Vin − queda mínima; abaixo da entrada mínima desliga), limita a corrente
+e puxa da entrada a potência da saída dividida pelo rendimento. Na placa perfurada vira um módulo de 4 furos nos cantos.
+Exemplo: "Placa de válvulas 12 V" (bateria, LM2596, ESP32 e 3 relés), na placa 10 × 15 com barramentos (34 × 54 furos).
+
 ## Folhas de projeto (PDF A4)
 
 "Folhas de projeto (PDF)" (na barra lateral e na janela da placa perfurada) gera a documentação do circuito em A4
@@ -227,6 +235,7 @@ js/subcircuitos-prontos.js subcircuitos das aulas de Eletrônica Embarcada para 
 js/kicad.js              exportação para o KiCad (esquemático hierárquico, placa, bibliotecas)
 js/pdf.js                gerador de PDF próprio (contexto 2D → PDF, SVG, assinaturas, compressão)
 js/folhas.js             folhas de projeto em PDF A4 (capa, índice, listas, esquemático, placa, assinaturas)
+js/conversores.js        conversores CC-CC em módulo (LM2596, XL4015, MP1584, XL6009, MT3608)
 js/sensores.js           blocos sensores (escala física → equação da folha de dados → subcircuito SPICE)
 js/exemplos-sensores.js  exemplos de sensores com ESP32 e condicionamento
 js/realce-c.js           realce de sintaxe do C/Arduino no editor de firmware

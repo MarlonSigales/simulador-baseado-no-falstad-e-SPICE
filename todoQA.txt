@@ -394,6 +394,23 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    verificação de montagem com o resultado da checagem automática. Dados pré-preenchidos (circuito, simulação, última
    exportação), editáveis e salvos com o circuito. Gerador de PDF próprio (js/pdf.js), comprimido (FlateDecode).
 
+122 [resolvido 17/12/2026] Placa 10 × 15 cm com barramentos (a "10-15" da foto): 34 × 54 furos contados na foto, 4 faixas
+   de cobre como na 10 × 10. A antiga 10 × 15 de 36 × 56 sem barramentos continua como "10x15s". Nas folhas de projeto,
+   placa que só cabe em 1:1 girada vai girada 90°.
+123 [resolvido 17/12/2026] Conversores CC-CC em módulo: LM2596, XL4015 e MP1584 (abaixadores), XL6009 e MT3608 (elevadores).
+   Modelo médio em SPICE padrão: regulação no ajuste do trimpot, queda mínima e UVLO (abaixador), passagem Vin − 0,4 V
+   (elevador), limite de corrente (elevador pela corrente da chave), Iin pela energia (Pout/η + Iq), capacitores do
+   módulo, partida suave. Queima com entrada acima do máximo absoluto. Pegada de módulo com 4 furos nos cantos.
+   Exemplo "Placa de válvulas 12 V" (bateria, LM2596 5 V, ESP32, 3 relés: tanque IO25, dreno IO32, lavagem IO33), como
+   a placa da foto, na 10 × 15.
+
+=== QA (17/12/2026, 37ª rodada)
+- 131 de 131 testes (novos: conversores no tempo real — regulação, queda, limite, UVLO, elevador, potência de entrada;
+  ngspice igual; placa 10 × 15 com o exemplo das válvulas sem curtos/abertas e pegada do LM2596; exemplo das válvulas
+  com firmware; todos os exemplos na placa indicada por cada um).
+- Playwright: exemplo abre com a placa 10 × 15 selecionada; placa montada 34 × 54; folhas de projeto com a placa girada
+  em 1:1.
+
 === QA (17/12/2026, 36ª rodada)
 - 127 de 127 testes (novo: folhas de projeto — todas as folhas, 4 campos de assinatura, links do índice, marcadores,
   ToUnicode, xref objeto a objeto, referência cruzada folha-quadrícula de peça de subcircuito, sem placa, firmware,
