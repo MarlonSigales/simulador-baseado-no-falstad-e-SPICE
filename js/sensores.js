@@ -135,7 +135,7 @@
             case 'V': {
                 const a = m.a(x, p), b = m.b(x, p);
                 L.push(`RQ P1 P3 ${n6(((m.vmin + m.vmax) / 2) / m.iq)}`);
-                L.push(`B1 N1 P3 V=if(V(P1,P3)>=${m.vmin},min(V(P1,P3),max(0,${n6(a)}*V(P1,P3)+${n6(b)})),0)`);
+                L.push(`B1 N1 P3 V=(V(P1,P3)>=${m.vmin})?min(V(P1,P3),max(0,${n6(a)}*V(P1,P3)+${n6(b)})):0`); // sem alimentação mínima, saída em 0
                 L.push('RO N1 P2 10');
                 break;
             }
@@ -158,7 +158,7 @@
             case 'custom': {
                 const ex = String(p.equacao || '0.01*x').replace(/\bx\b/g, `(${n6(x)})`).replace(/\bVS\b/g, 'V(P1,P3)');
                 if (p.tipoSaida === 'R') L.push(`B1 P1 P2 I=V(P1,P2)/max(1e-3,${ex})`);
-                else L.push(`RQ P1 P3 100k`, `B1 N1 P3 V=if(V(P1,P3)>=${num(p.vminCustom, 3)},${ex},0)`, 'RO N1 P2 10');
+                else L.push(`RQ P1 P3 100k`, `B1 N1 P3 V=(V(P1,P3)>=${num(p.vminCustom, 3)})?(${ex}):0`, 'RO N1 P2 10');
                 break;
             }
             default: break;

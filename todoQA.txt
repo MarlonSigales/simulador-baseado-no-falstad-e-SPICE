@@ -348,6 +348,21 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    chegava um fio por cima (ligação aberta); o furo da borda de um fio por cima não ficava reservado (curto com a trilha GND);
    fio por cima passava sobre pino de outra rede que já tinha trilha embaixo; no KiCad faltava via na ponta do fio por
    cima. Amp-op ganhou "alimentação na placa" (rótulos de V+ e V−).
+113 [resolvido 17/12/2026] LM555 quebrado: o flip-flop usava o dispositivo A do LTspice (SRFLOP, e sem .model), que o
+   ngspice não reconhece ("unknown device type: a") — as Análises SPICE e a netlist exportada com 555 não rodavam. Agora o
+   flip-flop é uma chave com histerese e os comparadores têm degrau suave (tanh), em SPICE padrão: 686 Hz esperados,
+   679 Hz no tempo real e 680 Hz no ngspice (RA 1k, RB 10k, 100 nF).
+114 [resolvido 17/12/2026] Tempo real com passo grande: a chave com histerese só trocava no fim do passo e o limiar era
+   ultrapassado (555 a 571 Hz com passo de 50 µs). Agora o passo em que uma chave vai comutar é refeito em metades (até 1/32):
+   675 Hz com 50 µs.
+115 [resolvido 17/12/2026] Sensores com saída em tensão exportavam if() (função do LTspice) e derrubavam o ngspice; viraram
+   ?:. A exportação também traduz if() e limit() escritos pelo usuário em fontes B.
+
+=== QA (17/12/2026, 32ª rodada)
+- 117 de 117 testes. Novo teste varre todos os componentes (105 variantes: cada modelo dos seletores, 47 sensores, 15
+  relés, 6 CIs) nos dois simuladores: tempo real sem NaN e convergindo, e ngspice sem erro. 555 no ngspice ~686 Hz e no
+  tempo real com passo de 50 µs.
+- Playwright: 555 astável com LED no navegador oscilando, sem erro no console.
 
 === QA (14/12/2026, 31ª rodada)
 - 114 de 114 testes (novos: os 16 exemplos de sensores pelo monitor serial; realce de sintaxe; textos com acento/vírgula/macro).

@@ -47,13 +47,20 @@ RQ VCC GND 7k
 R1 VCC CTRL 5k
 R2 CTRL N2 5k
 R3 N2 GND 5k
-BS NS GND V=((V(TRIG,GND)<V(N2,GND))&&(V(RESET,GND)>0.7))?1:0
-BR NR GND V=(((V(THR,GND)>V(CTRL,GND))&&(V(TRIG,GND)>V(N2,GND)))||(V(RESET,GND)<0.7))?1:0
-A1 NS NR 0 0 0 QB Q GND SRFLOP
-BO NOUT GND V=(V(Q,GND)>0.5)?(V(VCC,GND)-1.7):0.1
+* comparadores com degrau suave u(x) = 0,5·(1 + tanh(20·x)) (~0,1 V de transição): sem descontinuidade para o ngspice
+BS NS GND V=0.25*(1+tanh(20*(V(N2,GND)-V(TRIG,GND))))*(1+tanh(20*(V(RESET,GND)-0.7)))
+BR NR GND V=1-(1-0.25*(1+tanh(20*(V(THR,GND)-V(CTRL,GND))))*(1+tanh(20*(V(TRIG,GND)-V(N2,GND)))))*0.5*(1+tanh(20*(V(RESET,GND)-0.7)))
+* flip-flop SR: chave com histerese controlada por V(S) − V(R) (liga em +1, desliga em −1, guarda o estado em 0),
+* em SPICE padrão (funciona no motor em tempo real e no ngspice; o dispositivo A do LTspice não roda no ngspice)
+VH1 NH GND 1
+SQ NH Q NS NR SWSR
+RQL Q GND 1k
+BQB QB GND V=1-V(Q,GND)
+BO NOUT GND V=0.1+(V(VCC,GND)-1.8)*0.5*(1+tanh(20*(V(Q,GND)-0.5)))
 RO NOUT OUT 10
 S1 DIS GND QB GND SWDIS
 RQ VCC GND 1.7k
+.model SWSR SW(RON=1 ROFF=1G VT=0 VH=0.5)
 .model SWDIS SW(RON=10 ROFF=1G VT=0.5 VH=0.1)
 .ends LM555
 

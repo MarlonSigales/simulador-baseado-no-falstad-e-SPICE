@@ -1243,6 +1243,15 @@ teste('CIs das aulas: LM358, LM324, 555 astável, CD4066 e ULN2003/ULN2803', () 
     }, 20000, 2e-6);
     const bordas = []; let ant = 0; c.rodar((i, v) => { const o = v('OUT'); if (o > 4.5 && ant <= 4.5) bordas.push(i * 2e-6); ant = o; });
     const T = (bordas[bordas.length - 1] - bordas[1]) / (bordas.length - 2); perto(1 / T, 686, 30, '555 f');
+    // passo grande (50 µs, 1/29 do período): a comutação é localizada dentro do passo e a frequência não cai
+    c = simularCI('LM555', (P, T) => {
+        const g = (id, p) => ({ id, tipo: 'terra', pos: p, rot: 0, props: {} }), tr = P('TRIG'), ct = P('CTRL');
+        return [T('V1', P('VCC'), 9), T('V2', P('RESET'), 9), g('G1', P('GND')), { id: 'RA', tipo: 'resistor', p: [P('VCC'), P('DIS')], props: { R: '1k' } }, { id: 'RB', tipo: 'resistor', p: [P('DIS'), P('THR')], props: { R: '10k' } },
+            { id: 'W', tipo: 'fio', p: [P('THR'), tr], props: { R: '0' } }, { id: 'C1', tipo: 'capacitor', p: [tr, [tr[0] - 64, tr[1]]], props: { C: '100n' } }, g('G2', [tr[0] - 64, tr[1]]),
+            { id: 'C2', tipo: 'capacitor', p: [ct, [ct[0] - 64, ct[1] + 16]], props: { C: '10n' } }, g('G3', [ct[0] - 64, ct[1] + 16])];
+    }, 2000, 50e-6);
+    const b2 = []; ant = 0; c.rodar((i, v) => { const o = v('OUT'); if (o > 4.5 && ant <= 4.5) b2.push(c.m.t); ant = o; });
+    perto((b2.length - 2) / (b2[b2.length - 1] - b2[1]), 686, 20, '555 com passo de 50 µs');
     c = simularCI('CD4066', (P, T) => [T('V1', P('VDD'), 5), { id: 'G', tipo: 'terra', pos: P('VSS'), rot: 0, props: {} }, T('V2', P('A1'), 2), T('V3', P('C1'), 5), T('V4', P('A2'), 2), T('V5', P('C2'), 0),
         { id: 'R1', tipo: 'resistor', p: [P('B1'), [P('B1')[0] - 64, P('B1')[1]]], props: { R: '10k' } }, { id: 'G1', tipo: 'terra', pos: [P('B1')[0] - 64, P('B1')[1]], rot: 0, props: {} },
         { id: 'R2', tipo: 'resistor', p: [P('B2'), [P('B2')[0] - 64, P('B2')[1]]], props: { R: '10k' } }, { id: 'G2', tipo: 'terra', pos: [P('B2')[0] - 64, P('B2')[1]], rot: 0, props: {} }], 500, 1e-6);
@@ -1560,6 +1569,61 @@ async function testesNgspice() {
             const ss = An.saidas(els, lib()), out = An.valoresSaida(r, ss.find((x) => x.id === 'R5'));
             const i = r.data[0].values.findIndex((f) => Math.abs((f.real ?? f) - 1000) < 1);
             perto(Math.hypot(out[i].real, out[i].img), 3.7, 0.3);
+        }],
+        ['ngspice: 555 astável oscila em ~686 Hz (o flip-flop não usa mais o dispositivo A do LTspice)', async () => {
+            const L = lib(), box = { id: 'U1', tipo: 'caixa', pos: [0, 0], rot: 0, props: { modelo: 'LM555', simbolo: 'caixa' } };
+            const ps = Comp.pinos(box, L), nomes = L.subckt('LM555').pinos, P = (n) => ps[nomes.indexOf(n)];
+            const T = (id, p, V) => ({ id, tipo: 'trilho', pos: p, rot: 0, props: Object.assign({}, Comp.DEFS.trilho.props, { V: String(V) }) }), g = (id, p) => ({ id, tipo: 'terra', pos: p, rot: 0, props: {} }), tr = P('TRIG'), ct = P('CTRL');
+            const els = comIds([box, T('V1', P('VCC'), 9), T('V2', P('RESET'), 9), g('G1', P('GND')), { id: 'RA', tipo: 'resistor', p: [P('VCC'), P('DIS')], props: { R: '1k' } }, { id: 'RB', tipo: 'resistor', p: [P('DIS'), P('THR')], props: { R: '10k' } },
+                { id: 'W', tipo: 'fio', p: [P('THR'), tr], props: {} }, { id: 'C1', tipo: 'capacitor', p: [tr, [tr[0] - 64, tr[1]]], props: { C: '100n' } }, g('G2', [tr[0] - 64, tr[1]]),
+                { id: 'C2', tipo: 'capacitor', p: [ct, [ct[0] - 64, ct[1] + 16]], props: { C: '10n' } }, g('G3', [ct[0] - 64, ct[1] + 16])]);
+            const r = await An.rodar(sim, Circuito.exportarSpice(els, L, { analise: ['.tran 2u 10m'], shunt: true }));
+            const t = r.data[0].values, o = r.data.find((d) => d.name === 'v(n2)').values, b = []; // N2 = OUT (pino 3)
+            for (let i = 1; i < t.length; i++) if (o[i] > 4.5 && o[i - 1] <= 4.5) b.push(t[i]);
+            perto((b.length - 2) / (b[b.length - 1] - b[1]), 686, 25, 'f no ngspice');
+        }],
+        ['Todos os componentes (cada modelo dos seletores, sensores, relés e CIs) rodam no tempo real e no ngspice', async () => {
+            const L = lib(), pular = new Set(['fio', 'terra', 'rotuloNo', 'texto', 'externo', 'porta', 'subcircuito']);
+            const montar = (tipo, props) => {
+                const d = Comp.DEFS[tipo], el = d.bipolo ? { id: 'X1', tipo, p: [[0, 0], [0, 96]], props: Object.assign({}, d.props, props) } : { id: 'X1', tipo, pos: [0, 0], rot: 0, props: Object.assign({}, d.props, props) };
+                const ps = Comp.pinos(el, L), els = [el, { id: 'V9', tipo: 'trilho', pos: [-400, -400], rot: 0, props: Object.assign({}, Comp.DEFS.trilho.props, { V: '5' }) }];
+                ps.forEach((p, i) => { const q = [p[0] + (i ? 40 : -40) + i * 3, p[1] + 300 + i * 7]; els.push({ id: 'R' + i, tipo: 'resistor', p: [p, q], props: { R: i ? '10k' : '1k' } }); els.push(i ? { id: 'G' + i, tipo: 'terra', pos: q, rot: 0, props: {} } : { id: 'W0', tipo: 'fio', p: [q, [-400, -400]], props: {} }); });
+                els.push({ id: 'Gx', tipo: 'terra', pos: [-500, -400], rot: 0, props: {} }, { id: 'Rx', tipo: 'resistor', p: [[-500, -400], [-400, -400]], props: { R: '1meg' } });
+                return comIds(els);
+            };
+            const vars = [];
+            Object.entries(Comp.DEFS).forEach(([tipo, d]) => {
+                if (pular.has(tipo)) return;
+                vars.push([tipo, {}]);
+                const sel = (d.campos || []).find((c) => c.tipo === 'sel' && c.k === 'modelo');
+                if (sel) (typeof sel.op === 'function' ? sel.op(d.props) : sel.op).forEach(([v]) => { if (v !== d.props.modelo) vars.push([tipo, { modelo: v }]); });
+            });
+            ['LM358', 'LM324', 'LM555', 'CD4066', 'ULN2003', 'ULN2803'].forEach((m) => vars.push(['caixa', { modelo: m, simbolo: 'caixa' }]));
+            const ruins = [];
+            for (const [tipo, props] of vars) {
+                const nome = tipo + (props.modelo ? ':' + props.modelo : ''), els = montar(tipo, props);
+                try {
+                    const net = Circuito.construir(els, L), m = new Motor(net);
+                    for (let i = 0; i < 300; i++) m.passo(1e-5);
+                    for (let k = 0; k < net.nNos; k++) if (!isFinite(m.v(k))) throw new Error('NaN');
+                    if (m.naoConvergiu > 5) throw new Error('não convergiu');
+                } catch (e) { ruins.push(`${nome} (tempo real: ${e.message})`); }
+                if (['mcu', 'arduino'].includes(tipo)) continue; // firmware: só no tempo real
+                try {
+                    sim.setNetList(Circuito.exportarSpice(els, L, { analise: ['.tran 10u 1m'], shunt: true }));
+                    const raw = await sim.runSim(), inf = String(raw.info || '') + String(raw.errors || '');
+                    const m = inf.match(/.*(error|aborted|unknown device|can't find|too small|singular).*/i);
+                    if (m) ruins.push(`${nome} (ngspice: ${m[0].slice(0, 100)})`);
+                } catch (e) { ruins.push(`${nome} (ngspice: ${String(e.message || e).slice(0, 100)})`); }
+            }
+            ok(vars.length > 100, 'variantes: ' + vars.length);
+            ok(!ruins.length, ruins.join('; '));
+        }],
+        ['Exportação: if() e limit() do LTspice viram ?: e min/max para o ngspice', async () => {
+            const el = { id: 'S1', tipo: 'sensor', pos: [0, 0], rot: 0, props: Object.assign({}, Comp.DEFS.sensor.props, { modelo: 'PERSONALIZADO', equacao: 'if(x>50, limit(VS*0.01*x, 0, 4), 0.5)', x: '80' }) };
+            const txt = Circuito.exportarSpice(comIds([el]), lib(), { analise: ['.op'] });
+            ok(!/\bif\s*\(|\blimit\s*\(/i.test(txt), txt.split('\n').filter((l) => /^B/i.test(l.trim())).join(' | '));
+            ok(/\?\(min\(max\(/.test(txt) || /\?\(\(?min\(max\(/.test(txt) || /min\(max\(/.test(txt), 'limit traduzido');
         }],
         ['Fourier de uma senoide pura tem THD ≈ 0', async () => {
             const t = [], y = []; for (let i = 0; i <= 4000; i++) { t.push(i * 1e-6); y.push(Math.sin(2 * Math.PI * 1000 * i * 1e-6)); }

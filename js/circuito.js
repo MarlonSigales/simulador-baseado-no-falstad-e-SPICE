@@ -184,7 +184,7 @@
             subcktTexto(t) { if (!subTextos.includes(t)) subTextos.push(t); }
         };
         const subTextos = [];
-        const linhas = [`* ${opcoes.titulo || 'Circuito'} — exportado pelo Simulador de Circuitos (Falstad + SPICE), Marlon Sigales`];
+        let linhas = [`* ${opcoes.titulo || 'Circuito'} — exportado pelo Simulador de Circuitos (Falstad + SPICE), Marlon Sigales`];
         elementos.forEach((el0) => {
             const d = C.DEFS[el0.tipo];
             if (!d) return;
@@ -221,6 +221,25 @@
         if (opcoes.analise) linhas.push(...[].concat(opcoes.analise));
         else linhas.push(`.tran ${opcoes.passo || '10u'} ${opcoes.tempo || '10m'}`);
         linhas.push('.end');
+        // funções do LTspice que o ngspice não tem, em fontes B (expressões do usuário): if(a,b,c) → a?b:c; limit(x,a,b) → min(max(x,a),b)
+        const traduzir = (ex) => {
+            let mudou = true;
+            while (mudou) {
+                mudou = false;
+                ex = ex.replace(/\b(if|limit)\s*\(/i, (m0, f, pos) => {
+                    let n = 0, i = pos + m0.length, args = [], ini = i;
+                    for (; i < ex.length; i++) { const c = ex[i]; if (c === '(') n++; else if (c === ')') { if (n === 0) break; n--; } else if (c === ',' && n === 0) { args.push(ex.slice(ini, i)); ini = i + 1; } }
+                    args.push(ex.slice(ini, i));
+                    if (args.length !== 3) return m0;
+                    mudou = { fim: i, txt: f.toLowerCase() === 'if' ? `((${args[0]})?(${args[1]}):(${args[2]}))` : `min(max(${args[0]},${args[1]}),${args[2]})`, ini: pos };
+                    return m0;
+                });
+                if (mudou) ex = ex.slice(0, mudou.ini) + mudou.txt + ex.slice(mudou.fim + 1);
+            }
+            return ex;
+        };
+        linhas = linhas.join('\n').split('\n');
+        for (let k = 0; k < linhas.length; k++) if (/^\s*B/i.test(linhas[k]) && /\b(if|limit)\s*\(/i.test(linhas[k])) linhas[k] = traduzir(linhas[k]);
         // só ASCII: o ngspice (e o LTspice) se perdem com acentos, Ω, µ e travessão no netlist
         return linhas.join('\n').replace(/Ω/g, 'ohm').replace(/[µμ]/g, 'u').replace(/[—–]/g, '-').replace(/°/g, ' graus')
             .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x00-\x7F]/g, '?');

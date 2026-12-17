@@ -242,7 +242,8 @@
             const n = this.n;
             if (n === 0) { this.t = t1; return true; }
             let convergiu = false;
-            if (this.naoLineares) { if (!this.x0 || this.x0.length !== this.x.length) this.x0 = new Float64Array(this.x.length); this.x0.set(this.x); }
+            if (this.temSWH === undefined) this.temSWH = this.prims.some((p) => p.tipo === 'SWH');
+            if (this.naoLineares || this.temSWH) { if (!this.x0 || this.x0.length !== this.x.length) this.x0 = new Float64Array(this.x.length); this.x0.set(this.x); }
             for (let it = 0; it < (this.naoLineares ? MAX_ITER : 1); it++) {
                 this.montar(dt, t1, it);
                 const A = this.A, b = this.b;
@@ -282,6 +283,14 @@
                 return this.passo(dt / 2, prof + 1) && ok;
             }
             if (!convergiu) this.naoConvergiu++;
+            // chave com histerese (comparadores, 555, Schmitt) que vai comutar dentro deste passo: refaz em metades (até passo/32)
+            // para a comutação cair perto do instante certo; sem isso, com passo grande, o limiar é ultrapassado e a frequência cai
+            if (this.temSWH && prof < 5 && dt > 1e-9 && this.vaiComutar()) {
+                this.x.set(this.x0);
+                const ok = this.passo(dt / 2, prof + 1);
+                const ok2 = this.passo(dt / 2, prof + 1);
+                return ok && ok2;
+            }
             this.aceitar(dt, t1);
             this.t = t1;
             this.dtUlt = dt;
@@ -573,6 +582,17 @@
                     case 'M': e.i = e.idr; break;
                 }
             }
+        }
+
+        /** Alguma chave com histerese mudaria de estado com a solução atual (this.x)? */
+        vaiComutar() {
+            const N = this.nNos - 1;
+            for (const e of this.prims) {
+                if (e.tipo !== 'SWH') continue;
+                const vc = e.ctrl ? this.v(e.ctrl[0]) - this.v(e.ctrl[1]) : this.x[N + e.ramoRef];
+                if ((!e.ligado && vc > e.vt + e.vh) || (e.ligado && vc < e.vt - e.vh)) return true;
+            }
+            return false;
         }
 
         gChave(e) {
