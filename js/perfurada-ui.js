@@ -38,6 +38,7 @@
                             <span class="muted" id="pf-zoom-txt">100 %</span>
                         </div>
                         <div class="pf-modo-selo" aria-live="polite">Ferramenta: <b id="pf-modo-txt">↖ Mover</b></div>
+                        <div class="pf-alerta" id="pf-alerta" hidden></div>
                         <div class="pf-tela" id="pf-tela"></div>
                     </div>
                     <div class="pf-lado">
@@ -245,6 +246,18 @@
             $('#pf-zoom-txt').textContent = Math.round(this.zoom * 100) + ' %';
             this.app.atualizarDesfazer();
             this.mostrarFileiras();
+            // placa pequena: peças que não couberam ficam fora (sem ligação) — aviso no alto e sugestão de placa maior
+            const al = $('#pf-alerta'), fora = pl.naoCouberam || [];
+            if (fora.length) {
+                const atual = pl.N * pl.M, preciso = (pl.areaPecas || 0) * 1.7;
+                const cands = Object.values(PF.TAMANHOS).filter((t) => t.N * t.M > atual).sort((a, b) => a.N * a.M - b.N * b.M);
+                const barr = !!(PF.TAMANHOS[pl.tamanho] && PF.TAMANHOS[pl.tamanho].barramentos), mesmo = cands.filter((t) => t.barramentos === barr); // prefere o mesmo tipo (com/sem barramentos)
+                const sug = mesmo.find((t) => t.N * t.M >= preciso) || cands.find((t) => t.N * t.M >= preciso) || mesmo[mesmo.length - 1] || cands[cands.length - 1];
+                al.innerHTML = `<b>⚠ Placa pequena:</b> ${fora.length} peça(s) não couberam e ficaram fora da placa, sem ligação: <b>${fora.map(esc).join(', ')}</b>. `
+                    + (sug ? `<button type="button" class="btn btn-primary btn-sm" data-pf="usar-tamanho" data-t="${esc(sug.id)}">Usar ${esc(sug.nome)}</button> ` : '')
+                    + 'ou escolha outro tamanho, aproxime as peças e use "Posicionar de novo".';
+                al.hidden = false;
+            } else { al.hidden = true; al.innerHTML = ''; }
             // 1º aviso = verificação da placa (verde se ok, vermelho se houver curto ou ligação aberta)
             $('#pf-avisos').innerHTML = pl.avisos.map((a) => (/^✔/.test(a) ? `<li class="pf-verif ok">${esc(a)}</li>` : /^⚠ Verificação/.test(a) ? `<li class="pf-verif erro">${esc(a)}</li>` : `<li>⚠ ${esc(a)}</li>`)).join('');
             $('#pf-bom').innerHTML = PF.legendaHtml(pl, this.app.esforcos || {}, this.app.motor && this.app.motor.t, this.fs).replace('class="pf-legenda"', 'class="osc-tabela pf-legenda"') + `<h4 class="pf-sub">Posições</h4><table class="osc-tabela"><thead><tr><th>Ref.</th><th>Valor</th><th>Encapsulamento</th><th>Posição</th></tr></thead><tbody>
@@ -701,6 +714,12 @@
                 case 'modo-cortar': this.mudarModo('cortar'); break;
                 case 'livre-limpar': this.app.antes(); this.app.perfLivres = null; this.desenho = null; this.refazer(); break;
                 case 'auto': this.app.antes(); this.refazer(true); break;
+                case 'usar-tamanho': {
+                    const t = b.dataset.t; if (!PF.TAMANHOS[t]) break;
+                    this.op.tamanho = t; $('#pf-tamanho').value = t; if (this.mostrarPers) this.mostrarPers();
+                    try { localStorage.setItem('sim-perfurada', JSON.stringify(this.op)); } catch (e) { /* sem armazenamento */ }
+                    this.app.antes(); this.refazer(true); break;
+                }
                 case 'trilhas-auto': this.app.antes(); this.app.perfTrilhas = null; this.refazer(); break;
                 case 'nomes-auto': this.app.antes(); this.app.plano().forEach((e) => { e.perfRot = undefined; delete e.perfRot; }); this.refazer(); break;
                 case 'zoom-mais': this.mudarZoom(this.zoom * 1.25); break;

@@ -178,6 +178,23 @@ void loop() {
             if (el) { this.ed.selecionarSo(el); this.selecionou(el); } else this.selecionou(null);
             this.mostrarCaminho(); this.enquadrar();
         },
+        /**
+         * Desloca o grupo recém-posto (ainda não ligado a nada) até um lugar vazio do esquema, para não empilhar caixas
+         * umas sobre as outras: procura em anéis crescentes à direita/abaixo do ponto pedido.
+         */
+        lugarLivre(grupo) {
+            const ids = new Set(grupo.map((e) => e.id)), outros = this.ed.els.filter((e) => !ids.has(e.id) && e.tipo !== 'fio');
+            const cx = (e) => { try { return this.ed.caixa(e); } catch (err) { return null; } };
+            const caixas = outros.map(cx).filter(Boolean);
+            const bbox = () => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; grupo.forEach((e) => { const c = cx(e); if (!c) return; x0 = Math.min(x0, c[0]); y0 = Math.min(y0, c[1]); x1 = Math.max(x1, c[0] + c[2]); y1 = Math.max(y1, c[1] + c[3]); }); return [x0, y0, x1, y1]; };
+            const [gx0, gy0, gx1, gy1] = bbox(); if (!isFinite(gx0)) return;
+            const folga = 16, bate = (dx, dy) => caixas.some((c) => gx0 + dx < c[0] + c[2] + folga && gx1 + dx > c[0] - folga && gy0 + dy < c[1] + c[3] + folga && gy1 + dy > c[1] - folga);
+            if (!bate(0, 0)) return;
+            const G = C.GRADE * 4; // passos de 64 px
+            for (let r = 1; r < 40; r++) for (let i = 0; i <= r; i++) for (const [dx, dy] of [[r, i], [i, r], [-i, r], [r, -i]]) {
+                if (!bate(dx * G, dy * G)) { this.ed.deslocar(grupo, dx * G, dy * G); return; }
+            }
+        },
         /** "Colar" quando há algo copiado (funciona em qualquer nível: copie fora e cole dentro de um subcircuito, ou o contrário). */
         botaoColar() { return this.area && this.area.els.length ? `<div class="prop-botoes"><button type="button" class="btn btn-secondary btn-sm" data-acao="colar" title="Ctrl+V">📋 Colar (${this.area.els.length} copiado${this.area.els.length > 1 ? 's' : ''})</button></div>` : ''; },
         /** "Pôr dentro de…" com os subcircuitos deste nível (menos os escolhidos). */
@@ -247,9 +264,10 @@ void loop() {
                 const colocar = (item) => {
                     this.antes();
                     const el = SC.instanciar(item, pos, this.novoId('subcircuito'));
+                    this.lugarLivre([el]);
                     this.ed.els.push(el); this.ed.selecionarSo(el); this.selecionou(el); this.mudouTopologia();
                 };
-                const comp = (tipo, props) => { this.antes(); const el = this.novo(tipo, { pos, rot: 0 }); Object.assign(el.props, props); this.ed.selecionarSo(el); this.selecionou(el); this.mudouTopologia(); };
+                const comp = (tipo, props) => { this.antes(); const el = this.novo(tipo, { pos, rot: 0 }); Object.assign(el.props, props); this.lugarLivre([el]); this.ed.selecionarSo(el); this.selecionou(el); this.mudouTopologia(); };
                 if (b.dataset.nivelSair) this.sairSub(this.ed.caminho.length - 1);
                 else if (b.dataset.ci) comp('caixa', { modelo: b.dataset.ci, simbolo: 'caixa' });
                 else if (b.dataset.rele) comp('rele', { modelo: b.dataset.rele });
@@ -269,7 +287,7 @@ void loop() {
             else if (acao === 'salvar-atual') { const el = this.ed.subAberto(); if (el) this.salvarMeuSub(el); }
             else if (acao === 'colar') this.colar(pos);
             else if (acao === 'porta-entrada' || acao === 'porta-saida') this.novaPorta(acao === 'porta-saida' ? 'saida' : 'entrada', pos);
-            else if (acao === 'vazio') { this.antes(); const el = SC.instanciar({ nome: 'Subcircuito', interno: SC.vazio() }, pos, this.novoId('subcircuito')); this.ed.els.push(el); this.ed.selecionarSo(el); this.selecionou(el); this.mudouTopologia(); }
+            else if (acao === 'vazio') { this.antes(); const el = SC.instanciar({ nome: 'Subcircuito', interno: SC.vazio() }, pos, this.novoId('subcircuito')); this.lugarLivre([el]); this.ed.els.push(el); this.ed.selecionarSo(el); this.selecionou(el); this.mudouTopologia(); }
             else if (acao === 'agrupar') {
                 this.antes();
                 const ids = new Set(sel.map((e) => e.id));
@@ -1210,6 +1228,7 @@ void loop() {
                 let x0 = Infinity, y0 = Infinity; novos.forEach((e) => { const [x, y] = this.ed.caixa(e); x0 = Math.min(x0, x); y0 = Math.min(y0, y); });
                 const G = C.GRADE; this.ed.deslocar(novos, Math.round((pos[0] - x0) / G) * G, Math.round((pos[1] - y0) / G) * G);
             } else this.ed.deslocar(novos, d, d);
+            this.lugarLivre(novos);
             this.ed.sels = new Set(novos.map((e) => e.id)); this.ed.sel = novos.length === 1 ? novos[0].id : null;
             this.selecionou(this.ed.selecionado());
             this.mudouTopologia();

@@ -1760,6 +1760,14 @@ teste('Placa 10 × 15 com barramentos (34 × 54 furos) e conversor CC-CC como m�
     ok(cv && cv.peg.pads.length === 4 && cv.peg.pads[3].dx === 15 && cv.peg.pads[3].dy === 7, 'pegada do LM2596');
 });
 
+teste('Placa pequena: as peças que não cabem ficam listadas (para o aviso) e cabem na 10 × 15', () => {
+    const ex = EXEMPLOS.find((e) => e.id === 'esp32-valvulas-12v'), L = lib();
+    const p1 = PF_.montar(SC.achatar(comIds(ex.els, ex.ligar), L), L, { auto: true, tamanho: '10x10' });
+    ok(p1.naoCouberam.length > 0 && p1.areaPecas > 0, 'na 10x10 sobra peça: ' + p1.naoCouberam.join(','));
+    const p2 = PF_.montar(SC.achatar(comIds(ex.els, ex.ligar), L), L, { auto: true, tamanho: '10x15' });
+    ok(p2.naoCouberam.length === 0, 'na 10x15 cabe tudo');
+});
+
 teste('Exemplo placa de válvulas: LM2596 dá 5 V à ESP32 e aos relés; uma válvula por vez', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'esp32-valvulas-12v'), els = comIds(ex.els, ex.ligar), net = Circuito.construir(els, lib()), m = new Motor(net), g = new MCU.Gerente();
     g.sincronizar(els); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);

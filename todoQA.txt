@@ -437,6 +437,19 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    ou tira, arrastar um selecionado move o grupo, tocar no fundo limpa; a tela anda e o zoom é feito com dois dedos.
    Esc volta ao modo normal. Correção: começar um retângulo e pôr o segundo dedo não desfaz mais a última ação.
 
+130 [resolvido 18/12/2026] Subcircuitos (e CIs, relés, colados) entravam todos no mesmo ponto, empilhados (no celular o
+   menu abre sempre no meio da tela). Agora cada um procura um lugar vazio perto do ponto pedido, sem encostar no que já
+   existe.
+131 [resolvido 18/12/2026] Placa pequena: peças que não cabiam sumiam (só uma linha na lista de avisos, embaixo). Agora
+   aparece um alerta laranja acima da placa com as peças que ficaram fora e um botão para usar a menor placa maior que
+   comporte as peças (do mesmo tipo, com ou sem barramentos). No caso do exemplo das válvulas na 10 × 10, sugere a
+   10 × 15 com barramentos e, nela, cabe tudo.
+
+=== QA (18/12/2026, 42ª rodada)
+- 132 de 132 testes (novo: placa pequena lista as peças de fora; na 10 × 15 cabe tudo).
+- Playwright: 3 subcircuitos inseridos pelo botão da barra lateral ficam separados; alerta de placa pequena com o
+  botão "Usar 10 × 15 cm (com barramentos)" que, clicado, monta a placa sem peças de fora.
+
 === QA (18/12/2026, 41ª rodada)
 - 131 de 131 testes. Playwright com Pixel 7: botão de seleção liga o modo; retângulo por toque seleciona os 10
   componentes; tocar num selecionado tira, tocar de novo põe.

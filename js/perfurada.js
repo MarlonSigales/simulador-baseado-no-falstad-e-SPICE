@@ -654,7 +654,10 @@
             const pt = pecasSobreTrilhas({ trilhas: lig.trilhas, pecas });
             if (pt.size) avisos.push(`${pt.size} peça(s) com trilha passando por baixo (${[...pt].map((p) => p.ref).slice(0, 6).join(', ')}${pt.size > 6 ? '…' : ''}): a peça serve de ponte; desenho dela em cinza claro.`);
         }
-        const placa = { N, M, W: tam.w, H: tam.h, nome: tam.nome, tamanho: tam.id, tipo: tiras ? 'tiras' : 'ilhas', pecas, trilhas: lig.trilhas, jumpers: lig.jumpers, cortes: lig.cortes || [],
+        const naoCouberam = pecas.filter((pc) => pc.fora && pc.x === null && !pc.unido).map((pc) => pc.ref);
+        // área que as peças ocupam (furos): para sugerir uma placa maior quando alguma não cabe
+        const areaPecas = pecas.reduce((s2, pc) => { try { const e = extensao(pc.peg, 0); return s2 + (e.x1 - e.x0 + 1) * (e.y1 - e.y0 + 1); } catch (e) { return s2; } }, 0);
+        const placa = { N, M, W: tam.w, H: tam.h, nome: tam.nome, tamanho: tam.id, tipo: tiras ? 'tiras' : 'ilhas', pecas, naoCouberam, areaPecas, trilhas: lig.trilhas, jumpers: lig.jumpers, cortes: lig.cortes || [],
             avisos, redes: lig.redes, faixas, barras: lig.barras || [], pontes, barramentos: usaBarr, rotFaixa, nomesRede, ratsnest: lig.ratsnest || [], livre: !!opcoes.livre && !tiras };
         // verificação da placa (sempre): curtos e ligações abertas; o resultado vai no topo dos avisos
         const vf = placa.verificacao = verificar(placa);

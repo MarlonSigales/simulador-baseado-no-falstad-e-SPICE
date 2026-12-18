@@ -463,3 +463,5 @@ html[data-tema="escuro"] .queimado-box { background: #3a1a18; color: #ffb4ab; bo
 .dlg-pedir .pedir-campo input, .dlg-pedir .pedir-campo textarea { font: inherit; padding: 0.35rem 0.5rem; border: 1px solid #c3d0cd; border-radius: 6px; }
 .por-dentro { align-items: flex-end; }
 .por-dentro .campo { flex: 1 1 160px; margin: 0; }
+.pf-alerta { margin: 0 0 0.5rem; padding: 0.55rem 0.75rem; border-radius: 8px; background: #fff3e0; border: 1px solid #f0a35e; color: #7a3b00; font-size: 0.9rem; line-height: 1.5; }
+.pf-alerta .btn { margin: 0 0.2rem; }
