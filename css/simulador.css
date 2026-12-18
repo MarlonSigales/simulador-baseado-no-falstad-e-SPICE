@@ -465,3 +465,14 @@ html[data-tema="escuro"] .queimado-box { background: #3a1a18; color: #ffb4ab; bo
 .por-dentro .campo { flex: 1 1 160px; margin: 0; }
 .pf-alerta { margin: 0 0 0.5rem; padding: 0.55rem 0.75rem; border-radius: 8px; background: #fff3e0; border: 1px solid #f0a35e; color: #7a3b00; font-size: 0.9rem; line-height: 1.5; }
 .pf-alerta .btn { margin: 0 0.2rem; }
+.pf-bandeja { flex: 0 0 auto; max-height: 32vh; overflow: auto; margin: 0.6rem 0; padding: 0.5rem 0.7rem; border: 1px dashed #9fb6b1; border-radius: 10px; background: #f6faf9; }
+.pf-bandeja-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; }
+.pf-bandeja-botoes { display: inline-flex; flex-wrap: wrap; gap: 0.3rem; margin-left: auto; }
+.pf-bandeja-grupo h4 { margin: 0.6rem 0 0.2rem; font-size: 0.85rem; color: #085357; }
+.pf-bandeja-tipo { margin: 0.2rem 0 0.4rem 0.4rem; }
+.pf-bandeja-rot { font-size: 0.78rem; color: #50615f; }
+.pf-bandeja-itens { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.2rem; }
+.pf-bandeja-item { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; padding: 0.3rem 0.45rem; border: 1px solid #c3d0cd; border-radius: 8px; background: #fff; cursor: pointer; font: inherit; min-width: 56px; }
+.pf-bandeja-item span { font-weight: 700; font-size: 0.8rem; color: #1d2b2b; }
+.pf-bandeja-item small { font-size: 0.7rem; color: #50615f; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-bandeja-item.ativo { border-color: #085357; box-shadow: 0 0 0 2px #7ed3a6; background: #eaf7f0; }

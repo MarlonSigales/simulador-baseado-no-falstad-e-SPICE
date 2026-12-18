@@ -60,6 +60,8 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
   qual está ativa). Botão **⌨ Atalhos** (ou tecla ?) lista todas as teclas.
   No esquema, com o componente selecionado: **R/Tab** gira, **X** e **Y** espelham. A placa é **verificada sempre** (curtos e ligações abertas), com o resultado no topo dos avisos.
   A janela da placa ocupa a tela, tem **tela cheia** e **abre em nova aba** (as mudanças passam de uma aba para a outra).
+  Bandeja **Fora da placa** embaixo da placa: peças de fora agrupadas por subcircuito e por tipo; toque na peça e
+  depois num furo para colocar; "Tirar todas" para montar à mão, "Pôr as de fora sozinhas" para o automático.
 - **Modo escuro** (🌙 no topo), guardado no navegador. Imprime em 1:1 o lado dos componentes (top),
   o lado da solda espelhado e a lista de materiais; baixa os dois lados em SVG. As posições ficam salvas no circuito.
 - **Alta frequência (até 100 MHz):** passo de tempo `auto` (1/50 do período do sinal mais rápido), velocidades de 10 µs a 1 ns

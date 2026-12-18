@@ -445,6 +445,18 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    comporte as peças (do mesmo tipo, com ou sem barramentos). No caso do exemplo das válvulas na 10 × 10, sugere a
    10 × 15 com barramentos e, nela, cabe tudo.
 
+132 [resolvido 18/12/2026] Componentes fora da placa: a janela da placa tem agora, sempre, a bandeja "Fora da placa"
+   embaixo, com as peças agrupadas por subcircuito (Circuito principal, Subcircuito SC1...) e depois por tipo. Toque
+   numa peça da bandeja e depois num furo para colocá-la. "Tirar a selecionada"/"Tirar todas" mandam para a bandeja
+   (para montar à mão); "Pôr as de fora sozinhas" as coloca em lugares livres. A posição guardada no subcircuito
+   grava no componente de dentro (o refazer não apaga mais o acessor das cópias achatadas).
+
+=== QA (18/12/2026, 43ª rodada)
+- 133 de 133 testes (novo: peça guardada fica na bandeja, não vira aviso de placa pequena e volta ao limpar).
+- Playwright: exemplo das válvulas com SC1 (R3, Q3, D3, K3) na 10 × 15: "Tirar todas" leva 18 peças à bandeja em
+  2 grupos (Subcircuito SC1, Circuito principal); CV1 colocado por toque no furo (5,5); "Pôr as de fora sozinhas"
+  coloca as 17 restantes, sem peças de fora.
+
 === QA (18/12/2026, 42ª rodada)
 - 132 de 132 testes (novo: placa pequena lista as peças de fora; na 10 × 15 cabe tudo).
 - Playwright: 3 subcircuitos inseridos pelo botão da barra lateral ficam separados; alerta de placa pequena com o

@@ -560,7 +560,7 @@
             // num canto (el.perf.canto); as fontes contínuas sem posição guardada vão sozinhas para os cantos que sobrarem.
             const cabeNoCanto = (pc) => !pc.unido && pc.peg.borne && pc.peg.vias === 2 && pc.peg.k === 2 && pc.peg.pads.every((p) => p.rede) && pc.peg.pads[0].rede !== pc.peg.pads[1].rede;
             const pedidos = opcoes.auto ? [] : pecas.filter((pc) => pc.el.perf && pc.el.perf.canto && CANTOS[pc.el.perf.canto] && cabeNoCanto(pc));
-            const dc = pecas.filter((pc) => !pedidos.includes(pc) && (pc.el.tipo === 'fonteV' || pc.el.tipo === 'trilho') && pc.el.props.forma === 'dc' && cabeNoCanto(pc) && (opcoes.auto || !pc.el.perf || (pc.el.perf.x === undefined && !pc.el.perf.semCanto)));
+            const dc = pecas.filter((pc) => !pedidos.includes(pc) && (pc.el.tipo === 'fonteV' || pc.el.tipo === 'trilho') && pc.el.props.forma === 'dc' && cabeNoCanto(pc) && (opcoes.auto || !pc.el.perf || (pc.el.perf.x === undefined && !pc.el.perf.semCanto && !pc.el.perf.guardada)));
             dc.sort((a, b) => (b.peg.pads.some((p) => p.rede === 'GND') - a.peg.pads.some((p) => p.rede === 'GND')) || Math.abs(S.valor(b.el.props.V)) - Math.abs(S.valor(a.el.props.V)));
             const usados = new Set(), filas = [];
             pedidos.forEach((pc) => { if (!usados.has(pc.el.perf.canto)) { usados.add(pc.el.perf.canto); filas.push([pc.el.perf.canto, pc]); } });
@@ -591,6 +591,8 @@
                 rotFaixa[fMais] = txt(pm); rotFaixa[fMenos] = txt(pn);
             });
         }
+        // peças guardadas fora da placa (na bandeja, para pôr à mão): não entram no posicionamento nem no roteamento
+        if (!opcoes.auto) pecas.forEach((pc) => { const s = pc.el.perf; if (!pc.extra && !pc.canto && s && s.guardada) { pc.fora = true; pc.guardada = true; pc.x = null; pc.y = null; } });
         // posições guardadas (um borne arrastado para o barramento lateral fica lá)
         pecas.forEach((pc) => { const s = pc.el.perf; if (!pc.extra && s && s.x !== undefined && !opcoes.auto && !pc.canto) { pc.x = s.x; pc.y = s.y; pc.rot = s.rot || 0; } });
         // peças na face de baixo (lado da solda): pegada espelhada, desenho em azul
@@ -654,7 +656,7 @@
             const pt = pecasSobreTrilhas({ trilhas: lig.trilhas, pecas });
             if (pt.size) avisos.push(`${pt.size} peça(s) com trilha passando por baixo (${[...pt].map((p) => p.ref).slice(0, 6).join(', ')}${pt.size > 6 ? '…' : ''}): a peça serve de ponte; desenho dela em cinza claro.`);
         }
-        const naoCouberam = pecas.filter((pc) => pc.fora && pc.x === null && !pc.unido).map((pc) => pc.ref);
+        const naoCouberam = pecas.filter((pc) => pc.fora && pc.x === null && !pc.unido && !pc.guardada).map((pc) => pc.ref);
         // área que as peças ocupam (furos): para sugerir uma placa maior quando alguma não cabe
         const areaPecas = pecas.reduce((s2, pc) => { try { const e = extensao(pc.peg, 0); return s2 + (e.x1 - e.x0 + 1) * (e.y1 - e.y0 + 1); } catch (e) { return s2; } }, 0);
         const placa = { N, M, W: tam.w, H: tam.h, nome: tam.nome, tamanho: tam.id, tipo: tiras ? 'tiras' : 'ilhas', pecas, naoCouberam, areaPecas, trilhas: lig.trilhas, jumpers: lig.jumpers, cortes: lig.cortes || [],
@@ -829,7 +831,7 @@
     /** Posições automáticas: peças grandes primeiro; cada uma vai para o lugar livre mais perto dos pinos já postos da mesma rede. */
     function posicionar(pecas, N, M, avisos, tiras) {
         const area = (pc) => { const e = extensao(pc.peg, 0); return (e.x1 - e.x0 + 1) * (e.y1 - e.y0 + 1); };
-        const pend = pecas.filter((pc) => pc.x === null && !pc.unido).sort((a, b) => area(b) - area(a));
+        const pend = pecas.filter((pc) => pc.x === null && !pc.unido && !pc.guardada).sort((a, b) => area(b) - area(a));
         const fixas = pecas.filter((pc) => pc.x !== null);
         const postos = fixas.slice();
         pend.forEach((pc, idx) => {

@@ -40,6 +40,7 @@
                         <div class="pf-modo-selo" aria-live="polite">Ferramenta: <b id="pf-modo-txt">↖ Mover</b></div>
                         <div class="pf-alerta" id="pf-alerta" hidden></div>
                         <div class="pf-tela" id="pf-tela"></div>
+                        <section class="pf-bandeja" id="pf-bandeja" aria-label="Peças fora da placa"></section>
                     </div>
                     <div class="pf-lado">
                         <div class="pf-escolhas">
@@ -215,7 +216,9 @@
         },
         refazer(auto) {
             const els = this.app.plano(); // subcircuitos abertos: as peças de dentro também vão para a placa
-            const limpar = (k) => els.forEach((e) => { e[k] = undefined; delete e[k]; });
+            // peça de subcircuito: "perf" é um acessor que grava no componente de dentro; apagar o acessor faria as posições
+            // novas ficarem só na cópia (e se perderem). Então só limpa o valor.
+            const limpar = (k) => els.forEach((e) => { const d = Object.getOwnPropertyDescriptor(e, k); if (d && d.set) e[k] = undefined; else delete e[k]; });
             if (auto) limpar('perf');
             if (auto) this.app.perfTrilhas = null;
             if (auto) limpar('perfDesac');
@@ -258,6 +261,7 @@
                     + 'ou escolha outro tamanho, aproxime as peças e use "Posicionar de novo".';
                 al.hidden = false;
             } else { al.hidden = true; al.innerHTML = ''; }
+            this.desenharBandeja();
             // 1º aviso = verificação da placa (verde se ok, vermelho se houver curto ou ligação aberta)
             $('#pf-avisos').innerHTML = pl.avisos.map((a) => (/^✔/.test(a) ? `<li class="pf-verif ok">${esc(a)}</li>` : /^⚠ Verificação/.test(a) ? `<li class="pf-verif erro">${esc(a)}</li>` : `<li>⚠ ${esc(a)}</li>`)).join('');
             $('#pf-bom').innerHTML = PF.legendaHtml(pl, this.app.esforcos || {}, this.app.motor && this.app.motor.t, this.fs).replace('class="pf-legenda"', 'class="osc-tabela pf-legenda"') + `<h4 class="pf-sub">Posições</h4><table class="osc-tabela"><thead><tr><th>Ref.</th><th>Valor</th><th>Encapsulamento</th><th>Posição</th></tr></thead><tbody>
@@ -370,6 +374,15 @@
                 tela.setPointerCapture(ev.pointerId); return;
             }
             if (ev.button === 2) return; // botão direito: menu de contexto (apaga trilha no roteamento livre)
+            if (this.colocando) { // peça escolhida na bandeja: vai para o furo tocado
+                const [i, j] = this.furoDe(ev), pc = this.placa.pecas.find((p) => p.ref === this.colocando);
+                this.colocando = null;
+                if (pc && i >= 0 && j >= 0 && i < this.placa.N && j < this.placa.M) {
+                    this.app.antes(); pc.el.perf = { x: i, y: j, rot: 0 }; this.sel = pc.ref; this.refazer(false);
+                    this.app.aviso(`${pc.ref} posta na placa (arraste para ajustar; R gira).`);
+                } else { this.app.aviso('Toque dentro da placa para pôr a peça.'); this.desenhar(); }
+                return;
+            }
             if (this.livre && this.placa.tipo !== 'tiras') {
                 if (this.desenho) { this.cliqueDesenho(ev); return; }
                 const f = this.furoDe(ev), rede = this.redeEm(f), trEl = ev.target.closest('[data-tr]');
@@ -691,8 +704,49 @@
             this.guardarPos(pc, { x: ok[0], y: ok[1], rot });
             this.refazer();
         },
+        /** Mini desenho da pegada (furos e corpo), para a bandeja. */
+        miniPeg(pc) {
+            const pg = pc.peg, e = PF.extensao(pg, 0), x0 = e.x0 - 0.8, y0 = e.y0 - 0.8, w = e.x1 - e.x0 + 1.6, h = e.y1 - e.y0 + 1.6, k = 9;
+            const c = pg.corpo && pg.corpo.t === 'rect' ? `<rect x="${pg.corpo.x0}" y="${pg.corpo.y0}" width="${pg.corpo.x1 - pg.corpo.x0}" height="${pg.corpo.y1 - pg.corpo.y0}" rx="0.3" fill="#e6efec" stroke="#5b6b69" stroke-width="0.12"/>`
+                : pg.corpo && pg.corpo.t === 'circ' ? `<circle cx="${pg.corpo.cx}" cy="${pg.corpo.cy}" r="${pg.corpo.r}" fill="#e6efec" stroke="#5b6b69" stroke-width="0.12"/>` : '';
+            const pads = pg.pads.map((p) => `<circle cx="${p.dx}" cy="${p.dy}" r="0.32" fill="#c8742c" stroke="#7a4512" stroke-width="0.08"/>`).join('');
+            return `<svg viewBox="${x0} ${y0} ${w} ${h}" width="${Math.min(140, w * k).toFixed(0)}" height="${Math.min(90, h * k).toFixed(0)}" aria-hidden="true">${c}${pads}</svg>`;
+        },
+        /**
+         * Bandeja: as peças que estão fora da placa (as que não couberam e as guardadas), agrupadas pelo subcircuito e
+         * depois pelo tipo. Toque numa e depois no furo onde ela vai.
+         */
+        desenharBandeja() {
+            const bj = $('#pf-bandeja'), pl = this.placa; if (!bj) return;
+            const fora = pl.pecas.filter((pc) => (pc.guardada || (pc.fora && pc.x === null && !pc.unido && !pc.externo)) && !pc.extra);
+            const nomeSub = (ref) => { const i = ref.lastIndexOf('.'); return i > 0 ? `Subcircuito ${ref.slice(0, i)}` : 'Circuito principal'; };
+            const tipo = (pc) => { const d = window.Componentes.DEFS[pc.el.tipo]; return (d && (d.curto || d.nome)) || pc.el.tipo; };
+            const grupos = new Map();
+            fora.forEach((pc) => { const g = nomeSub(pc.ref), t = tipo(pc); if (!grupos.has(g)) grupos.set(g, new Map()); const gt = grupos.get(g); if (!gt.has(t)) gt.set(t, []); gt.get(t).push(pc); });
+            const ordG = [...grupos.keys()].sort((a, b) => (a === 'Circuito principal') - (b === 'Circuito principal') || a.localeCompare(b, 'pt', { numeric: true }));
+            let h = `<div class="pf-bandeja-topo"><b>Fora da placa</b> <span class="muted">${fora.length ? `${fora.length} peça(s): toque numa e depois no furo onde ela vai` : 'nenhuma peça'}</span>
+                <span class="pf-bandeja-botoes"><button type="button" class="btn btn-secondary btn-sm" data-pf="bandeja-guardar" title="Tira da placa a peça selecionada">⇥ Tirar a selecionada</button><button type="button" class="btn btn-secondary btn-sm" data-pf="bandeja-tudo" title="Todas as peças para fora, para montar à mão">⇥ Tirar todas</button>${fora.length ? '<button type="button" class="btn btn-secondary btn-sm" data-pf="bandeja-auto" title="As da bandeja vão para lugares livres da placa">⟳ Pôr as de fora sozinhas</button>' : ''}</span></div>`;
+            ordG.forEach((g) => {
+                h += `<div class="pf-bandeja-grupo"><h4>${esc(g)}</h4>`;
+                [...grupos.get(g).entries()].sort((a, b) => a[0].localeCompare(b[0], 'pt')).forEach(([t, lst]) => {
+                    h += `<div class="pf-bandeja-tipo"><span class="pf-bandeja-rot">${esc(t)} (${lst.length})</span><div class="pf-bandeja-itens">`
+                        + lst.sort((a, b) => a.ref.localeCompare(b.ref, 'pt', { numeric: true })).map((pc) => `<button type="button" class="pf-bandeja-item${this.colocando === pc.ref ? ' ativo' : ''}" data-pf="bandeja-escolher" data-ref="${esc(pc.ref)}" title="${esc(pc.peg.enc || '')}">${this.miniPeg(pc)}<span>${esc(pc.ref.slice(pc.ref.lastIndexOf('.') + 1))}</span><small>${esc(pc.peg.valor || '')}</small></button>`).join('')
+                        + '</div></div>';
+                });
+                h += '</div>';
+            });
+            bj.innerHTML = h;
+        },
         acao(a, b) {
             switch (a) {
+                case 'bandeja-escolher': this.colocando = this.colocando === b.dataset.ref ? null : b.dataset.ref; this.desenhar(); if (this.colocando) this.app.aviso(`Agora toque no furo da placa onde vai ${this.colocando}.`); break;
+                case 'bandeja-guardar': { // tira a peça selecionada da placa
+                    const pc = this.sel && this.placa.pecas.find((p) => p.ref === this.sel);
+                    if (!pc || pc.extra) { this.app.aviso('Selecione uma peça da placa (os capacitores de desacoplamento são automáticos).'); break; }
+                    this.app.antes(); pc.el.perf = { guardada: true }; this.sel = null; this.refazer(false); break;
+                }
+                case 'bandeja-tudo': this.app.antes(); this.placa.pecas.forEach((pc) => { if (!pc.extra && !pc.unido) pc.el.perf = { guardada: true }; }); this.sel = null; this.refazer(false); this.app.aviso('Todas as peças foram para fora da placa: toque numa e depois no furo onde ela vai.'); break;
+                case 'bandeja-auto': this.app.antes(); this.placa.pecas.forEach((pc) => { if (pc.guardada) pc.el.perf = undefined; }); /* acessor nas peças de subcircuito: não usar delete */ this.colocando = null; this.refazer(false); break;
                 case 'fechar': if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); $('#dlg-perfurada').close(); break;
                 case 'tela-cheia': {
                     const dl = $('#dlg-perfurada');

@@ -1768,6 +1768,20 @@ teste('Placa pequena: as peças que não cabem ficam listadas (para o aviso) e c
     ok(p2.naoCouberam.length === 0, 'na 10x15 cabe tudo');
 });
 
+teste('Bandeja: peça guardada fica fora da placa, não conta como "não coube" e volta sozinha ao limpar', () => {
+    const ex = EXEMPLOS.find((e) => e.id === 'esp32-valvulas-12v'), L = lib();
+    const els = SC.achatar(comIds(ex.els, ex.ligar), L);
+    const p0 = PF_.montar(els, L, { auto: true, tamanho: '10x15' });
+    p0.pecas.forEach((pc) => { if (!pc.extra && pc.x !== null && !pc.fora) pc.el.perf = pc.canto ? { canto: pc.canto } : { x: pc.x, y: pc.y, rot: pc.rot }; });
+    const r = els.find((e) => e.tipo === 'resistor'); r.perf = { guardada: true };
+    const p1 = PF_.montar(els, L, { auto: false, tamanho: '10x15' }), pr = p1.pecas.find((pc) => pc.el === r);
+    ok(pr && pr.fora && pr.guardada && pr.x === null, 'resistor na bandeja');
+    ok(!p1.naoCouberam.includes(pr.ref), 'guardada não vira aviso de placa pequena');
+    r.perf = undefined;
+    const p2 = PF_.montar(els, L, { auto: false, tamanho: '10x15' }), pr2 = p2.pecas.find((pc) => pc.el === r);
+    ok(pr2 && !pr2.fora && pr2.x !== null, 'voltou para a placa');
+});
+
 teste('Exemplo placa de válvulas: LM2596 dá 5 V à ESP32 e aos relés; uma válvula por vez', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'esp32-valvulas-12v'), els = comIds(ex.els, ex.ligar), net = Circuito.construir(els, lib()), m = new Motor(net), g = new MCU.Gerente();
     g.sincronizar(els); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);
