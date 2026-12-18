@@ -682,7 +682,7 @@
         // curtos por furo
         const em = new Map(), por = (x, y, rede, quem) => { const c = k(x, y); if (!em.has(c)) em.set(c, new Map()); if (!em.get(c).has(rede)) em.get(c).set(rede, quem); };
         pads.forEach((p) => por(p.x, p.y, p.rede, p.nome));
-        const furosDoFio = (t) => (t.camada === 'top' ? (t.manual ? t.pontos : [t.pontos[0], t.pontos[t.pontos.length - 1]]) : celulas(t.pontos));
+        const furosDoFio = (t) => (t.camada === 'top' ? (t.manual && !t.caminho ? t.pontos : [t.pontos[0], t.pontos[t.pontos.length - 1]]) : celulas(t.pontos));
         placa.trilhas.forEach((t) => furosDoFio(t).forEach(([x, y]) => por(x, y, t.rede, t.camada === 'top' ? 'fio por cima ' + t.rede : 'trilha ' + t.rede)));
         em.forEach((m, c) => { if (m.size > 1) curtos.push(`furo (${c.split(',').map((v) => +v + 1).join(', ')}): ${[...m.values()].join(' × ')}`); });
         if (placa.tipo === 'tiras') { // mesma tira sem corte
@@ -1226,10 +1226,12 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
             // fio por cima (jumper desenhado, lado dos componentes): só os furos das pontas e curvas contam
             const cima = todas.filter((l) => l && !Array.isArray(l) && l.camada === 'top'), linhas = todas.filter((l) => Array.isArray(l));
             cima.forEach((l) => {
-                const ok = l.pontos.every(([x, y]) => x >= 0 && y >= 0 && x < N && y < M && (dono[x][y] === null || dono[x][y] === rede || dono[x][y] === '~' + rede));
+                // caminho = fio por cima que veio do roteamento automático: as curvas são só o trajeto, ligam só as pontas
+                const pts = l.caminho ? [l.pontos[0], l.pontos[l.pontos.length - 1]] : l.pontos;
+                const ok = pts.every(([x, y]) => x >= 0 && y >= 0 && x < N && y < M && (dono[x][y] === null || dono[x][y] === rede || dono[x][y] === '~' + rede));
                 if (!ok) { if (avisos) avisos.push(`O fio por cima desenhado da rede ${rede} ficou com a ponta num furo ocupado e saiu: desenhe de novo.`); return; }
-                l.pontos.forEach(([x, y]) => { if (dono[x][y] === null) { dono[x][y] = rede; trilhaEm[x][y] = rede; } });
-                trilhas.push({ rede, pontos: l.pontos, manual: true, camada: 'top' });
+                pts.forEach(([x, y]) => { if (dono[x][y] === null) { dono[x][y] = rede; trilhaEm[x][y] = rede; } });
+                trilhas.push(Object.assign({ rede, pontos: l.pontos, manual: true, camada: 'top' }, l.caminho ? { caminho: true } : {}));
             });
             const cs = linhas.flatMap((l) => celulas(l));
             const ok = cs.every(([x, y]) => x >= 0 && y >= 0 && x < N && y < M && (dono[x][y] === null || dono[x][y] === rede || dono[x][y] === '~' + rede));
@@ -1294,7 +1296,7 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
     function ratsnest(padsPorRede, manuais, ladosDe, N, M, barras) {
         const linhas = [];
         Object.entries(padsPorRede).forEach(([rede, pads]) => {
-            const lados = ladosDe(rede), polis = (manuais && Array.isArray(manuais[rede]) ? manuais[rede] : []).map((l) => (Array.isArray(l) ? celulas(l) : l && l.pontos ? l.pontos.slice() : []));
+            const lados = ladosDe(rede), polis = (manuais && Array.isArray(manuais[rede]) ? manuais[rede] : []).map((l) => (Array.isArray(l) ? celulas(l) : l && l.pontos ? (l.caminho ? [l.pontos[0], l.pontos[l.pontos.length - 1]] : l.pontos.slice()) : []));
             if (pads.length + polis.length + lados.length < 2) return;
             // itens: pads, trilhas, faixas
             const itens = pads.map((p) => ({ pts: [p] })).concat(polis.map((cs) => ({ pts: cs })), lados.map((l) => ({ faixa: l, pts: [] })));
@@ -1580,6 +1582,8 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         if (opcoes.trechoSel) { // trecho de trilha selecionado (Delete apaga)
             const t = placa.trilhas[opcoes.trechoSel.tr], i = opcoes.trechoSel.seg;
             if (t && t.pontos[i]) { const a = t.pontos[i - 1], b = t.pontos[i]; L.push(`<line x1="${X(a[0]).toFixed(2)}" y1="${Y(a[1]).toFixed(2)}" x2="${X(b[0]).toFixed(2)}" y2="${Y(b[1]).toFixed(2)}" stroke="#00b8d4" stroke-width="1.3" stroke-linecap="round" opacity="0.8" pointer-events="none"/>`); }
+            const f = opcoes.trechoSel.f; // onde foi tocado: o corte sai no vão mais perto daqui
+            if (t && f && t.camada !== 'top') L.push(`<circle cx="${X(f[0]).toFixed(2)}" cy="${Y(f[1]).toFixed(2)}" r="0.7" fill="none" stroke="#c62828" stroke-width="0.3" pointer-events="none"/>`);
         }
         if (opcoes.desenho) { // trecho embaixo = verde; por cima (J) = laranja; vermelho = não pode
             const d = opcoes.desenho, linha = (pts, cor, larg, tr) => {

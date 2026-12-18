@@ -1782,6 +1782,28 @@ teste('Bandeja: peça guardada fica fora da placa, não conta como "não coube" 
     ok(pr2 && !pr2.fora && pr2.x !== null, 'voltou para a placa');
 });
 
+teste('Roteamento livre a partir da placa automática: as trilhas viram desenho (fio por cima mantém o trajeto) e nada abre', () => {
+    const ex = EXEMPLOS.find((e) => e.id === 'esp32-valvulas-12v'), L = lib(), els = SC.achatar(comIds(ex.els, ex.ligar), L);
+    const p0 = PF_.montar(els, L, { auto: true, tamanho: '10x15' });
+    p0.pecas.forEach((pc) => { if (!pc.extra && pc.x !== null && !pc.fora) pc.el.perf = pc.canto ? { canto: pc.canto } : { x: pc.x, y: pc.y, rot: pc.rot }; });
+    p0.pecas.forEach((pc) => { if (pc.extra && pc.x !== null) { const d = pc.extra.dono; d.perfDesac = Object.assign({}, d.perfDesac, { [pc.extra.chave]: { x: pc.x, y: pc.y, rot: pc.rot } }); } });
+    const man = {}, add = (r, l) => { (man[r] = man[r] || []).push(l); }; // mesma conversão de PerfuradaUI.ligarLivre
+    p0.trilhas.forEach((t) => (t.camada === 'top' ? add(t.rede, { pontos: t.pontos, camada: 'top', caminho: true }) : add(t.rede, PF_.simplificar(t.pontos))));
+    (p0.jumpers || []).forEach((j) => add(j.rede, { pontos: [j.de, j.para], camada: 'top' }));
+    const p1 = PF_.montar(els, L, { auto: false, tamanho: '10x15', livre: true, manuais: man }), v = PF_.verificar(p1);
+    ok(p1.trilhas.length === p0.trilhas.length, `trilhas ${p1.trilhas.length} de ${p0.trilhas.length}`);
+    ok(!p1.ratsnest.length, 'nenhuma ligação por fazer: ' + JSON.stringify(p1.ratsnest.slice(0, 2)));
+    ok(!v.curtos.length && !v.abertas.length, v.curtos.concat(v.abertas).join('; '));
+    ok(p1.trilhas.some((t) => t.camada === 'top' && t.caminho && t.pontos.length > 2) || !p0.trilhas.some((t) => t.camada === 'top'), 'fio por cima com o trajeto');
+    // corte de um vão: a rede fica aberta (1 linha amarela)
+    const r = Object.keys(man).find((k) => man[k].some((l) => Array.isArray(l) && l.length >= 2 && Math.abs(l[1][0] - l[0][0]) + Math.abs(l[1][1] - l[0][1]) >= 3));
+    const k = man[r].findIndex((l) => Array.isArray(l) && Math.abs(l[1][0] - l[0][0]) + Math.abs(l[1][1] - l[0][1]) >= 3), l = man[r][k];
+    const u = [Math.sign(l[1][0] - l[0][0]), Math.sign(l[1][1] - l[0][1])], P = [l[0][0] + u[0], l[0][1] + u[1]], Q = [P[0] + u[0], P[1] + u[1]];
+    man[r] = man[r].slice(0, k).concat([[l[0], P], [Q].concat(l.slice(1))], man[r].slice(k + 1));
+    const p2 = PF_.montar(els, L, { auto: false, tamanho: '10x15', livre: true, manuais: man });
+    ok(p2.ratsnest.length === 1 && p2.ratsnest[0].rede === r, 'corte abre a rede ' + r + ': ' + JSON.stringify(p2.ratsnest));
+});
+
 teste('Exemplo placa de válvulas: LM2596 dá 5 V à ESP32 e aos relés; uma válvula por vez', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'esp32-valvulas-12v'), els = comIds(ex.els, ex.ligar), net = Circuito.construir(els, lib()), m = new Motor(net), g = new MCU.Gerente();
     g.sincronizar(els); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);

@@ -39,6 +39,7 @@
                         </div>
                         <div class="pf-modo-selo" aria-live="polite">Ferramenta: <b id="pf-modo-txt">↖ Mover</b></div>
                         <div class="pf-alerta" id="pf-alerta" hidden></div>
+                        <div class="pf-trecho" id="pf-trecho" hidden></div>
                         <div class="pf-tela" id="pf-tela"></div>
                         <section class="pf-bandeja" id="pf-bandeja" aria-label="Peças fora da placa"></section>
                     </div>
@@ -105,7 +106,7 @@
                     const m = { s: 'mover', S: 'mover', m: 'mover', M: 'mover', v: 'mover', V: 'mover', t: 'trilha', T: 'trilha', c: 'cortar', C: 'cortar' }[k];
                     if (m) { ev.preventDefault(); this.mudarModo(m); return; }
                 }
-                if (!this.desenho && this.trechoSel && (k === 'Delete' || k === 'Backspace')) { ev.preventDefault(); const t = this.trechoSel; this.trechoSel = null; this.apagarTrecho(t.tr, t.seg); return; }
+                if (!this.desenho && this.trechoSel && (k === 'Delete' || k === 'Backspace')) { ev.preventDefault(); this.acaoTrecho('trecho'); return; }
                 if (!this.desenho && this.trechoSel && k === 'Escape') { ev.preventDefault(); this.engolirEsc = true; this.trechoSel = null; this.desenhar(); return; }
                 // Backspace sem nada selecionado: tesoura (✂ Cortar)
                 if (!this.desenho && k === 'Backspace' && this.livre) { ev.preventDefault(); this.mudarModo('cortar'); return; }
@@ -236,6 +237,19 @@
             this.app.guardar();
             this.desenhar();
         },
+        /** Barra do trecho selecionado: cortar só ali, apagar o trecho reto ou a trilha inteira. */
+        desenharTrecho() {
+            const b = $('#pf-trecho'); if (!b) return;
+            const s = this.trechoSel, t = s && this.placa.trilhas[s.tr];
+            if (!t) { b.hidden = true; b.innerHTML = ''; if (s) this.trechoSel = null; return; }
+            const cima = t.camada === 'top';
+            b.innerHTML = `<span>${cima ? 'Fio por cima' : 'Trilha'} da rede <b>${esc(t.rede)}</b>${t.manual && this.livre ? '' : ' (automática)'}</span>`
+                + (cima ? '' : '<button type="button" class="btn btn-primary btn-sm" data-pf="trecho-cortar" title="Tira só o pedaço entre os dois furos tocados">✂ Cortar aqui</button>')
+                + (cima ? '' : '<button type="button" class="btn btn-secondary btn-sm" data-pf="trecho-apagar" title="Apaga o trecho reto (entre duas curvas) — tecla Delete">Apagar trecho reto</button>')
+                + '<button type="button" class="btn btn-secondary btn-sm" data-pf="trecho-trilha">Apagar ' + (cima ? 'o fio' : 'a trilha inteira') + '</button>'
+                + '<button type="button" class="btn btn-secondary btn-sm" data-pf="trecho-fechar" title="Desmarcar (Esc)">✕</button>';
+            b.hidden = false;
+        },
         desenhar() {
             const pl = this.placa;
             // placa + camada por cima (linhas amarelas e trilha em desenho), que não inverte as cores no modo escuro
@@ -262,6 +276,7 @@
                 al.hidden = false;
             } else { al.hidden = true; al.innerHTML = ''; }
             this.desenharBandeja();
+            this.desenharTrecho();
             // 1º aviso = verificação da placa (verde se ok, vermelho se houver curto ou ligação aberta)
             $('#pf-avisos').innerHTML = pl.avisos.map((a) => (/^✔/.test(a) ? `<li class="pf-verif ok">${esc(a)}</li>` : /^⚠ Verificação/.test(a) ? `<li class="pf-verif erro">${esc(a)}</li>` : `<li>⚠ ${esc(a)}</li>`)).join('');
             $('#pf-bom').innerHTML = PF.legendaHtml(pl, this.app.esforcos || {}, this.app.motor && this.app.motor.t, this.fs).replace('class="pf-legenda"', 'class="osc-tabela pf-legenda"') + `<h4 class="pf-sub">Posições</h4><table class="osc-tabela"><thead><tr><th>Ref.</th><th>Valor</th><th>Encapsulamento</th><th>Posição</th></tr></thead><tbody>
@@ -272,10 +287,7 @@
          * vira o ícone da ferramenta e o botão dela fica marcado, para saber sempre o que está ativo.
          */
         mudarModo(m) {
-            if (m !== 'mover' && !this.app.perfLivre) {
-                this.app.antes(); this.app.perfLivre = true; this.refazer();
-                this.app.aviso('Roteamento livre ligado (as trilhas desenhadas à mão valem; as que faltam aparecem em amarelo).');
-            }
+            if (m !== 'mover' && !this.app.perfLivre) { this.app.antes(); this.ligarLivre(); }
             if (this.desenho && m !== 'trilha') { this.desenho = null; this.previaDesenho = null; }
             this.modo = m; this.trechoSel = null;
             this.marcarModo(); this.desenhar();
@@ -348,6 +360,14 @@
             const ls = pc.peg.larguras, i = ls.indexOf(pc.peg.largura);
             this.trocarFileiras(pc.ref, ls[(i + 1) % ls.length]);
         },
+        /** Posição do toque em furos, sem arredondar (para saber entre quais dois furos foi o corte). */
+        furoReal(ev) {
+            const svg = $('#pf-tela svg'), r = svg.getBoundingClientRect();
+            const pl = this.placa, { mx, my } = PF.margens(pl);
+            let x = ((ev.clientX - r.left) / r.width * pl.W - mx) / PF.PASSO;
+            if (this.lado === 'solda') x = pl.N - 1 - x;
+            return [x, ((ev.clientY - r.top) / r.height * pl.H - my) / PF.PASSO];
+        },
         furoDe(ev) {
             const svg = $('#pf-tela svg'), r = svg.getBoundingClientRect();
             const pl = this.placa, N = pl.N, { mx, my } = PF.margens(pl);
@@ -387,8 +407,8 @@
                 if (this.desenho) { this.cliqueDesenho(ev); return; }
                 const f = this.furoDe(ev), rede = this.redeEm(f), trEl = ev.target.closest('[data-tr]');
                 if (this.modo === 'cortar') { // ✂: clique num trecho apaga só ele
-                    if (trEl) this.apagarTrecho(+trEl.dataset.tr, +trEl.dataset.seg);
-                    else this.app.aviso('✂ Cortar: clique em cima de um trecho de trilha desenhada para apagá-lo.');
+                    if (trEl) this.cortarEm(+trEl.dataset.tr, this.furoReal(ev));
+                    else this.app.aviso('✂ Cortar: toque em cima de uma trilha; sai só o pedaço entre os dois furos tocados.');
                     return;
                 }
                 if (this.modo === 'trilha') { // ✏: clique num pino ou trilha já começa a desenhar (não arrasta peça)
@@ -397,12 +417,11 @@
                     return;
                 }
                 if (trEl) { // trilha: 1º clique seleciona o trecho (Delete apaga); clique de novo nele começa uma trilha dali
-                    const sel = { tr: +trEl.dataset.tr, seg: +trEl.dataset.seg };
+                    const sel = { tr: +trEl.dataset.tr, seg: +trEl.dataset.seg, f: this.furoReal(ev), rede: (this.placa.trilhas[+trEl.dataset.tr] || {}).rede };
                     const ja = this.trechoSel && this.trechoSel.tr === sel.tr && this.trechoSel.seg === sel.seg;
                     tela.setPointerCapture(ev.pointerId);
                     if (ja) return;
                     this.trechoSel = sel; this.desenhar();
-                    this.app.aviso('Trecho selecionado: Delete apaga só ele; Esc desmarca. Para desenhar, use ✏ Trilha (T).');
                     return;
                 }
                 if (this.trechoSel) { this.trechoSel = null; this.desenhar(); }
@@ -411,7 +430,7 @@
             const tr = ev.target.closest('[data-tr]');
             if (tr && this.placa.trilhas[+tr.dataset.tr].camada !== 'top') {
                 const t = this.placa.trilhas[+tr.dataset.tr], i = +tr.dataset.seg;
-                this.arrTr = { t, i, ini: this.furoDe(ev), hz: t.pontos[i - 1][1] === t.pontos[i][1], snap: this.app.estadoDesfazer() };
+                this.arrTr = { t, i, ti: +tr.dataset.tr, f: this.furoReal(ev), ini: this.furoDe(ev), hz: t.pontos[i - 1][1] === t.pontos[i][1], snap: this.app.estadoDesfazer() };
                 tela.setPointerCapture(ev.pointerId); return;
             }
             // nome (referência ou valor): arrastar escolhe a posição dele
@@ -543,7 +562,9 @@
         soltarTrilha() {
             const a = this.arrTr; this.arrTr = null;
             const pv = this.previa; this.previa = null;
-            if (!pv || !a.off) { this.desenhar(); return; }
+            if (!pv || !a.off) { // toque sem arrastar: seleciona o trecho (barra com Cortar aqui / Apagar)
+                this.trechoSel = { tr: a.ti, seg: a.i, f: a.f, rede: a.t.rede }; this.desenhar(); return;
+            }
             if (!pv.ok) { this.app.aviso('Aí a trilha passaria por um pino ou trilha de outra ligação.'); this.desenhar(); return; }
             this.app.antes(a.snap);
             // a rede passa a ter trilhas manuais: todas as dela, com o trecho mudado
@@ -560,7 +581,7 @@
                 if (pc.x === null || pc.fora) continue;
                 for (const p of pc.peg.pads) { const [dx, dy] = PF.girarPad(p.dx, p.dy, pc.rot); if (pc.x + dx === x && pc.y + dy === y) return p.rede || null; }
             }
-            for (const t of pl.trilhas) if ((t.camada === 'top' ? t.pontos : PF.celulas(t.pontos)).some((c) => c[0] === x && c[1] === y)) return t.rede;
+            for (const t of pl.trilhas) if ((t.camada === 'top' ? (t.caminho ? [t.pontos[0], t.pontos[t.pontos.length - 1]] : t.pontos) : PF.celulas(t.pontos)).some((c) => c[0] === x && c[1] === y)) return t.rede;
             return null;
         },
         /** Do último ponto fixado até o furo do mouse, reto, em qualquer direção (clique fixa o ponto). */
@@ -632,10 +653,90 @@
             this.app.perfLivres = man;
             this.refazer();
         },
+        /**
+         * Liga o roteamento livre mantendo as trilhas que já estão na placa (automáticas ou arrastadas): elas viram
+         * trilhas desenhadas, que dá para cortar e apagar. Se já havia desenho à mão guardado, ele é que vale.
+         */
+        ligarLivre() {
+            const pl = this.placa, tem = this.app.perfLivres && Object.keys(this.app.perfLivres).length;
+            if (!tem && pl && pl.tipo !== 'tiras') {
+                const man = {}, add = (r, l) => { (man[r] = man[r] || []).push(l); };
+                pl.trilhas.forEach((t) => {
+                    if (t.camada === 'top') add(t.rede, Object.assign({ pontos: t.pontos.map((q) => q.slice()), camada: 'top' }, !t.manual || t.caminho ? { caminho: true } : {}));
+                    else add(t.rede, PF.simplificar(t.pontos.map((q) => q.slice())));
+                });
+                (pl.jumpers || []).forEach((j) => { if (j.de && j.para && !j.fio) add(j.rede, { pontos: [j.de.slice(), j.para.slice()], camada: 'top' }); });
+                this.app.perfLivres = Object.keys(man).length ? man : null;
+            }
+            this.app.perfLivre = true; this.trechoSel = null;
+            this.refazer();
+            this.app.aviso(tem ? 'Roteamento livre ligado (vale o desenho à mão que já estava guardado).' : 'Roteamento livre ligado: as trilhas da placa continuam e agora dá para cortar e apagar pedaços.');
+        },
+        /** Trilha desenhada (índice e segmento) da rede que passa pelo ponto f (em furos); null se não houver. */
+        acharTrecho(rede, f) {
+            let melhor = null;
+            this.placa.trilhas.forEach((t, ti) => {
+                if (!t.manual || t.rede !== rede) return;
+                for (let i = 1; i < t.pontos.length; i++) {
+                    const d = this.distSeg(t.pontos[i - 1], t.pontos[i], f);
+                    if (d.dist < 0.75 && (!melhor || d.dist < melhor.dist)) melhor = { tr: ti, seg: i, dist: d.dist };
+                }
+            });
+            return melhor;
+        },
+        /** Distância do ponto f ao segmento a→b e a posição ao longo dele (0 = a, n = b, n = nº de vãos). */
+        distSeg(a, b, f) {
+            const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.max(Math.abs(dx), Math.abs(dy)) || 1, L2 = dx * dx + dy * dy || 1;
+            const u = Math.max(0, Math.min(1, ((f[0] - a[0]) * dx + (f[1] - a[1]) * dy) / L2));
+            return { dist: Math.hypot(a[0] + u * dx - f[0], a[1] + u * dy - f[1]), pos: u * n, n };
+        },
+        /**
+         * ✂ Corta a trilha só no vão entre os dois furos tocados (o resto fica, em dois pedaços). Fio por cima sai inteiro.
+         * Trilha automática: liga o roteamento livre antes (as trilhas atuais são mantidas) e corta a mesma posição.
+         */
+        cortarEm(ti, f) {
+            let t = this.placa.trilhas[ti];
+            if (!t) return;
+            if (!t.manual || !this.livre) {
+                const rede = t.rede; this.app.antes(); this.ligarLivre();
+                const a = this.acharTrecho(rede, f);
+                if (!a) { this.app.aviso('Não achei a trilha nesse ponto: toque bem em cima dela.'); return; }
+                ti = a.tr; t = this.placa.trilhas[ti];
+            } else this.app.antes();
+            if (t.camada === 'top') { this.apagarTrilha(t, true); return; }
+            let seg = 1, best = Infinity, pos = 0, n = 1;
+            for (let i = 1; i < t.pontos.length; i++) { const d = this.distSeg(t.pontos[i - 1], t.pontos[i], f); if (d.dist < best) { best = d.dist; seg = i; pos = d.pos; n = d.n; } }
+            const A = t.pontos[seg - 1], B = t.pontos[seg], ux = Math.sign(B[0] - A[0]), uy = Math.sign(B[1] - A[1]);
+            const k = Math.max(0, Math.min(n - 1, Math.floor(pos))), P = [A[0] + k * ux, A[1] + k * uy], Q = [A[0] + (k + 1) * ux, A[1] + (k + 1) * uy];
+            const igual = (p, q) => p[0] === q[0] && p[1] === q[1], limpa = (ps) => ps.filter((p, i) => !i || !igual(p, ps[i - 1]));
+            const a = limpa(t.pontos.slice(0, seg).concat([P])), b = limpa([Q].concat(t.pontos.slice(seg)));
+            const man = Object.assign({}, this.app.perfLivres || {}), alvo = JSON.stringify(t.pontos), lista = man[t.rede] || [];
+            const kk = lista.findIndex((l) => JSON.stringify(Array.isArray(l) ? l : l.pontos) === alvo);
+            if (kk < 0) return;
+            man[t.rede] = lista.slice(0, kk).concat([a, b].filter((p) => p.length >= 2), lista.slice(kk + 1));
+            if (!man[t.rede].length) delete man[t.rede];
+            this.app.perfLivres = man; this.trechoSel = null; this.refazer();
+            this.app.aviso(`Trilha cortada entre os furos (${P[0] + 1}, ${P[1] + 1}) e (${Q[0] + 1}, ${Q[1] + 1}).`);
+        },
+        /** Ações da barra do trecho selecionado (no celular não há tecla Delete). */
+        acaoTrecho(qual) {
+            const s = this.trechoSel; if (!s) return;
+            if (qual === 'cortar') { this.cortarEm(s.tr, s.f); return; }
+            let t = this.placa.trilhas[s.tr], seg = s.seg;
+            if (t && (!t.manual || !this.livre)) {
+                this.app.antes(); this.ligarLivre();
+                const a = this.acharTrecho(s.rede, s.f);
+                if (!a) { this.app.aviso('Não achei a trilha nesse ponto.'); return; }
+                t = this.placa.trilhas[a.tr]; seg = a.seg; s.tr = a.tr;
+            }
+            this.trechoSel = null;
+            if (qual === 'trecho') this.apagarTrecho(s.tr, seg); else this.apagarTrilha(t);
+        },
         /** Apaga só um trecho (entre duas curvas) de uma trilha desenhada: o resto fica, em um ou dois pedaços. */
         apagarTrecho(ti, seg) {
             const t = this.placa.trilhas[ti];
             if (!t || !t.manual) { this.app.aviso('Só dá para apagar trechos das trilhas desenhadas (roteamento livre).'); return; }
+            if (t.caminho) { this.apagarTrilha(t); return; } // fio por cima automático: liga só as pontas, sai inteiro
             const man = Object.assign({}, this.app.perfLivres || {}), alvo = JSON.stringify(t.pontos), lista = man[t.rede] || [];
             const k = lista.findIndex((l) => JSON.stringify(Array.isArray(l) ? l : l.pontos) === alvo);
             if (k < 0) return;
@@ -647,12 +748,13 @@
             this.app.perfLivres = man; this.trechoSel = null; this.refazer();
             this.app.aviso('Trecho apagado.');
         },
-        apagarTrilha(t) {
+        apagarTrilha(t, semAntes) {
             if (!t || !t.manual) return;
             const man = Object.assign({}, this.app.perfLivres || {}), alvo = JSON.stringify(t.pontos);
             man[t.rede] = (man[t.rede] || []).filter((l) => JSON.stringify(Array.isArray(l) ? l : l.pontos) !== alvo);
             if (!man[t.rede].length) delete man[t.rede];
-            this.app.antes(); this.app.perfLivres = man; this.refazer();
+            if (!semAntes) this.app.antes();
+            this.app.perfLivres = man; this.trechoSel = null; this.refazer();
             this.app.aviso('Trilha apagada.');
         },
         /** Placa sozinha numa aba nova (mesmo circuito; as mudanças passam de uma aba para a outra). */
@@ -756,9 +858,8 @@
                 }
                 case 'nova-aba': this.abrirNovaAba(); break;
                 case 'livre':
-                    this.app.antes(); this.app.perfLivre = !this.app.perfLivre; this.desenho = null;
-                    this.modo = this.app.perfLivre ? 'trilha' : 'mover';
-                    this.refazer();
+                    this.app.antes(); this.desenho = null;
+                    if (this.app.perfLivre) { this.app.perfLivre = false; this.modo = 'mover'; this.refazer(); } else { this.modo = 'trilha'; this.ligarLivre(); }
                     this.app.aviso(this.app.perfLivre ? 'Roteamento livre: linhas amarelas = ligações que faltam. Clique num pino e vá clicando até a próxima ilha; botão direito numa trilha apaga.' : 'Roteamento automático de volta.');
                     break;
                 case 'face': this.virarFace(); break;
@@ -766,6 +867,10 @@
                 case 'modo-mover': this.mudarModo('mover'); break;
                 case 'modo-trilha': this.mudarModo('trilha'); break;
                 case 'modo-cortar': this.mudarModo('cortar'); break;
+                case 'trecho-cortar': this.acaoTrecho('cortar'); break;
+                case 'trecho-apagar': this.acaoTrecho('trecho'); break;
+                case 'trecho-trilha': this.acaoTrecho('trilha'); break;
+                case 'trecho-fechar': this.trechoSel = null; this.desenhar(); break;
                 case 'livre-limpar': this.app.antes(); this.app.perfLivres = null; this.desenho = null; this.refazer(); break;
                 case 'auto': this.app.antes(); this.refazer(true); break;
                 case 'usar-tamanho': {

@@ -451,6 +451,20 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    (para montar à mão); "Pôr as de fora sozinhas" as coloca em lugares livres. A posição guardada no subcircuito
    grava no componente de dentro (o refazer não apaga mais o acessor das cópias achatadas).
 
+133 [resolvido 18/12/2026] Não dava para selecionar trilhas antigas e cortar só um pedaço: as automáticas sumiam ao
+   ligar o roteamento livre (Cortar/Trilha), a seleção só apagava com a tecla Delete (não há no celular) e o corte
+   tirava o trecho reto inteiro. Agora: ligar o roteamento livre mantém as trilhas da placa (viram desenho; fio por
+   cima mantém o trajeto e liga só as pontas); tocar numa trilha (automática ou desenhada) a seleciona e abre uma barra
+   com "Cortar aqui" (só o vão entre os dois furos tocados), "Apagar trecho reto", "Apagar a trilha inteira" e ✕;
+   a ferramenta ✂ também corta só o vão tocado. Um Desfazer volta tudo (conversão + corte).
+
+=== QA (18/12/2026, 44ª rodada)
+- 134 de 134 testes (novo: placa automática → roteamento livre sem ligação aberta nem curto; corte de um vão abre só
+  aquela rede).
+- Playwright (desktop e Pixel 7 por toque): toque na trilha automática N31 abre a barra; "Cortar aqui" liga o livre,
+  mantém as 47 trilhas e corta entre (11,17) e (12,17) (1 linha amarela); ✂ em outra trilha corta só o vão; Desfazer
+  volta. Fios por cima continuam com o trajeto.
+
 === QA (18/12/2026, 43ª rodada)
 - 133 de 133 testes (novo: peça guardada fica na bandeja, não vira aviso de placa pequena e volta ao limpar).
 - Playwright: exemplo das válvulas com SC1 (R3, Q3, D3, K3) na 10 × 15: "Tirar todas" leva 18 peças à bandeja em
