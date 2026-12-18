@@ -40,6 +40,8 @@ code { font-family: Consolas, monospace; font-size: 0.85em; background: var(--ve
 .sim-zoom { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; }
 .sim-zoom button { width: 32px; height: 32px; border-radius: 6px; border: 1px solid var(--borda); background: rgba(255,255,255,.92); color: var(--teal); font: 700 1rem/1 inherit; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .sim-zoom button:hover { background: var(--verde-claro); }
+.sim-zoom button.ativo { background: var(--teal); color: #fff; }
+.fab-selecao { display: none; }
 body.area-grande .sim-grade { grid-template-columns: 1fr; }
 body.area-grande .sim-direita { display: none; }
 body.area-grande .sim-tela { height: calc(100vh - 170px); }
@@ -274,6 +276,8 @@ button[data-acao="desfazer"]:disabled, button[data-acao="refazer"]:disabled { op
   body.movel .sim-tela-card { position: relative; }
   body.movel .sim-zoom { display: none; }
   body.movel .fab-componente { display: flex; position: absolute; right: 12px; bottom: 40px; width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--verde, #409580); color: #fff; font-size: 2rem; line-height: 1; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,.28); z-index: 5; }
+  body.movel .fab-selecao { display: flex; position: absolute; right: 16px; bottom: 102px; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--verde, #409580); background: #fff; color: var(--teal, #085357); align-items: center; justify-content: center; box-shadow: 0 3px 10px rgba(0,0,0,.22); z-index: 5; }
+  body.movel .fab-selecao.ativo { background: var(--teal, #085357); color: #fff; border-color: var(--teal, #085357); }
   body.movel .sim-direita, body.movel .sim-esquerda > .sim-osc-card { display: none; }
   body.movel .folha { display: flex; flex-direction: column; position: fixed; left: 0; right: 0; bottom: 0; height: var(--folha-h, 46vh); z-index: 40;
     background: #fff; border-radius: 16px 16px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.18); transition: height .18s ease; padding-bottom: env(safe-area-inset-bottom); }

@@ -205,7 +205,8 @@
                     }, 550);
                 }
                 if (this.toques.size === 2) { // dois dedos: pinça para zoom e arrastar a vista (desfaz o que o 1º dedo começou)
-                    if (this.arrasto && this.arrasto.tipo !== 'pan' && this.app.desfazer.length) this.app.voltar(this.app.desfazer, []);
+                    if (this.arrasto && this.arrasto.tipo === 'area') this.sels = new Set(this.arrasto.base); // retângulo começado: volta a seleção
+                    else if (this.arrasto && this.arrasto.tipo !== 'pan' && this.app.desfazer.length) this.app.voltar(this.app.desfazer, []);
                     const [[x1, y1], [x2, y2]] = [...this.toques.values()];
                     this.arrasto = { tipo: 'pinca', d: Math.hypot(x2 - x1, y2 - y1), cx: (x1 + x2) / 2, cy: (y1 + y2) / 2 };
                     return;
@@ -243,6 +244,13 @@
             if (h && h.tamanho) { this.app.antes(); this.selecionarSo(h.el); this.app.selecionou(h.el); this.arrasto = { tipo: 'tamanho', el: h.el, inicio: h.el.pos.slice(), moveu: false }; return; }
             if (h && h.ponta !== undefined) { this.app.antes(); this.selecionarSo(h.el); this.app.selecionou(h.el); this.arrasto = { tipo: 'ponta', el: h.el, ponta: h.ponta, moveu: false }; return; }
             if (h) {
+                if (this.modoArea && !ev.shiftKey) { // modo "Selecionar vários": toque põe na seleção; tocar de novo (sem arrastar) tira
+                    const jaEstava = this.sels.has(h.el.id);
+                    if (!jaEstava) { this.sels.add(h.el.id); this.sel = h.el.id; }
+                    this.app.selecionou(this.selecionado());
+                    this.arrasto = { tipo: 'mover', grupo: this.selecionados(), el: h.el, ultimo: gp, inicio: gp.slice(), moveu: false, snapshot: JSON.stringify(this.els), alternar: jaEstava };
+                    return;
+                }
                 if (ev.shiftKey) { // Shift+clique: põe/tira da seleção
                     if (this.sels.has(h.el.id)) this.sels.delete(h.el.id); else this.sels.add(h.el.id);
                     this.sel = this.sels.size ? [...this.sels].pop() : null;
@@ -257,7 +265,7 @@
             // modo "zoom por janela": o retângulo arrastado vira a vista
             if (this.zoomJanela) { this.arrasto = { tipo: 'janela', inicio: pt, atual: pt }; return; }
             // fundo: arrastar move a vista; Shift+arrastar seleciona por área (como o Shift do Falstad)
-            if (ev.shiftKey) { this.arrasto = { tipo: 'area', inicio: pt, atual: pt, base: new Set(this.sels) }; return; }
+            if (ev.shiftKey || this.modoArea) { this.arrasto = { tipo: 'area', inicio: pt, atual: pt, base: new Set(this.modoArea ? this.sels : this.sels) }; return; }
             this.selecionarSo(null); this.app.selecionou(null);
             this.arrasto = { tipo: 'pan', x: ev.clientX, y: ev.clientY, ox: this.vista.ox, oy: this.vista.oy };
         }
@@ -335,6 +343,7 @@
                 return;
             }
             if (a.tipo === 'area') {
+                if (this.modoArea && Math.hypot(a.atual[0] - a.inicio[0], a.atual[1] - a.inicio[1]) < 6) this.sels.clear(); // toque no fundo: limpa
                 this.sel = this.sels.size === 1 ? [...this.sels][0] : (this.sels.size ? [...this.sels].pop() : null);
                 this.app.selecionou(this.selecionado());
                 return;
@@ -342,6 +351,8 @@
             if (a.tipo === 'criar') {
                 if (!a.moveu) { a.el.p[1] = [a.inicio[0] + 4 * G, a.inicio[1]]; } // clique simples: tamanho padrão
                 this.selecionarSo(a.el); this.app.selecionou(a.el); this.app.mudouTopologia(); this.app.jogo('desenhar');
+            } else if (a.tipo === 'mover' && !a.moveu && !a.criado && this.modoArea) {
+                if (a.alternar) { this.sels.delete(a.el.id); this.sel = this.sels.size ? [...this.sels].pop() : null; this.app.selecionou(this.selecionado()); }
             } else if (a.tipo === 'mover' && !a.moveu && !a.criado) {
                 const d = C.DEFS[a.el.tipo];
                 if (d.clicavel) { this.app.antes(); d.clicar(a.el); this.app.mudouValor(a.el); }

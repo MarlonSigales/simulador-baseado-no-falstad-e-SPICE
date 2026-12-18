@@ -944,6 +944,7 @@ void loop() {
         montarMenu() {
             const nav = $('#sidebar-nav');
             const html = [`<span class="sidebar-grupo">Modo</span>
+                <button type="button" class="sidebar-link ferramenta" data-ferramenta="selecionar-area" title="Arrastar no fundo faz um retângulo de seleção; tocar num componente põe/tira da seleção (a tela anda com dois dedos)"><span class="sidebar-num">⬚</span>Selecionar vários <kbd>Shift</kbd></button>
                 <button type="button" class="sidebar-link ferramenta" data-ferramenta="selecionar"><span class="sidebar-num">↖</span>Selecionar e mover <kbd>Esc</kbd></button>`];
             C.GRUPOS.forEach((gr) => {
                 const itens = Object.entries(C.DEFS).filter(([, d]) => d.grupo === gr.id);
@@ -972,9 +973,13 @@ void loop() {
             sel.addEventListener('change', () => { if (sel.value) { this.abrirExemplo(sel.value); this.jogo('exemplo'); sel.value = ''; document.body.classList.remove('sidebar-aberta'); } });
         },
         escolherFerramenta(f) {
-            this.ed.ferramenta = f;
-            document.querySelectorAll('.ferramenta').forEach((b) => b.classList.toggle('ativa', b.dataset.ferramenta === f));
-            $('#modo').textContent = f === 'selecionar' ? 'Selecionar: arraste componentes, pontas e o fundo; clique na chave para abrir/fechar.'
+            const area = f === 'selecionar-area';
+            if (area) f = 'selecionar';
+            this.ed.ferramenta = f; this.ed.modoArea = area;
+            document.querySelectorAll('.ferramenta').forEach((b) => b.classList.toggle('ativa', b.dataset.ferramenta === (area ? 'selecionar-area' : f)));
+            document.querySelectorAll('[data-acao="modo-area"]').forEach((b) => b.classList.toggle('ativo', area));
+            $('#modo').textContent = area ? 'Selecionar vários: arraste no fundo para fazer um retângulo; toque/clique num componente para pôr ou tirar; arraste um selecionado para mover o grupo. A tela anda com dois dedos (ou a roda do mouse).'
+                : f === 'selecionar' ? 'Selecionar: arraste componentes, pontas e o fundo; clique na chave para abrir/fechar.'
                 : `${C.DEFS[f].nome}: ${C.DEFS[f].bipolo ? 'arraste na grade de uma ponta à outra.' : 'clique onde quer pôr.'} Esc volta a selecionar.`;
         },
 
@@ -1036,6 +1041,7 @@ void loop() {
                 case 'reiniciar': this.reiniciar(); break;
                 case 'trocar-queimado': { const el = this.ed.selecionado(); if (el) this.mudouValor(el); break; }
                 case 'zoom-mais': this.ed.zoom(1.25); break;
+                case 'modo-area': this.escolherFerramenta(this.ed.modoArea ? 'selecionar' : 'selecionar-area'); break;
                 case 'zoom-janela': this.ed.zoomJanela = !this.ed.zoomJanela; this.marcarZoomJanela(this.ed.zoomJanela); if (this.ed.zoomJanela) this.aviso('Arraste um retângulo no circuito: ele vira a vista (Esc cancela).'); break;
                 case 'zoom-100': { const r = this.ed.vista, cx = this.ed.w / 2, cy = this.ed.h / 2; r.ox = cx - (cx - r.ox) / r.z; r.oy = cy - (cy - r.oy) / r.z; r.z = 1; break; }
                 case 'zoom-menos': this.ed.zoom(0.8); break;

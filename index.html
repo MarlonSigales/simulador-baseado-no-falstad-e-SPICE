@@ -10,7 +10,7 @@
     <link rel="apple-touch-icon" href="img/icone-instagri-180.png">
     <script>try { var t = localStorage.getItem('simfs-tema'); if (t === 'escuro' || (!t && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.tema = 'escuro'; } catch (e) {}</script>
     <link rel="stylesheet" href="css/style.css?v=20261214e">
-    <link rel="stylesheet" href="css/simulador.css?v=20261217s">
+    <link rel="stylesheet" href="css/simulador.css?v=20261218a">
 </head>
 <body>
     <header class="topbar">
@@ -83,6 +83,7 @@
                                 <ul class="sim-avisos" id="avisos" hidden></ul>
                                 <p class="sim-modo" id="modo"></p>
                                 <div class="sim-zoom" aria-label="Zoom">
+                                    <button type="button" data-acao="modo-area" title="Selecionar vários: o arrasto no fundo faz retângulo de seleção (a tela anda com dois dedos)">⬚</button>
                                     <button type="button" data-acao="zoom-mais" title="Aproximar (+)">+</button>
                                     <button type="button" data-acao="zoom-menos" title="Afastar (−)">−</button>
                                     <button type="button" data-acao="zoom-janela" title="Zoom por janela (Shift+Z)">▭</button>
@@ -285,7 +286,7 @@
     <script src="js/realce-c.js?v=20261217e"></script>
     <script src="js/exemplos-sensores.js?v=20261217fy"></script>
     <script src="js/exemplos.js?v=20261217cxy"></script>
-    <script src="js/editor.js?v=20261214fmde"></script>
+    <script src="js/editor.js?v=20261214fmdea"></script>
     <script src="js/analises.js?v=20261214e"></script>
     <script src="js/analises-ui.js?v=20261214e"></script>
     <script src="js/perfurada.js?v=20261217cyr"></script>
@@ -296,8 +297,8 @@
     <script src="js/gamificacao.js?v=20261214e"></script>
     <script src="js/atalhos.js?v=20261214e"></script>
     <script src="js/colaboradores.js?v=20261214e"></script>
-    <script src="js/movel.js?v=20261214e"></script>
-    <script src="js/app.js?v=20261217krmndefghi"></script>
+    <script src="js/movel.js?v=20261214ea"></script>
+    <script src="js/app.js?v=20261217krmndefghia"></script>
 <div class="menu-sub" id="menu-sub" hidden role="menu"></div>
 </body>
 </html>

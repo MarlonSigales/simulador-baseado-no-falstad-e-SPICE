@@ -431,6 +431,16 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    (Colar também dentro de outro subcircuito), "Copiar este subcircuito" e "Colar aqui" no botão direito/toque longo.
    Com vários selecionados, o painel tem "Agrupar num subcircuito novo".
 
+129 [resolvido 18/12/2026] Selecionar vários no celular (o arrasto no fundo só movia a tela): modo "Selecionar vários"
+   na barra lateral (acima de "Selecionar e mover"), botão flutuante acima do "+" no celular e botão na coluna de zoom
+   no computador. Nele: arrastar no fundo faz o retângulo de seleção (soma ao que já estava), tocar num componente põe
+   ou tira, arrastar um selecionado move o grupo, tocar no fundo limpa; a tela anda e o zoom é feito com dois dedos.
+   Esc volta ao modo normal. Correção: começar um retângulo e pôr o segundo dedo não desfaz mais a última ação.
+
+=== QA (18/12/2026, 41ª rodada)
+- 131 de 131 testes. Playwright com Pixel 7: botão de seleção liga o modo; retângulo por toque seleciona os 10
+  componentes; tocar num selecionado tira, tocar de novo põe.
+
 === QA (17/12/2026, 40ª rodada)
 - 131 de 131 testes. Playwright: pôr dentro por arrasto (com pergunta) e por função, com redes sem nome (porta nova),
   com terra fora (terra dentro) e com pinos antigos já ligados (fios acompanham): corrente igual antes e depois;

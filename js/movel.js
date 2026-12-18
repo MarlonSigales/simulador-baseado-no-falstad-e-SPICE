@@ -48,6 +48,12 @@
             add.type = 'button'; add.className = 'fab-componente'; add.id = 'fab-componente'; add.setAttribute('aria-label', 'Pôr componente'); add.textContent = '+';
             add.addEventListener('click', () => { const t = $('.sidebar-toggle'); if (t) t.click(); });
             $('.sim-tela-card').appendChild(add);
+            // botão de seleção: liga o modo "Selecionar vários" (arrastar no fundo faz retângulo; a tela anda com dois dedos)
+            const selv = document.createElement('button');
+            selv.type = 'button'; selv.className = 'fab-selecao'; selv.dataset.acao = 'modo-area';
+            selv.setAttribute('aria-label', 'Selecionar vários'); selv.title = 'Selecionar vários: arraste no fundo para fazer um retângulo; toque nos componentes para pôr ou tirar. A tela anda com dois dedos.';
+            selv.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M21 19a2 2 0 0 1-2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h1"/><path d="M14 3h1"/><path d="M14 21h1"/><path d="M3 9v1"/><path d="M21 9v1"/><path d="M3 14v1"/><path d="M21 14v1"/></svg>';
+            $('.sim-tela-card').appendChild(selv);
             mq.addEventListener('change', () => this.aplicar());
             window.addEventListener('resize', () => this.medir());
             this.aplicar();
