@@ -487,6 +487,13 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    pino (trecho em L) e, ao voltar a peça, a trilha volta igual; (c) pontas que não chegam a nada: no automático saem
    sozinhas, no roteamento livre há o botão "✂ Tirar pontas soltas" (aparece só quando há alguma).
 
+138 [resolvido 23/12/2026] Ainda sobrava toco (print: pino na 1ª fileira com um tracinho até a faixa de cima). Duas
+   causas: (a) a regra nova do fio até o barramento valia também quando a ponta da trilha manual estava num pino ou em
+   outra trilha, criando um fio pino→faixa a mais: agora só ponta que não liga em mais nada ganha o fio; (b) arrastar e
+   voltar podia deixar um desvio de 1 furo de largura (sai para o lado e volta pelos furos vizinhos): limparTrajeto
+   agora procura o caminho mais curto pelos próprios furos (só passos retos; os de 45° existentes valem; empate mantém o
+   original) e tira o desvio, sem pular pino nem emenda com outra trilha da rede (desvio largo, de propósito, fica).
+
 === QA (18/12/2026, 44ª rodada)
 - 134 de 134 testes (novo: placa automática → roteamento livre sem ligação aberta nem curto; corte de um vão abre só
   aquela rede).
@@ -769,4 +776,8 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
   partes)"); 15 arrastes aleatórios de trecho e volta (seeds 5, 9, 11 livre; 7 automático), incluindo peças pegas no
   arraste → 0 pontas soltas; R1 movida 3 furos no livre: trilhas acompanham (0 linhas amarelas, sem abertas) e, de
   volta, perfLivres idêntico ao original; apêndice de teste → botão aparece, "1 ponta solta cortada".
+
+=== QA (23/12/2026, 49ª rodada)
+- 138 de 138 testes (limparTrajeto: toco de 1 furo sai; desvio largo, toco que passa num pino e escada reta ficam).
+- Playwright: 14 idas e voltas aleatórias no livre (seed 2): sem pontas soltas; trilhas presas na peça seguem; podar ok.
 

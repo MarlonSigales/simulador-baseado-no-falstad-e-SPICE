@@ -236,7 +236,7 @@
                 const m = this.app[ch]; if (!m) return;
                 let mudou = false; const n = {};
                 Object.entries(m).forEach(([r, ls]) => {
-                    n[r] = (Array.isArray(ls) ? ls : []).map((l) => { if (!Array.isArray(l)) return l; const c = PF.limparTrajeto(l); if (JSON.stringify(c) !== JSON.stringify(l)) mudou = true; return c; }).filter((l) => !Array.isArray(l) || l.length >= 2);
+                    n[r] = (Array.isArray(ls) ? ls : []).map((l) => { if (!Array.isArray(l)) return l; const c = PF.limparTrajeto(l, this.manterDe(r, l, ls)); if (JSON.stringify(c) !== JSON.stringify(l)) mudou = true; return c; }).filter((l) => !Array.isArray(l) || l.length >= 2);
                     if (n[r].length !== ls.length) mudou = true;
                 });
                 if (mudou) this.app[ch] = n;
@@ -675,6 +675,14 @@
             if (!silencioso) this.app.aviso(`${n} ponta(s) solta(s) cortada(s).`);
             return n;
         },
+        /** Furos que a limpeza de uma trilha não pode pular: pinos (de qualquer rede) e emendas com as outras trilhas da rede. */
+        manterDe(rede, linha, outras) {
+            const s = new Set(), k = (c) => c[0] + ',' + c[1];
+            const pl = this.placa;
+            if (pl) pl.pecas.forEach((pc) => { if (pc.x === null || pc.fora) return; pc.peg.pads.forEach((q) => { const [dx, dy] = PF.girarPad(q.dx, q.dy, pc.rot); s.add(k([pc.x + dx, pc.y + dy])); }); });
+            (outras || []).forEach((o) => { const pts = Array.isArray(o) ? o : o && o.pontos; if (!pts || pts === linha || JSON.stringify(pts) === JSON.stringify(linha)) return; (Array.isArray(o) ? PF.celulas(pts) : [pts[0], pts[pts.length - 1]]).forEach((c) => s.add(k(c))); });
+            return s;
+        },
         // ---------------------------------------------------------------- seleção em grupo (Shift)
         // Shift + clique numa peça ou trilha desenhada põe/tira do grupo; Shift + arrastar no fundo seleciona por retângulo.
         // Arrastar qualquer peça do grupo move tudo junto (peças e trilhas desenhadas), mantendo as distâncias.
@@ -768,7 +776,7 @@
             const ps = a.t.pontos, p0 = ps[a.i - 1], p1 = ps[a.i];
             const d = a.hz ? [0, off] : [off, 0];
             const q0 = [p0[0] + d[0], p0[1] + d[1]], q1 = [p1[0] + d[0], p1[1] + d[1]];
-            const novo = PF.limparTrajeto(ps.slice(0, a.i).concat([q0, q1], ps.slice(a.i))); // sem apêndices ao voltar o trecho
+            const novo = PF.limparTrajeto(ps.slice(0, a.i).concat([q0, q1], ps.slice(a.i)), this.manterDe(a.t.rede, ps, this.placa.trilhas.filter((t) => t.rede === a.t.rede && t.camada !== 'top').map((t) => t.pontos))); // sem apêndices
             a.novo = novo;
             this.previa = off ? { pontos: novo, ok: PF.trilhaValida(this.placa, a.t.rede, novo, a.t) } : null;
             this.desenhar();

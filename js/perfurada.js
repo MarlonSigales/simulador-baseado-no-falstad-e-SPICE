@@ -1266,6 +1266,10 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         trilhas.forEach((t) => {
             if (!t.manual || t.camada === 'top' || t.conflito) return;
             [t.pontos[0], t.pontos[t.pontos.length - 1]].forEach(([x, y]) => {
+                // só a ponta que não liga em mais nada (ia até a faixa): ponta num pino ou em outra trilha já está ligada,
+                // e um fio dali até a faixa seria um toco a mais
+                if (ehPad.has(x + ',' + y)) return;
+                if (trilhas.some((u) => u !== t && u.rede === t.rede && u.camada !== 'top' && celulas(u.pontos).some((c) => c[0] === x && c[1] === y))) return;
                 const lado = ladosDe(t.rede).find((l) => (l === 'cima' && y === 0) || (l === 'baixo' && y === M - 1) || (l === 'esq' && x === 0) || (l === 'dir' && x === N - 1));
                 if (lado && !barras.some((b) => b.furo[0] === x && b.furo[1] === y)) barras.push({ rede: t.rede, lado, furo: [x, y] });
             });
@@ -1401,14 +1405,41 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
      * para fora e de volta) e os laços, e deixa só os cantos. Trabalha furo a furo: se o caminho passa de novo num furo
      * por onde já passou, tudo entre as duas passagens sai.
      */
-    function limparTrajeto(pontos) {
+    function limparTrajeto(pontos, manter) {
         if (!pontos || pontos.length < 2) return pontos;
-        const out = [], pos = new Map();
+        const k = (c) => c[0] + ',' + c[1];
+        let out = [];
+        const pos = new Map();
         celulas(pontos).forEach((c) => {
-            const k = c[0] + ',' + c[1];
-            if (pos.has(k)) { const j = pos.get(k); out.splice(j + 1).forEach((q) => pos.delete(q[0] + ',' + q[1])); return; }
-            pos.set(k, out.length); out.push([c[0], c[1]]);
+            const q = k(c);
+            if (pos.has(q)) {
+                const j = pos.get(q), tira = out.slice(j + 1);
+                if (manter && tira.some((t) => manter.has(k(t)))) { pos.set(q, out.length); out.push([c[0], c[1]]); return; } // o laço passa num pino: fica
+                out.splice(j + 1); tira.forEach((t) => pos.delete(k(t))); return;
+            }
+            pos.set(q, out.length); out.push([c[0], c[1]]);
         });
+        if (out.length < 2) return out;
+        // "toco" de 1 furo de largura (a trilha sai para o lado e volta pelos furos vizinhos): caminho mais curto pelos
+        // próprios furos, só com passos retos entre vizinhos (os passos a 45° que já existiam continuam valendo). Com
+        // empate fica o trajeto original. Se o atalho deixar de fora um furo que precisa ficar (pino, emenda), não muda nada.
+        const idx = new Map(); out.forEach((c, i) => { if (!idx.has(k(c))) idx.set(k(c), i); });
+        const nV = out.length, viz = Array.from({ length: nV }, () => []);
+        for (let i = 1; i < nV; i++) { viz[i - 1].push([i, 1]); viz[i].push([i - 1, 1]); }
+        out.forEach((c, i) => [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { const j = idx.get(k([c[0] + dx, c[1] + dy])); if (j !== undefined && Math.abs(j - i) > 1) viz[i].push([j, 1.001]); }));
+        const dist = new Array(nV).fill(Infinity), ant = new Array(nV).fill(-1), feito = new Array(nV).fill(false); dist[0] = 0;
+        for (;;) {
+            let u = -1; for (let i = 0; i < nV; i++) if (!feito[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
+            if (u < 0 || u === nV - 1) break;
+            feito[u] = true;
+            viz[u].forEach(([v, w]) => { if (dist[u] + w < dist[v] - 1e-9) { dist[v] = dist[u] + w; ant[v] = u; } });
+        }
+        if (dist[nV - 1] < nV - 1 - 0.5) {
+            const cam = []; for (let v = nV - 1; v >= 0; v = ant[v]) { cam.push(out[v]); if (!v) break; }
+            cam.reverse();
+            const fica = new Set(cam.map(k));
+            if (!manter || !out.some((c) => !fica.has(k(c)) && manter.has(k(c)))) out = cam;
+        }
         return out.length < 2 ? out : simplificar(out);
     }
     function simplificar(c) {
