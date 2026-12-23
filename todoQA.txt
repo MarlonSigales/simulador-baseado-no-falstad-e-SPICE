@@ -471,6 +471,11 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    Ctrl + roda (opção "Roda = zoom" para o jeito do Falstad; potenciômetro muda com a roda só se selecionado);
    (11) no fio, a tensão mostrada (dica, painel e gráfico) é a do nó em relação ao GND, não a queda no fio (~0 V).
 
+135 [resolvido 23/12/2026] Não dava para mover trilha que passa embaixo de peça: o desenho da peça pegava o clique, e no
+   roteamento livre a trilha nem arrastava (só selecionava). Agora, em cima de uma peça, clicar bem na linha da trilha
+   (fora dos pinos) pega a trilha; no resto do corpo, ou com Alt, pega a peça. O cursor muda (↕/↔) em cima da trilha.
+   No roteamento livre a trilha desenhada também arrasta (soltar sem mover só seleciona, como antes).
+
 === QA (18/12/2026, 44ª rodada)
 - 134 de 134 testes (novo: placa automática → roteamento livre sem ligação aberta nem curto; corte de um vão abre só
   aquela rede).
@@ -736,4 +741,9 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
   arrastar move as duas 2 furos; Shift + retângulo pega R1, Q1, D1, D3 e 4 trilhas e move tudo 3 furos (trilhas que
   passam a cruzar outra ligação ficam vermelhas); Trilha: clique num pino de N33 deixa 2 pinos roxos; ✂ sobre a MCU1
   corta a trilha N34 que passa embaixo dela.
+
+=== QA (23/12/2026, 46ª rodada)
+- 136 de 136 testes. Playwright (válvulas, 10 × 15): trilha automática que passa embaixo da MCU1 arrastada 2 furos sem
+  mexer a MCU1; no roteamento livre, a trilha GND embaixo da MCU1 arrastada (perfLivres atualizado); cursor ↕ em cima
+  da trilha; arrastar a MCU1 por um ponto do corpo longe das trilhas ainda move a peça.
 

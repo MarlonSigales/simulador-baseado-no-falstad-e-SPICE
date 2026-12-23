@@ -24,6 +24,7 @@
             ['F', 'Passa a peça para a face de baixo e de volta (azul = embaixo)'],
             ['Delete / Backspace', 'Apaga o trecho selecionado'],
             ['Botão direito num trecho', 'Apaga só aquele trecho'],
+            ['Arrastar a linha da trilha', 'Desloca o trecho, também embaixo de peça (no corpo fora da trilha, ou com Alt, arrasta a peça)'],
             ['Shift + clique', 'Põe/tira a peça ou trilha desenhada do grupo'], ['Shift + arrastar no fundo', 'Seleciona por retângulo'],
             ['Arrastar uma peça do grupo', 'Move o grupo todo (peças e trilhas desenhadas); Esc desfaz o grupo'],
             ['Trilha em vermelho', 'Passa num furo de outra ligação (curto): mova a peça ou corte a trilha'],

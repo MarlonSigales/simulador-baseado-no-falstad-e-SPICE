@@ -193,7 +193,7 @@
                 if (!this.livre) return;
                 ev.preventDefault();
                 if (this.desenho) { this.terminarDesenho(); return; } // botão direito: para (fica o que já foi fixado)
-                const tr = ev.target.closest('[data-tr]');
+                const tr = this.trDe(ev);
                 if (tr) this.apagarTrecho(+tr.dataset.tr, +tr.dataset.seg); // só aquele pedaço
             });
             const reajustar = () => { if (d.open && this.placa) this.desenhar(); };
@@ -413,14 +413,14 @@
             }
             if (ev.shiftKey && !this.desenho && (!this.livre || this.modo === 'mover' || !this.modo)) { this.baixoShift(ev); return; }
             if (!ev.shiftKey && !this.desenho && this.temGrupo()) { // arrastar uma peça do grupo move o grupo todo
-                const g0 = ev.target.closest('[data-ref]'), tr0 = ev.target.closest('[data-tr]');
+                const g0 = ev.target.closest('[data-ref]'), tr0 = this.trDe(ev);
                 const noGrupo = (g0 && this.grupo.has(g0.dataset.ref)) || (tr0 && this.grupoTr.has(this.chaveTr(+tr0.dataset.tr)));
                 if (noGrupo && (!this.livre || this.modo === 'mover' || !this.modo)) { this.iniciarGrupo(ev); return; }
                 this.limparGrupo();
             }
             if (this.livre && this.placa.tipo !== 'tiras') {
                 if (this.desenho) { this.cliqueDesenho(ev); return; }
-                const f = this.furoDe(ev), rede = this.redeEm(f), trEl = ev.target.closest('[data-tr]');
+                const f = this.furoDe(ev), rede = this.redeEm(f), trEl = this.trDe(ev);
                 if (this.modo === 'cortar') { // ✂: corta só o vão tocado; vale também para trilha embaixo de peça (o desenho da peça fica por cima)
                     const fr = this.furoReal(ev), ti = trEl ? +trEl.dataset.tr : this.trilhaPerto(fr);
                     if (ti !== null) this.cortarEm(ti, fr);
@@ -438,13 +438,19 @@
                     const ja = this.trechoSel && this.trechoSel.tr === sel.tr && this.trechoSel.seg === sel.seg;
                     tela.setPointerCapture(ev.pointerId);
                     if (ja) return;
+                    const t = this.placa.trilhas[sel.tr];
+                    if (t && t.camada !== 'top' && t.pontos[sel.seg]) { // arrastar desloca o trecho; soltar sem mover só seleciona
+                        this.trechoSel = null;
+                        this.arrTr = { t, i: sel.seg, ti: sel.tr, f: sel.f, ini: f, hz: t.pontos[sel.seg - 1][1] === t.pontos[sel.seg][1], snap: this.app.estadoDesfazer() };
+                        return;
+                    }
                     this.trechoSel = sel; this.desenhar();
                     return;
                 }
                 if (this.trechoSel) { this.trechoSel = null; this.desenhar(); }
             }
             // trilha: arrastar desloca o trecho (para cima/baixo ou para os lados)
-            const tr = ev.target.closest('[data-tr]');
+            const tr = this.trDe(ev);
             if (tr && this.placa.trilhas[+tr.dataset.tr].camada !== 'top') {
                 const t = this.placa.trilhas[+tr.dataset.tr], i = +tr.dataset.seg;
                 this.arrTr = { t, i, ti: +tr.dataset.tr, f: this.furoReal(ev), ini: this.furoDe(ev), hz: t.pontos[i - 1][1] === t.pontos[i][1], snap: this.app.estadoDesfazer() };
@@ -492,7 +498,13 @@
                 return;
             }
             const a = this.arr;
-            if (!a) return;
+            if (!a) { // cursor: em cima de uma trilha que passa embaixo de peça, mostra que dá para arrastar a trilha
+                if (ev.buttons || !ev.target.closest || !ev.target.closest('[data-ref]')) return;
+                const h = this.trDe(ev), alvo = ev.target.closest('[data-ref]');
+                const t = h && h.sintetico && this.placa.trilhas[+h.dataset.tr], q = t && t.pontos[+h.dataset.seg], p0 = t && t.pontos[+h.dataset.seg - 1];
+                alvo.style.cursor = t ? (p0[1] === q[1] ? 'ns-resize' : 'ew-resize') : 'move';
+                return;
+            }
             const [i, j] = this.furoDe(ev), nx = a.x0 + i - a.ini[0], ny = a.y0 + j - a.ini[1];
             // borne de 2 vias com passo de 5,08 mm perto de um canto: encaixa nos 2 furos do canto
             const pc = a.pc, pl = this.placa;
@@ -571,7 +583,7 @@
         baixoShift(ev) {
             if (!this.grupo) this.limparGrupo();
             if (this.sel && !this.grupo.size) this.grupo.add(this.sel); // a peça que já estava selecionada entra no grupo
-            const g = ev.target.closest('[data-ref]'), tr = ev.target.closest('[data-tr]');
+            const g = ev.target.closest('[data-ref]'), tr = this.trDe(ev);
             if (tr && this.placa.trilhas[+tr.dataset.tr] && this.placa.trilhas[+tr.dataset.tr].manual) {
                 const k = this.chaveTr(+tr.dataset.tr); if (this.grupoTr.has(k)) this.grupoTr.delete(k); else this.grupoTr.add(k);
             } else if (g) {
@@ -665,6 +677,12 @@
             }
             if (!pv.ok) { this.app.aviso('Aí a trilha passaria por um pino ou trilha de outra ligação.'); this.desenhar(); return; }
             this.app.antes(a.snap);
+            if (this.livre) { // roteamento livre: troca só esta trilha desenhada pelo trajeto novo
+                const ml = Object.assign({}, this.app.perfLivres || {}), alvo = JSON.stringify(a.orig || a.t.pontos), lista = (ml[a.t.rede] || []).slice();
+                const k = lista.findIndex((l) => JSON.stringify(Array.isArray(l) ? l : l.pontos) === alvo);
+                if (k < 0) { this.app.aviso('Não achei essa trilha no desenho.'); this.desenhar(); return; }
+                lista[k] = a.novo; ml[a.t.rede] = lista; this.app.perfLivres = ml; this.refazer(); return;
+            }
             // a rede passa a ter trilhas manuais: todas as dela, com o trecho mudado
             const man = Object.assign({}, this.app.perfTrilhas || {});
             man[a.t.rede] = this.placa.trilhas.filter((t) => t.rede === a.t.rede).map((t) => (t === a.t ? a.novo : t.pontos));
@@ -769,6 +787,29 @@
             this.app.perfLivre = true; this.trechoSel = null;
             this.refazer();
             this.app.aviso(tem ? 'Roteamento livre ligado (vale o desenho à mão que já estava guardado).' : 'Roteamento livre ligado: as trilhas da placa continuam e agora dá para cortar e apagar pedaços.');
+        },
+        /**
+         * Trecho de trilha sob o ponteiro, mesmo embaixo de uma peça (o desenho da peça fica por cima e pegava o clique).
+         * Em cima de uma peça vale a trilha quando o clique é bem em cima da linha dela e fora dos furos dos pinos; no resto
+         * do corpo (e com Alt) continua pegando a peça. Devolve { dataset: { tr, seg } } como o elemento da trilha.
+         */
+        trDe(ev) {
+            const el = ev.target.closest && ev.target.closest('[data-tr]');
+            if (el) return el;
+            const g = ev.target.closest && ev.target.closest('[data-ref]');
+            if (!g || ev.altKey || !this.placa || !$('#pf-tela svg')) return null;
+            const f = this.furoReal(ev), pl = this.placa;
+            const pc = pl.pecas.find((p) => p.ref === g.dataset.ref);
+            if (pc && pc.peg.pads.some((q) => { const [dx, dy] = PF.girarPad(q.dx, q.dy, pc.rot); return Math.hypot(pc.x + dx - f[0], pc.y + dy - f[1]) < 0.45; })) return null; // no pino: é a peça
+            let melhor = null;
+            pl.trilhas.forEach((t, ti) => {
+                if (t.camada === 'top') return;
+                for (let i = 1; i < t.pontos.length; i++) {
+                    const d = this.distSeg(t.pontos[i - 1], t.pontos[i], f).dist;
+                    if (d < 0.32 && (!melhor || d < melhor.d)) melhor = { ti, i, d };
+                }
+            });
+            return melhor ? { dataset: { tr: String(melhor.ti), seg: String(melhor.i) }, sintetico: true } : null;
         },
         /** Índice da trilha (embaixo de preferência) que passa a menos de meio furo do ponto f, mesmo sob uma peça; null se nenhuma. */
         trilhaPerto(f) {
