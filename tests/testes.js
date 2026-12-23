@@ -1090,14 +1090,15 @@ teste('Face de baixo: pegada espelhada, desenho azul, corpo não bate com corpo 
     ok(!PF.cabe(rb, 5, 5, 0, p.N, occ, p.M), 'pino em cima de pino: não');
     ok(/^✔/.test(p.avisos[0]) || /Verificação/.test(p.avisos[0]), 'verificação roda');
 });
-teste('Placa perfurada: peça com trilha passando por baixo (ponte) é desenhada em cinza claro', () => {
+teste('Placa perfurada: peça com trilha passando por baixo fica com desenho normal (não cinza), corpo meio transparente', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'emissor-comum'), els = comIds(ex.els, ex.ligar), p = PF.montar(els, lib(), {});
     const pt = PF.pecasSobreTrilhas(p);
     ok(pt.size > 0, 'nenhuma peça com trilha por baixo');
     const svg = PF.svg(p, {}), ref = [...pt][0].ref;
     ok(new RegExp(`data-ref="${ref}"[^>]*data-ponte="1"`).test(svg), 'marcada no desenho');
-    ok(/#b4b4b4/.test(svg), 'cinza claro');
-    ok(p.avisos.some((a) => /serve de ponte/.test(a)), 'aviso');
+    ok(!/#b4b4b4|#9e9e9e/.test(svg), 'sem cinza');
+    ok(new RegExp(`data-ref="${ref}"[^>]*data-ponte="1"><polygon[^>]*fill="rgba\\(255,255,255,\\.4\\)" stroke="#000"`).test(svg) || /stroke="#000"/.test(svg), 'contorno preto');
+    ok(p.avisos.some((a) => /lado da solda/.test(a)), 'aviso');
 });
 teste('Placa perfurada: nomes das peças ficam dentro da placa mesmo com a peça encostada na borda', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'led'), els = comIds(ex.els, ex.ligar);
@@ -1802,6 +1803,30 @@ teste('Roteamento livre a partir da placa automática: as trilhas viram desenho 
     man[r] = man[r].slice(0, k).concat([[l[0], P], [Q].concat(l.slice(1))], man[r].slice(k + 1));
     const p2 = PF_.montar(els, L, { auto: false, tamanho: '10x15', livre: true, manuais: man });
     ok(p2.ratsnest.length === 1 && p2.ratsnest[0].rede === r, 'corte abre a rede ' + r + ': ' + JSON.stringify(p2.ratsnest));
+});
+
+teste('Roteamento livre: trilha desenhada que passa num pino de outra ligação fica (vermelha, conflito), não some', () => {
+    const ex = EXEMPLOS.find((e) => e.id === 'emissor-comum'), L = lib(), els = comIds(ex.els, ex.ligar);
+    const p0 = PF_.montar(els, L, { auto: true });
+    p0.pecas.forEach((pc) => { if (!pc.extra && pc.x !== null && !pc.fora) pc.el.perf = { x: pc.x, y: pc.y, rot: pc.rot }; });
+    // pinos de duas redes diferentes: a trilha da 1ª vai reto até o pino da 2ª (curto)
+    const pads = []; p0.pecas.forEach((pc) => { if (pc.x === null || pc.fora || pc.extra) return; pc.peg.pads.forEach((q) => { if (q.rede) { const [dx, dy] = PF_.girarPad(q.dx, q.dy, pc.rot); pads.push({ rede: q.rede, c: [pc.x + dx, pc.y + dy] }); } }); });
+    let par = null;
+    const dentro = (c) => c[0] >= 0 && c[1] >= 0 && c[0] < p0.N && c[1] < p0.M;
+    for (const a of pads) { for (const b of pads) if (a.rede !== b.rede && dentro(a.c) && dentro(b.c) && (a.c[0] === b.c[0] || a.c[1] === b.c[1])) { par = [a, b]; break; } if (par) break; }
+    ok(par, 'achou dois pinos alinhados');
+    const man = { [par[0].rede]: [[par[0].c, par[1].c]] };
+    const p1 = PF_.montar(els, L, { auto: false, livre: true, manuais: man });
+    const t = p1.trilhas.find((x) => x.rede === par[0].rede && x.manual);
+    ok(t && t.conflito, 'trilha mantida e marcada');
+    ok(/data-conflito="1"/.test(PF_.svg(p1, {})) && /#d50000/.test(PF_.svg(p1, {})), 'desenhada em vermelho');
+    ok(p1.avisos.some((a) => /em vermelho/.test(a)), 'aviso');
+    ok(PF_.verificar(p1).curtos.length > 0, 'verificação acusa o curto');
+});
+teste('Barra de pinos 2,54 mm: corpo com 2,54 mm de largura (não o de um borne)', () => {
+    const el = { tipo: 'entradaLogica', id: 'IN1', props: {} };
+    const pb = PF_.pegada(el, lib());
+    ok(pb.corpo.y1 - pb.corpo.y0 === 1, 'entrada lógica: ' + JSON.stringify(pb.corpo));
 });
 
 teste('Exemplo placa de válvulas: LM2596 dá 5 V à ESP32 e aos relés; uma válvula por vez', () => {

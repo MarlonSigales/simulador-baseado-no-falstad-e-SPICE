@@ -122,15 +122,20 @@
             cv.addEventListener('pointercancel', (ev) => this.cima(ev));
             cv.addEventListener('pointerleave', () => { this.mouse = null; this.app.infoHover(null); });
             // duplo clique: janela de propriedades com os parâmetros do modelo (como o editar do Falstad)
-            cv.addEventListener('dblclick', (ev) => { const h = this.acertar(this.mundo(ev)); if (h && h.el.tipo === 'subcircuito') { this.app.entrarSub(h.el); return; } if (h) { this.selecionarSo(h.el); this.app.selecionou(h.el); this.app.abrirPropriedades(h.el); } });
+            // Só abre se os dois cliques forem rápidos (até 0,3 s): o tempo do sistema (0,5 s no Windows) pegava dois
+            // cliques lentos, por exemplo ao ligar e desligar uma chave.
+            cv.addEventListener('dblclick', (ev) => { if (this._pdAnt !== undefined && this._pd - this._pdAnt > Editor.DUPLO_MS) return; const h = this.acertar(this.mundo(ev)); if (h && h.el.tipo === 'subcircuito') { this.app.entrarSub(h.el); return; } if (h) { this.selecionarSo(h.el); this.app.selecionou(h.el); this.app.abrirPropriedades(h.el); } });
             cv.addEventListener('wheel', (ev) => {
-                ev.preventDefault();
-                // roda sobre um componente ajustável (potenciômetro) muda o valor, como no Falstad; no resto, zoom
-                const h = this.acertar(this.mundo(ev));
-                if (h && C.DEFS[h.el.tipo].roda) {
+                // Ctrl + roda (e a pinça do touchpad, que chega com ctrlKey) = zoom. Sem Ctrl a roda rola a página (para
+                // descer até os gráficos), a não ser que "Roda = zoom" esteja ligado. Potenciômetro selecionado: a roda muda o valor.
+                const h = this.acertar(this.mundo(ev)), zoomRoda = ev.ctrlKey || ev.metaKey || this.app.rodaZoom;
+                if (h && C.DEFS[h.el.tipo].roda && (h.el.id === this.sel || this.app.rodaZoom)) {
+                    ev.preventDefault();
                     this.app.antes(); C.DEFS[h.el.tipo].roda(h.el, ev.deltaY < 0 ? 1 : -1); this.app.mudouValor(h.el);
                     return;
                 }
+                if (!zoomRoda) return;
+                ev.preventDefault();
                 this.zoom(ev.deltaY < 0 ? 1.15 : 1 / 1.15, ev);
             }, { passive: false });
             cv.addEventListener('contextmenu', (ev) => ev.preventDefault());
@@ -186,6 +191,7 @@
             this.app.aviso('Ligado: o fio foi dividido nesse ponto.');
         }
         baixo(ev) {
+            this._pdAnt = this._pd; this._pd = ev.timeStamp; // para o duplo clique valer só se for rápido (ver dblclick)
             this.cv.setPointerCapture(ev.pointerId);
             this.toques = this.toques || new Map();
             clearTimeout(this._longo);
@@ -492,6 +498,6 @@
         }
     }
 
-    Editor.ZMIN = 0.02; Editor.ZMAX = 8;
+    Editor.ZMIN = 0.02; Editor.ZMAX = 8; Editor.DUPLO_MS = 300;
     raiz.Editor = Editor;
 })(window);

@@ -21,6 +21,7 @@
             d.innerHTML = `
                 <div class="fw-topo"><h2>🟫 Placa perfurada (furos de 2,54 mm)</h2>
                     <span class="pf-topo-botoes">
+                        <button type="button" class="btn btn-primary btn-sm" data-pf="fechar" title="Volta para o esquemático (tecla 1; a tecla 2 abre a placa de novo)">◂ Esquemático (1)</button>
                         <button type="button" class="btn btn-secondary btn-sm" data-pf="atalhos" title="Lista de teclas de atalho (?)">⌨ Atalhos</button>
                         <button type="button" class="btn btn-secondary btn-sm" data-pf="tela-cheia" title="Tela cheia (F11 do navegador também serve)">⛶ Tela cheia</button>
                         <button type="button" class="btn btn-secondary btn-sm" data-pf="nova-aba" title="Abre a placa sozinha em outra aba; as mudanças valem nas duas">↗ Abrir em nova aba</button>
@@ -84,7 +85,7 @@
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="csv" title="Lista de materiais agrupada, abre no Excel/LibreOffice">⤓ Materiais (CSV)</button>
                         </div>
                         <div id="pf-fileiras"></div>
-                        <p class="muted">Arraste as peças na placa; as ligações (fios pelos furos) são refeitas sozinhas. Furo vermelho = pino sem ligação no esquema. O nome fica dentro da peça (com +/− e o sinal de cada borne) e o valor, a potência e a tensão ficam na legenda abaixo, para dar para pôr peças lado a lado. As trilhas automáticas embaixo (solda) deixam um furo de folga da trilha de outra ligação (as feitas à mão podem correr em paralelo); quando não há caminho com folga, a ligação vira <b style="color:#e65100">fio por cima</b> (laranja, lado dos componentes). Trilha pode passar por baixo de uma peça (ela serve de ponte): essa peça fica desenhada em <b style="color:#9e9e9e">cinza claro</b>. Tracejado vermelho = jumper reto.
+                        <p class="muted">Arraste as peças na placa; as ligações (fios pelos furos) são refeitas sozinhas. Furo vermelho = pino sem ligação no esquema. O nome fica dentro da peça (com +/− e o sinal de cada borne) e o valor, a potência e a tensão ficam na legenda abaixo, para dar para pôr peças lado a lado. As trilhas automáticas embaixo (solda) deixam um furo de folga da trilha de outra ligação (as feitas à mão podem correr em paralelo); quando não há caminho com folga, a ligação vira <b style="color:#e65100">fio por cima</b> (laranja, lado dos componentes). Trilha pode passar por baixo de uma peça (no lado da solda): o corpo dela fica meio transparente para a trilha aparecer. Tracejado vermelho = jumper reto.
                             As fontes contínuas vão no borne do canto e alimentam as faixas de cobre (barramentos); a linha cheia do furo até a faixa é um fio curto.
                             ESP32, NodeMCU e Blue Pill: escolha a distância entre as fileiras abaixo ou dê duplo clique no módulo.</p>
                         <ul class="pf-avisos" id="pf-avisos"></ul>
@@ -98,15 +99,18 @@
             d.addEventListener('click', (ev) => { const b = ev.target.closest('[data-pf]'); if (b) this.acao(b.dataset.pf, b); });
             d.addEventListener('keydown', (ev) => {
                 this.engolirEsc = false; // vale só para o Esc desta tecla
+                if (ev.key === 'Escape') ev.preventDefault(); // Esc nunca fecha a placa (o Chrome fecha o <dialog> no 2º Esc mesmo cancelando o "cancel")
                 if (ev.target.closest('input,textarea,select')) return;
                 const k = ev.key, ctrl = ev.ctrlKey || ev.metaKey;
                 if (ctrl && (k === 'z' || k === 'Z' || k === 'y')) { ev.preventDefault(); this.app.acao(k === 'y' || ev.shiftKey ? 'refazer' : 'desfazer'); return; }
+                if (k === '1' && !ctrl && !ev.altKey && !this.desenho) { ev.preventDefault(); this.acao('fechar'); return; } // 1 = esquemático, 2 = placa
                 if (k === '?' || (k === 'F1')) { ev.preventDefault(); if (window.Atalhos) window.Atalhos.abrir('placa'); return; }
                 if (!this.desenho && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { // ferramentas: S/M/V selecionar e mover, T trilha, C cortar
                     const m = { s: 'mover', S: 'mover', m: 'mover', M: 'mover', v: 'mover', V: 'mover', t: 'trilha', T: 'trilha', c: 'cortar', C: 'cortar' }[k];
                     if (m) { ev.preventDefault(); this.mudarModo(m); return; }
                 }
                 if (!this.desenho && this.trechoSel && (k === 'Delete' || k === 'Backspace')) { ev.preventDefault(); this.acaoTrecho('trecho'); return; }
+                if (!this.desenho && this.temGrupo() && k === 'Escape') { ev.preventDefault(); this.engolirEsc = true; this.limparGrupo(); this.desenhar(); return; }
                 if (!this.desenho && this.trechoSel && k === 'Escape') { ev.preventDefault(); this.engolirEsc = true; this.trechoSel = null; this.desenhar(); return; }
                 // Backspace sem nada selecionado: tesoura (✂ Cortar)
                 if (!this.desenho && k === 'Backspace' && this.livre) { ev.preventDefault(); this.mudarModo('cortar'); return; }
@@ -134,8 +138,9 @@
                 else if (k === 'Z' && ev.shiftKey) this.acao('zoom-janela');
                 else if (k === 'Escape' && this.janela) { ev.preventDefault(); this.janela = false; this.marcarJanela(); }
             });
-            // o Esc usado para sair de uma ferramenta não fecha a janela da placa
-            d.addEventListener('cancel', (ev) => { if (this.engolirEsc || this.janela) { ev.preventDefault(); this.engolirEsc = false; } });
+            // Esc nunca fecha a placa (apertar Esc várias vezes deixava a pessoa de volta no esquema sem querer):
+            // para voltar ao esquemático, o botão "Esquemático" no topo ou a tecla 1
+            d.addEventListener('cancel', (ev) => { ev.preventDefault(); this.engolirEsc = false; });
             const tela = $('#pf-tela');
             d.addEventListener('change', (ev) => {
                 const c = ev.target.dataset && ev.target.dataset.pfBorne; if (c) this.trocarBorne(c, ev.target.value);
@@ -253,7 +258,10 @@
         desenhar() {
             const pl = this.placa;
             // placa + camada por cima (linhas amarelas e trilha em desenho), que não inverte as cores no modo escuro
-            const op = { lado: this.lado, ligacoes: this.ligacoes, valores: this.valores, selecionada: this.sel, titulo: 'Simulador de Circuitos', interativo: true, previa: this.previa, desenho: this.desenho && this.previaDesenho, trechoSel: this.trechoSel };
+            const op = { lado: this.lado, ligacoes: this.ligacoes, valores: this.valores, selecionada: this.sel, titulo: 'Simulador de Circuitos', interativo: true, previa: this.previa, desenho: this.desenho && this.previaDesenho, trechoSel: this.trechoSel,
+                selecionadas: this.grupo && this.grupo.size ? this.grupo : null, trilhasSel: this.temGrupo() ? this.indicesGrupoTr() : null,
+                banda: this.arrBanda || null,
+                redeDestaque: (this.desenho && this.desenho.rede) || (this.trechoSel && this.trechoSel.rede) || this.redeTocada || null };
             const tl = $('#pf-tela'), rol = [tl.scrollLeft, tl.scrollTop];
             $('#pf-tela').innerHTML = `<div class="pf-quadro" style="width:${this.larguraTela().toFixed(0)}px">` + PF.svg(pl, Object.assign({ semSobreposicao: true }, op))
                 .replace(/width="[\d.]+mm" height="[\d.]+mm"/, 'class="pf-principal" style="display:block;width:100%;height:auto"') + PF.sobreposicao(pl, op) + '</div>';
@@ -289,7 +297,7 @@
         mudarModo(m) {
             if (m !== 'mover' && !this.app.perfLivre) { this.app.antes(); this.ligarLivre(); }
             if (this.desenho && m !== 'trilha') { this.desenho = null; this.previaDesenho = null; }
-            this.modo = m; this.trechoSel = null;
+            this.modo = m; this.trechoSel = null; this.redeTocada = null;
             this.marcarModo(); this.desenhar();
         },
         marcarModo() {
@@ -403,15 +411,24 @@
                 } else { this.app.aviso('Toque dentro da placa para pôr a peça.'); this.desenhar(); }
                 return;
             }
+            if (ev.shiftKey && !this.desenho && (!this.livre || this.modo === 'mover' || !this.modo)) { this.baixoShift(ev); return; }
+            if (!ev.shiftKey && !this.desenho && this.temGrupo()) { // arrastar uma peça do grupo move o grupo todo
+                const g0 = ev.target.closest('[data-ref]'), tr0 = ev.target.closest('[data-tr]');
+                const noGrupo = (g0 && this.grupo.has(g0.dataset.ref)) || (tr0 && this.grupoTr.has(this.chaveTr(+tr0.dataset.tr)));
+                if (noGrupo && (!this.livre || this.modo === 'mover' || !this.modo)) { this.iniciarGrupo(ev); return; }
+                this.limparGrupo();
+            }
             if (this.livre && this.placa.tipo !== 'tiras') {
                 if (this.desenho) { this.cliqueDesenho(ev); return; }
                 const f = this.furoDe(ev), rede = this.redeEm(f), trEl = ev.target.closest('[data-tr]');
-                if (this.modo === 'cortar') { // ✂: clique num trecho apaga só ele
-                    if (trEl) this.cortarEm(+trEl.dataset.tr, this.furoReal(ev));
+                if (this.modo === 'cortar') { // ✂: corta só o vão tocado; vale também para trilha embaixo de peça (o desenho da peça fica por cima)
+                    const fr = this.furoReal(ev), ti = trEl ? +trEl.dataset.tr : this.trilhaPerto(fr);
+                    if (ti !== null) this.cortarEm(ti, fr);
                     else this.app.aviso('✂ Cortar: toque em cima de uma trilha; sai só o pedaço entre os dois furos tocados.');
                     return;
                 }
                 if (this.modo === 'trilha') { // ✏: clique num pino ou trilha já começa a desenhar (não arrasta peça)
+                    this.redeTocada = rede || null; // pinos da mesma ligação ficam roxos
                     if (rede) { this.talvezDesenho = { x: ev.clientX, y: ev.clientY, furo: f, rede }; this.talvezDesenho.forcar = true; tela.setPointerCapture(ev.pointerId); this.cima(); }
                     else this.app.aviso('✏ Trilha: comece clicando num pino ou numa trilha (a ponta de uma linha amarela).');
                     return;
@@ -466,6 +483,8 @@
             if (this.talvezDesenho && Math.hypot(ev.clientX - this.talvezDesenho.x, ev.clientY - this.talvezDesenho.y) > 5) this.talvezDesenho = null;
             if (this.arrPan) { tela.scrollLeft = this.arrPan.sl - (ev.clientX - this.arrPan.x); tela.scrollTop = this.arrPan.st - (ev.clientY - this.arrPan.y); return; }
             if (this.arrTr) { this.moverTrilha(ev); return; }
+            if (this.arrBanda) { this.moverBanda(ev); return; }
+            if (this.arrGrupo) { this.moverGrupo(ev); return; }
             if (this.arrRot) { // move só o texto (sem redesenhar a placa)
                 const a = this.arrRot, [x, y] = this.mmDe(ev);
                 a.dx = x - a.ini[0]; a.dy = y - a.ini[1];
@@ -515,6 +534,8 @@
                 return;
             }
             if (this.arrTr) { this.soltarTrilha(); return; }
+            if (this.arrBanda) { this.soltarBanda(); return; }
+            if (this.arrGrupo) { this.soltarGrupo(); return; }
             if (this.arrRot) {
                 const a = this.arrRot; this.arrRot = null;
                 if (!a.dx && !a.dy) return;
@@ -537,6 +558,83 @@
             if (a.pc.x === a.x0 && a.pc.y === a.y0 && a.pc.rot === a.rot0) return;
             this.app.antes(a.snap); // Ctrl+Z volta a peça para onde estava
             this.guardarPos(a.pc, { x: a.pc.x, y: a.pc.y, rot: a.pc.rot });
+            this.refazer();
+        },
+        // ---------------------------------------------------------------- seleção em grupo (Shift)
+        // Shift + clique numa peça ou trilha desenhada põe/tira do grupo; Shift + arrastar no fundo seleciona por retângulo.
+        // Arrastar qualquer peça do grupo move tudo junto (peças e trilhas desenhadas), mantendo as distâncias.
+        temGrupo() { return (this.grupo && this.grupo.size) || (this.grupoTr && this.grupoTr.size); },
+        limparGrupo() { this.grupo = new Set(); this.grupoTr = new Set(); },
+        /** Trilha desenhada é guardada pelo trajeto (o índice muda quando a placa é refeita). */
+        chaveTr(ti) { const t = this.placa.trilhas[ti]; return t ? t.rede + '|' + JSON.stringify(t.pontos) : ''; },
+        indicesGrupoTr() { const out = []; this.placa.trilhas.forEach((t, ti) => { if (this.grupoTr && this.grupoTr.has(this.chaveTr(ti))) out.push(ti); }); return out; },
+        baixoShift(ev) {
+            if (!this.grupo) this.limparGrupo();
+            if (this.sel && !this.grupo.size) this.grupo.add(this.sel); // a peça que já estava selecionada entra no grupo
+            const g = ev.target.closest('[data-ref]'), tr = ev.target.closest('[data-tr]');
+            if (tr && this.placa.trilhas[+tr.dataset.tr] && this.placa.trilhas[+tr.dataset.tr].manual) {
+                const k = this.chaveTr(+tr.dataset.tr); if (this.grupoTr.has(k)) this.grupoTr.delete(k); else this.grupoTr.add(k);
+            } else if (g) {
+                const pc = this.placa.pecas.find((p) => p.ref === g.dataset.ref);
+                if (pc && !pc.extra) { if (this.grupo.has(pc.ref)) this.grupo.delete(pc.ref); else this.grupo.add(pc.ref); }
+            } else { // fundo: retângulo de seleção
+                this.arrBanda = { a: this.furoReal(ev), b: this.furoReal(ev) };
+                $('#pf-tela').setPointerCapture(ev.pointerId);
+            }
+            this.sel = null; this.trechoSel = null; this.desenhar(); this.avisoGrupo();
+        },
+        avisoGrupo() {
+            const n = this.grupo ? this.grupo.size : 0, t = this.grupoTr ? this.grupoTr.size : 0;
+            if (n || t) this.app.aviso(`Grupo: ${n} peça(s)${t ? ` e ${t} trilha(s)` : ''}. Arraste uma delas para mover tudo junto; Esc desfaz o grupo.`);
+        },
+        moverBanda(ev) { this.arrBanda.b = this.furoReal(ev); this.desenhar(); },
+        soltarBanda() {
+            const { a, b } = this.arrBanda; this.arrBanda = null;
+            const x0 = Math.min(a[0], b[0]) - 0.5, x1 = Math.max(a[0], b[0]) + 0.5, y0 = Math.min(a[1], b[1]) - 0.5, y1 = Math.max(a[1], b[1]) + 0.5;
+            const dentro = ([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+            this.placa.pecas.forEach((pc) => {
+                if (pc.x === null || pc.fora || pc.extra) return;
+                if (pc.peg.pads.some((p) => { const [dx, dy] = PF.girarPad(p.dx, p.dy, pc.rot); return dentro([pc.x + dx, pc.y + dy]); })) this.grupo.add(pc.ref);
+            });
+            this.placa.trilhas.forEach((t, ti) => { if (t.manual && t.pontos.every(dentro)) this.grupoTr.add(this.chaveTr(ti)); });
+            this.desenhar(); this.avisoGrupo();
+        },
+        iniciarGrupo(ev) {
+            const pecas = this.placa.pecas.filter((pc) => this.grupo.has(pc.ref) && pc.x !== null && !pc.fora);
+            const trs = this.indicesGrupoTr().map((ti) => ({ ti, t: this.placa.trilhas[ti], orig: this.placa.trilhas[ti].pontos.map((q) => q.slice()) }));
+            this.arrGrupo = { ini: this.furoDe(ev), dx: 0, dy: 0, pecas: pecas.map((pc) => ({ pc, x0: pc.x, y0: pc.y })), trs, snap: this.app.estadoDesfazer() };
+            $('#pf-tela').setPointerCapture(ev.pointerId);
+        },
+        moverGrupo(ev) {
+            const a = this.arrGrupo, pl = this.placa, [i, j] = this.furoDe(ev);
+            const dx = i - a.ini[0], dy = j - a.ini[1]; // furoDe já desespelha o lado da solda
+            if (dx === a.dx && dy === a.dy) return;
+            const noGrupo = new Set(a.pecas.map((q) => q.pc));
+            const occ = PF.ocupacaoJusta(pl.pecas.filter((pc) => !noGrupo.has(pc)), pl.N, null, pl.M);
+            const cabeTudo = a.pecas.every(({ pc, x0, y0 }) => PF.cabe(pc, x0 + dx, y0 + dy, pc.rot, pl.N, occ, pl.M, pl.barramentos));
+            const trOk = a.trs.every(({ orig }) => orig.every(([x, y]) => x + dx >= 0 && y + dy >= 0 && x + dx < pl.N && y + dy < pl.M));
+            if (!cabeTudo || !trOk) return;
+            a.dx = dx; a.dy = dy;
+            a.pecas.forEach(({ pc, x0, y0 }) => { pc.x = x0 + dx; pc.y = y0 + dy; });
+            a.trs.forEach(({ t, orig }) => { t.pontos = orig.map(([x, y]) => [x + dx, y + dy]); });
+            this.desenhar();
+        },
+        soltarGrupo() {
+            const a = this.arrGrupo; this.arrGrupo = null;
+            if (!a.dx && !a.dy) { this.desenhar(); return; }
+            this.app.antes(a.snap);
+            a.pecas.forEach(({ pc }) => this.guardarPos(pc, { x: pc.x, y: pc.y, rot: pc.rot }));
+            // trilhas desenhadas (roteamento livre) ou arrastadas: o trajeto guardado anda junto
+            const chave = this.livre ? 'perfLivres' : 'perfTrilhas', man = Object.assign({}, this.app[chave] || {}), novas = new Set();
+            a.trs.forEach(({ t, orig }) => {
+                const alvo = JSON.stringify(orig), lista = (man[t.rede] || []).slice();
+                const k = lista.findIndex((l) => JSON.stringify(Array.isArray(l) ? l : l.pontos) === alvo);
+                const nov = orig.map(([x, y]) => [x + a.dx, y + a.dy]);
+                if (k >= 0) { lista[k] = Array.isArray(lista[k]) ? nov : Object.assign({}, lista[k], { pontos: nov }); man[t.rede] = lista; }
+                novas.add(t.rede + '|' + JSON.stringify(nov));
+            });
+            if (a.trs.length) this.app[chave] = man;
+            this.grupoTr = novas;
             this.refazer();
         },
         /** Posição do ponteiro em mm da placa. */
@@ -671,6 +769,17 @@
             this.app.perfLivre = true; this.trechoSel = null;
             this.refazer();
             this.app.aviso(tem ? 'Roteamento livre ligado (vale o desenho à mão que já estava guardado).' : 'Roteamento livre ligado: as trilhas da placa continuam e agora dá para cortar e apagar pedaços.');
+        },
+        /** Índice da trilha (embaixo de preferência) que passa a menos de meio furo do ponto f, mesmo sob uma peça; null se nenhuma. */
+        trilhaPerto(f) {
+            let melhor = null;
+            this.placa.trilhas.forEach((t, ti) => {
+                for (let i = 1; i < t.pontos.length; i++) {
+                    const d = this.distSeg(t.pontos[i - 1], t.pontos[i], f).dist + (t.camada === 'top' ? 0.2 : 0);
+                    if (d < 0.55 && (!melhor || d < melhor.d)) melhor = { ti, d };
+                }
+            });
+            return melhor ? melhor.ti : null;
         },
         /** Trilha desenhada (índice e segmento) da rede que passa pelo ponto f (em furos); null se não houver. */
         acharTrecho(rede, f) {
@@ -826,7 +935,11 @@
             const grupos = new Map();
             fora.forEach((pc) => { const g = nomeSub(pc.ref), t = tipo(pc); if (!grupos.has(g)) grupos.set(g, new Map()); const gt = grupos.get(g); if (!gt.has(t)) gt.set(t, []); gt.get(t).push(pc); });
             const ordG = [...grupos.keys()].sort((a, b) => (a === 'Circuito principal') - (b === 'Circuito principal') || a.localeCompare(b, 'pt', { numeric: true }));
-            let h = `<div class="pf-bandeja-topo"><b>Fora da placa</b> <span class="muted">${fora.length ? `${fora.length} peça(s): toque numa e depois no furo onde ela vai` : 'nenhuma peça'}</span>
+            if (this.bandejaMin === undefined) { try { this.bandejaMin = localStorage.getItem('simfs-pf-bandeja-min') === '1'; } catch (e) { this.bandejaMin = false; } }
+            const min = this.bandejaMin; bj.classList.toggle('min', min);
+            const bMin = `<button type="button" class="btn btn-secondary btn-sm pf-bandeja-min" data-pf="bandeja-min" title="${min ? 'Mostrar a bandeja' : 'Minimizar a bandeja'}" aria-expanded="${!min}">${min ? '▸' : '▾'}</button>`;
+            if (min) { bj.innerHTML = `<div class="pf-bandeja-topo">${bMin}<b>Fora da placa</b> <span class="muted">${fora.length ? `${fora.length} peça(s)` : 'nenhuma peça'}</span></div>`; return; }
+            let h = `<div class="pf-bandeja-topo">${bMin}<b>Fora da placa</b> <span class="muted">${fora.length ? `${fora.length} peça(s): toque numa e depois no furo onde ela vai` : 'nenhuma peça'}</span>
                 <span class="pf-bandeja-botoes"><button type="button" class="btn btn-secondary btn-sm" data-pf="bandeja-guardar" title="Tira da placa a peça selecionada">⇥ Tirar a selecionada</button><button type="button" class="btn btn-secondary btn-sm" data-pf="bandeja-tudo" title="Todas as peças para fora, para montar à mão">⇥ Tirar todas</button>${fora.length ? '<button type="button" class="btn btn-secondary btn-sm" data-pf="bandeja-auto" title="As da bandeja vão para lugares livres da placa">⟳ Pôr as de fora sozinhas</button>' : ''}</span></div>`;
             ordG.forEach((g) => {
                 h += `<div class="pf-bandeja-grupo"><h4>${esc(g)}</h4>`;
@@ -841,6 +954,7 @@
         },
         acao(a, b) {
             switch (a) {
+                case 'bandeja-min': this.bandejaMin = !this.bandejaMin; try { localStorage.setItem('simfs-pf-bandeja-min', this.bandejaMin ? '1' : '0'); } catch (e) { /* sem armazenamento */ } this.desenharBandeja(); break;
                 case 'bandeja-escolher': this.colocando = this.colocando === b.dataset.ref ? null : b.dataset.ref; this.desenhar(); if (this.colocando) this.app.aviso(`Agora toque no furo da placa onde vai ${this.colocando}.`); break;
                 case 'bandeja-guardar': { // tira a peça selecionada da placa
                     const pc = this.sel && this.placa.pecas.find((p) => p.ref === this.sel);

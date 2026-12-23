@@ -764,10 +764,17 @@ void loop() {
          * Tensão de um bipolo como no Falstad: v(p0) − v(p1), de modo que V·I > 0 = potência consumida.
          * Fontes e voltímetro: v(p1) − v(p0) (o + fica em p1), e V·I > 0 = potência fornecida.
          */
+        /**
+         * Tensão mostrada para o elemento. Fio: a tensão do nó em relação ao GND (a queda no próprio fio é ~0 V e não
+         * diz nada); nos outros bipolos, a tensão entre as pontas.
+         */
         tensaoEl(el, inf) {
+            if (el.tipo === 'fio') return inf.v[0];
             const v = inf.v[0] - inf.v[1];
             return C.DEFS[el.tipo].tensaoInvertida ? -v : v;
         },
+        /** Potência dissipada no bipolo (no fio, a da queda entre as pontas, não a tensão ao GND). */
+        potEl(el, inf) { return Math.abs((inf.v[0] - inf.v[1]) * inf.i); },
         cor(v) {
             const f = Math.max(-1, Math.min(1, v / (this.escalaV || 5)));
             const cinza = [122, 138, 136];
@@ -829,7 +836,7 @@ void loop() {
             const inf = this.info(el, o.el);
             const v = C.DEFS[el.tipo].bipolo ? this.tensaoEl(el, inf) : inf.v[0];
             if (o.g === 'I') return inf.i;
-            if (o.g === 'P') return Math.abs(v * inf.i);
+            if (o.g === 'P') return C.DEFS[el.tipo].bipolo ? this.potEl(el, inf) : Math.abs(v * inf.i);
             return v;
         },
         /** Passos por amostra: com tempo/div fixo, sai da largura da tela (1 amostra por pixel). */
@@ -1004,6 +1011,8 @@ void loop() {
         montarControles() {
             const chq = $('#queimar');
             if (chq) { try { this.queimar = localStorage.getItem('simfs-queimar') !== '0'; } catch (e) { this.queimar = true; } chq.checked = this.queimar; chq.addEventListener('change', () => { this.queimar = chq.checked; try { localStorage.setItem('simfs-queimar', chq.checked ? '1' : '0'); } catch (e) { /* sem armazenamento */ } this.reiniciar(); }); }
+            const crz = $('#roda-zoom');
+            if (crz) { try { this.rodaZoom = localStorage.getItem('simfs-roda-zoom') === '1'; } catch (e) { this.rodaZoom = false; } crz.checked = this.rodaZoom; crz.addEventListener('change', () => { this.rodaZoom = crz.checked; try { localStorage.setItem('simfs-roda-zoom', crz.checked ? '1' : '0'); } catch (e) { /* sem armazenamento */ } }); }
             $('#sub-caminho').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.nivel !== undefined) this.sairSub(+b.dataset.nivel); else if (b.dataset.sub) this.acaoSub(b.dataset.sub); });
             const vel = $('#velocidade');
             vel.innerHTML = VELOCIDADES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
@@ -1335,7 +1344,7 @@ void loop() {
             const inf = this.info(el);
             const vv = d.bipolo ? this.tensaoEl(el, inf) : null;
             const leitura = d.bipolo
-                ? `<dl class="leitura"><dt>Tensão</dt><dd id="lei-v">${S.formatar(vv, 'V')}</dd><dt>Corrente</dt><dd id="lei-i">${S.formatar(inf.i, 'A')}</dd><dt>Potência</dt><dd id="lei-p">${S.formatar(Math.abs(vv * inf.i), 'W')}</dd></dl>`
+                ? `<dl class="leitura"><dt>${el.tipo === 'fio' ? 'Tensão (ao GND)' : 'Tensão'}</dt><dd id="lei-v">${S.formatar(vv, 'V')}</dd><dt>Corrente</dt><dd id="lei-i">${S.formatar(inf.i, 'A')}</dd><dt>Potência</dt><dd id="lei-p">${S.formatar(this.potEl(el, inf), 'W')}</dd></dl>`
                 : `<dl class="leitura">${(d.nomesPinos || (d.nomesPinosDe ? d.nomesPinosDe(el, this.lib) : ['pino'])).map((n, i) => `<dt>${esc(n)}</dt><dd>${S.formatar(inf.v[i], 'V')}</dd>`).join('')}</dl>`;
             const serial = d.criarExecucao ? `<div class="campo"><span>Monitor serial (printf / Serial)</span><pre class="serial" id="serial-mon"></pre>
                 <div class="serial-envio"><input type="text" id="serial-txt" placeholder="enviar ao firmware (Serial.read / parseInt)" spellcheck="false"><button type="button" class="btn btn-secondary btn-sm" data-acao="serial-enviar">Enviar</button></div>
@@ -1407,7 +1416,7 @@ void loop() {
             if (!el || !C.DEFS[el.tipo].bipolo) return;
             const inf = this.info(el), vv = this.tensaoEl(el, inf);
             const a = $('#lei-v'); if (!a) return;
-            a.textContent = S.formatar(vv, 'V'); $('#lei-i').textContent = S.formatar(inf.i, 'A'); $('#lei-p').textContent = S.formatar(Math.abs(vv * inf.i), 'W');
+            a.textContent = S.formatar(vv, 'V'); $('#lei-i').textContent = S.formatar(inf.i, 'A'); $('#lei-p').textContent = S.formatar(this.potEl(el, inf), 'W');
         },
         infoHover(el, pt) {
             const box = $('#hover');
@@ -1415,7 +1424,7 @@ void loop() {
             const d = C.DEFS[el.tipo], inf = this.info(el);
             let txt = `<b>${esc(el.id)}</b> ${esc(d.curto || d.nome)}`;
             if (d.texto && d.texto(el)) txt += ` · ${esc(d.texto(el))}`;
-            if (d.bipolo) { const vv = this.tensaoEl(el, inf); txt += `<br>V = ${S.formatar(vv, 'V')} · I = ${S.formatar(inf.i, 'A')} · P = ${S.formatar(Math.abs(vv * inf.i), 'W')}`; }
+            if (d.bipolo) { const vv = this.tensaoEl(el, inf); txt += el.tipo === 'fio' ? `<br>V (ao GND) = ${S.formatar(vv, 'V')} · I = ${S.formatar(inf.i, 'A')}` : `<br>V = ${S.formatar(vv, 'V')} · I = ${S.formatar(inf.i, 'A')} · P = ${S.formatar(this.potEl(el, inf), 'W')}`; }
             else txt += '<br>' + (d.nomesPinos || (d.nomesPinosDe ? d.nomesPinosDe(el, this.lib) : ['pino'])).map((n, i) => `${esc(n)}: ${S.formatar(inf.v[i], 'V')}`).join(' · ');
             box.innerHTML = txt; box.hidden = false;
             void pt;
@@ -1747,6 +1756,7 @@ void loop() {
                 if (k === '0') { this.ed.zoom(1 / this.ed.vista.z); return; }
                 if (k === '/') { ev.preventDefault(); $('#bib-busca').focus(); return; }
                 if (k === '?' || k === 'F1') { ev.preventDefault(); if (window.Atalhos) window.Atalhos.abrir('esquema'); return; }
+                if (k === '2') { ev.preventDefault(); this.acao('perfurada'); return; } // 2 = placa perfurada (na placa, 1 volta)
                 if (k === 'f') { this.enquadrar(); return; }
                 if (k === 'Z' && ev.shiftKey) { this.acao('zoom-janela'); return; }
                 // com componente selecionado: R ou Tab gira, X e Y espelham (sem seleção as letras continuam escolhendo ferramentas)

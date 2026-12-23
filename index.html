@@ -10,7 +10,7 @@
     <link rel="apple-touch-icon" href="img/icone-instagri-180.png">
     <script>try { var t = localStorage.getItem('simfs-tema'); if (t === 'escuro' || (!t && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.tema = 'escuro'; } catch (e) {}</script>
     <link rel="stylesheet" href="css/style.css?v=20261214e">
-    <link rel="stylesheet" href="css/simulador.css?v=20261218def">
+    <link rel="stylesheet" href="css/simulador.css?v=20261218defq">
 </head>
 <body>
     <header class="topbar">
@@ -62,6 +62,7 @@
                         <span class="sim-sep"></span>
                         <label class="sim-campo" title="Velocidade dos pontos de corrente"><input type="checkbox" id="mostrar-corrente" checked> Corrente <input type="range" id="vel-corrente" min="1" max="6" step="0.1" value="3.6"></label>
                         <label class="sim-campo" title="Componentes fora da faixa de operação (potência, corrente, tensão, polaridade, VGS, alimentação do CI) explodem e saem do circuito"><input type="checkbox" id="queimar" checked> Queimar</label>
+                        <label class="sim-campo" title="Ligado: a roda do mouse dá zoom no esquema (como no Falstad). Desligado: a roda rola a página e o zoom é Ctrl + roda"><input type="checkbox" id="roda-zoom"> Roda = zoom</label>
                         <span class="sim-grupo">
                             <button type="button" class="btn btn-secondary btn-sm" data-acao="desfazer" title="Desfazer (Ctrl+Z)">↶</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-acao="refazer" title="Refazer (Ctrl+Y)">↷</button>
@@ -261,7 +262,7 @@
         <div class="fw-botoes"><button type="button" class="btn btn-secondary btn-sm" data-acao="firmware-abrir-ino" title="Abre um sketch .ino/.c do Arduino IDE no editor">📂 Abrir .ino</button><input type="file" id="fw-arquivo" accept=".ino,.c,.cpp,.h,.txt" hidden><button type="button" class="btn btn-primary btn-sm" data-acao="firmware-carregar">▶ Carregar no microcontrolador</button><button type="button" class="btn btn-secondary btn-sm" data-acao="firmware-fechar">Fechar</button></div>
     </dialog>
 
-    <script src="js/icones.js?v=20261217kd"></script>
+    <script src="js/icones.js?v=20261217kdq"></script>
     <script src="js/spice.js?v=20261214e"></script>
     <script src="js/motor.js?v=20261217d"></script>
     <script src="js/componentes-extra.js?v=20261214er"></script>
@@ -286,19 +287,19 @@
     <script src="js/realce-c.js?v=20261217e"></script>
     <script src="js/exemplos-sensores.js?v=20261217fy"></script>
     <script src="js/exemplos.js?v=20261217cxy"></script>
-    <script src="js/editor.js?v=20261214fmdea"></script>
+    <script src="js/editor.js?v=20261214fmdeaq"></script>
     <script src="js/analises.js?v=20261214e"></script>
     <script src="js/analises-ui.js?v=20261214e"></script>
-    <script src="js/perfurada.js?v=20261217cyrbtyz"></script>
-    <script src="js/perfurada-ui.js?v=20261217hctuvwxyza"></script>
+    <script src="js/perfurada.js?v=20261217cyrbtyzq"></script>
+    <script src="js/perfurada-ui.js?v=20261217hctuvwxyzaqr"></script>
     <script src="js/kicad.js?v=20261217dxyr"></script>
     <script src="js/folhas.js?v=20261217er"></script>
     <script src="js/compilador-ino.js?v=20261214e"></script>
     <script src="js/gamificacao.js?v=20261214e"></script>
-    <script src="js/atalhos.js?v=20261214e"></script>
+    <script src="js/atalhos.js?v=20261214eqr"></script>
     <script src="js/colaboradores.js?v=20261214e"></script>
     <script src="js/movel.js?v=20261214ea"></script>
-    <script src="js/app.js?v=20261217krmndefghiab"></script>
+    <script src="js/app.js?v=20261217krmndefghiabq"></script>
 <div class="menu-sub" id="menu-sub" hidden role="menu"></div>
 </body>
 </html>

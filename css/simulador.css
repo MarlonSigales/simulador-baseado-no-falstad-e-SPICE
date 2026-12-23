@@ -470,6 +470,8 @@ html[data-tema="escuro"] .queimado-box { background: #3a1a18; color: #ffb4ab; bo
 .pf-trecho span { flex: 1 1 14rem; }
 html[data-tema="escuro"] .pf-trecho { background: #16273a; color: #dfe9f5; border-color: #35567a; }
 .pf-bandeja { flex: 0 0 auto; max-height: 32vh; overflow: auto; margin: 0.6rem 0; padding: 0.5rem 0.7rem; border: 1px dashed #9fb6b1; border-radius: 10px; background: #f6faf9; }
+.pf-bandeja.min { padding: 0.25rem 0.6rem; }
+.pf-bandeja-min { padding: 0.1rem 0.35rem; }
 .pf-bandeja-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; }
 .pf-bandeja-botoes { display: inline-flex; flex-wrap: wrap; gap: 0.3rem; margin-left: auto; }
 .pf-bandeja-grupo h4 { margin: 0.6rem 0 0.2rem; font-size: 0.85rem; color: #085357; }

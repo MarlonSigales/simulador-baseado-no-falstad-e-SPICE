@@ -64,6 +64,11 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
   depois num furo para colocar; "Tirar todas" para montar à mão, "Pôr as de fora sozinhas" para o automático.
   Trilhas: toque numa trilha (automática ou desenhada) para "Cortar aqui" (só o vão entre dois furos), apagar o
   trecho reto ou a trilha inteira; ligar o roteamento livre mantém as trilhas que já estavam na placa.
+  Shift + clique/retângulo monta um grupo (peças e trilhas desenhadas) que anda junto; na ferramenta Trilha os pinos da
+  mesma ligação ficam roxos; trilha que passa num furo de outra ligação fica vermelha. Esc não fecha a placa: volte pelo
+  botão **Esquemático** ou pela tecla **1** (a tecla **2** abre a placa).
+- **Esquema:** a roda do mouse rola a página e o zoom é Ctrl + roda (marque "Roda = zoom" para o jeito do Falstad);
+  as propriedades abrem com duplo clique rápido; no fio, a tensão mostrada é a do nó em relação ao GND.
 - **Modo escuro** (🌙 no topo), guardado no navegador. Imprime em 1:1 o lado dos componentes (top),
   o lado da solda espelhado e a lista de materiais; baixa os dois lados em SVG. As posições ficam salvas no circuito.
 - **Alta frequência (até 100 MHz):** passo de tempo `auto` (1/50 do período do sinal mais rápido), velocidades de 10 µs a 1 ns

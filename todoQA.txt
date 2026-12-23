@@ -458,6 +458,19 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    com "Cortar aqui" (só o vão entre os dois furos tocados), "Apagar trecho reto", "Apagar a trilha inteira" e ✕;
    a ferramenta ✂ também corta só o vão tocado. Um Desfazer volta tudo (conversão + corte).
 
+134 [resolvido 23/12/2026] Considerações do Allan:
+   Placa: (1) ✂ corta trilha embaixo de peça (acha a trilha pela posição, não pelo desenho de cima); (2) Shift + clique
+   e Shift + arrastar montam um grupo de peças e trilhas desenhadas, que anda junto ao arrastar uma delas; (3) na
+   ferramenta Trilha, os pinos da mesma ligação do pino clicado ficam roxos; (4) Esc não fecha mais a placa (no Chrome
+   o 2º Esc fechava o <dialog> mesmo cancelando o "cancel": agora o keydown é cancelado), botão "Esquemático (1)" no
+   topo, tecla 1 volta ao esquema e 2 abre a placa; (5) no roteamento livre, a trilha que passa num furo de outra
+   ligação fica (vermelha, curto na verificação) em vez de sumir; (6) peça com trilha embaixo não fica mais cinza
+   (contorno normal, corpo meio transparente); (7) barra de pinos 2,54 mm com corpo de 2,54 mm (era o de borne,
+   ~7,4 mm); (8) bandeja "Fora da placa" minimiza (lembra a escolha).
+   Esquema: (9) duplo clique só abre as propriedades com os cliques em até 0,3 s; (10) a roda rola a página e o zoom é
+   Ctrl + roda (opção "Roda = zoom" para o jeito do Falstad; potenciômetro muda com a roda só se selecionado);
+   (11) no fio, a tensão mostrada (dica, painel e gráfico) é a do nó em relação ao GND, não a queda no fio (~0 V).
+
 === QA (18/12/2026, 44ª rodada)
 - 134 de 134 testes (novo: placa automática → roteamento livre sem ligação aberta nem curto; corte de um vão abre só
   aquela rede).
@@ -714,3 +727,13 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
 - Playwright em 360, 768, 1024 e 1920 px: sem estouro horizontal e sem erro de JavaScript; os 5 exemplos rodam sem erro.
 - Playwright: clique na chave do RC carrega o capacitor; resistor desenhado por tecla + arrasto; Caixa SPICE sem modelo avisa;
   "Usar" REG_5V vira 3 pinos; colar .model aumenta a biblioteca; netlist baixado com .subckt; Ctrl+Z desfaz.
+
+=== QA (23/12/2026, 45ª rodada)
+- 136 de 136 testes (novos: trilha em conflito fica vermelha e dá curto; barra de pinos com 2,54 mm).
+- Playwright (exemplo das válvulas): fio mostra 12 V (antes ~0 V); roda sem Ctrl rola a página e não muda o zoom, Ctrl
+  + roda dá zoom; dois cliques com 0,4 s não abrem nada, duplo clique rápido abre as propriedades; tecla 2 abre a
+  placa, 4 × Esc a deixa aberta, tecla 1 volta; sem cinza; bandeja minimiza/volta; Shift + clique em R1 e R2 e
+  arrastar move as duas 2 furos; Shift + retângulo pega R1, Q1, D1, D3 e 4 trilhas e move tudo 3 furos (trilhas que
+  passam a cruzar outra ligação ficam vermelhas); Trilha: clique num pino de N33 deixa 2 pinos roxos; ✂ sobre a MCU1
+  corta a trilha N34 que passa embaixo dela.
+

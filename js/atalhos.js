@@ -9,8 +9,8 @@
         ['Ferramentas', [
             ['S, M ou V', 'Selecionar / mover (padrão): arrasta peças, clique num trecho seleciona'],
             ['T', 'Trilha (lápis): clique no pino começa; cada clique fixa um ponto, reto em qualquer direção'],
-            ['Backspace ou C', 'Cortar (tesoura): clique num trecho de trilha apaga só ele'],
-            ['Esc', 'Volta para selecionar (desenhando: para a trilha onde está e volta)']
+            ['Backspace ou C', 'Cortar (tesoura): clique numa trilha tira só o vão entre os dois furos (também embaixo de peça)'],
+            ['Esc', 'Volta para selecionar (desenhando: para a trilha onde está e volta); não fecha a placa'], ['1', 'Volta para o esquemático (ou o botão Esquemático no topo)']
         ]],
         ['Desenhando uma trilha', [
             ['Clique', 'Fixa um ponto (curva)'],
@@ -23,7 +23,11 @@
             ['R', 'Gira a peça selecionada (em volta do meio dos pinos)'],
             ['F', 'Passa a peça para a face de baixo e de volta (azul = embaixo)'],
             ['Delete / Backspace', 'Apaga o trecho selecionado'],
-            ['Botão direito num trecho', 'Apaga só aquele trecho']
+            ['Botão direito num trecho', 'Apaga só aquele trecho'],
+            ['Shift + clique', 'Põe/tira a peça ou trilha desenhada do grupo'], ['Shift + arrastar no fundo', 'Seleciona por retângulo'],
+            ['Arrastar uma peça do grupo', 'Move o grupo todo (peças e trilhas desenhadas); Esc desfaz o grupo'],
+            ['Trilha em vermelho', 'Passa num furo de outra ligação (curto): mova a peça ou corte a trilha'],
+            ['Pinos roxos', 'Na ferramenta Trilha, os pinos da mesma ligação do pino clicado']
         ]],
         ['Vista', [
             ['+ / −', 'Zoom'], ['0 ou f', 'Zoom 100 % (placa inteira)'], ['Ctrl + roda', 'Zoom no ponto do mouse'],
@@ -46,7 +50,7 @@
             ['Duplo clique', 'Na caixa do subcircuito, abre o esquemático de dentro'], ['Esc', 'Dentro do subcircuito, volta um nível']
         ]],
         ['Vista', [
-            ['+ / −', 'Zoom'], ['0', 'Zoom 1:1'], ['f', 'Enquadrar o circuito todo'], ['Shift + Z', 'Zoom por janela'], ['Roda do mouse', 'Zoom no ponto do mouse']
+            ['+ / −', 'Zoom'], ['0', 'Zoom 1:1'], ['f', 'Enquadrar o circuito todo'], ['Shift + Z', 'Zoom por janela'], ['Ctrl + roda', 'Zoom no ponto do mouse (a roda sozinha rola a página; ligue "Roda = zoom" para o jeito do Falstad)'], ['Duplo clique rápido', 'Abre as propriedades (dois cliques lentos não abrem)'], ['2', 'Abre a placa perfurada']
         ]]
     ];
     const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');

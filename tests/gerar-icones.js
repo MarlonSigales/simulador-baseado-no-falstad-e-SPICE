@@ -3,7 +3,7 @@
 const fs = require('fs'), D = process.env.LUCIDE || '/tmp/luc/node_modules/lucide-static/icons/';
 // emoji/símbolo → ícone Lucide (sequências mais longas primeiro)
 const MAPA = {
-  '🔍▭': 'scan-search', '⚠': 'triangle-alert', '⛔': 'ban', '✕': 'x', '✔': 'check', '📈': 'chart-line', '📊': 'chart-column',
+  '🔍▭': 'scan-search', '⚠': 'triangle-alert', '⛔': 'ban', '✕': 'x', '▾': 'chevron-down', '◂': 'arrow-left', '▸': 'chevron-right', '✔': 'check', '📈': 'chart-line', '📊': 'chart-column',
   '✏': 'pencil', '✎': 'pencil-line', '✂': 'scissors', '↖': 'mouse-pointer-2', '▶': 'play', '⏸': 'pause', '⏭': 'skip-forward',
   '⌨': 'keyboard', '📂': 'folder-open', '📁': 'folder', '📄': 'file-text', '💾': 'save', '📦': 'package', '🌐': 'globe', '⏳': 'hourglass',
   '⛶': 'maximize', '⤢': 'maximize-2', '▭': 'rectangle-horizontal', '🟫': 'grid-3x3', '↶': 'undo-2', '↷': 'redo-2',

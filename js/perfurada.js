@@ -66,6 +66,8 @@
     function axial(span, pinos, rot) { return { pads: [pad(0, 0, pinos[0], rot && rot[0]), pad(span, 0, pinos[1], rot && rot[1])], corpo: { t: 'rect', x0: 0.8, y0: -0.45, x1: span - 0.8, y1: 0.45 } }; }
     function radial(span, r, pinos, rot) { return { pads: [pad(0, 0, pinos[0], rot && rot[0]), pad(span, 0, pinos[1], rot && rot[1])], corpo: { t: 'circ', cx: span / 2, cy: 0, r } }; }
     function emLinha(pinos, rotulos, alt = 0.7, nome) { const n = pinos.length; return { pads: pinos.map((p, i) => pad(i, 0, p, rotulos && rotulos[i], i + 1)), corpo: { t: 'rect', x0: -0.6, y0: -alt, x1: n - 0.4, y1: 0.6 }, nomeCorpo: nome }; }
+    /** Barra de pinos 2,54 mm: o plástico tem 2,54 mm de largura, então o corpo é só a fileira de furos (±½ passo). */
+    function barraPeg(pinos, rotulos) { const p = emLinha(pinos, rotulos); p.corpo = { t: 'rect', x0: -0.5, y0: -0.5, x1: pinos.length - 0.5, y1: 0.5 }; return p; }
     /** DIP horizontal visto de cima: pinos 1..n/2 embaixo (esq→dir), n/2+1..n em cima (dir→esq). mapa: nº do pino físico → índice do pino do elemento */
     function dipPeg(n, largura, mapa, rotulos) {
         const meia = n / 2, pads = [];
@@ -144,6 +146,8 @@
         const k = Math.max(1, Math.round(passoMm / PASSO));
         const pads = Array.from({ length: vias }, (_, i) => pad(i * k, 0, i < pinos.length ? pinos[i] : 'livre', rotulos && rotulos[i], i + 1));
         const nota = Math.abs(k * PASSO - passoMm) > 0.2 ? `passo de ${String(passoMm).replace('.', ',')} mm não alinha com os furos de 2,54 mm: alargue os furos ou entorte os terminais` : null;
+        if (passoMm < 3) // 2,54 mm = barra de pinos (ou borne de 2,54): 2,54 mm de largura, não o corpo de um borne KRE
+            return { pads, corpo: { t: 'rect', x0: -0.5, y0: -0.5, x1: (vias - 1) * k + 0.5, y1: 0.5 }, borne: true, vias, passoMm, k, nota, enc: `barra de pinos ${vias} via${vias > 1 ? 's' : ''} 2,54 mm` };
         return { pads, corpo: { t: 'rect', x0: -0.75, y0: -1.3, x1: (vias - 1) * k + 0.75, y1: 1.6 }, borne: true, vias, passoMm, k, nota, enc: `borne ${vias} via${vias > 1 ? 's' : ''} ${String(passoMm).replace('.', ',')} mm` };
     }
     /** Borne das fontes/entradas: passo e vias escolhidos na placa (el.perfBorne), padrão KRE 5,08 mm com 2 vias. */
@@ -273,7 +277,7 @@
             }
             case 'transformador': return Object.assign(borneDe(el, [0, 1, 2, 3], ['P1', 'P2', 'S1', 'S2'], `1:${p.n}`), { nota: 'trafo fora da placa, ligado pelo borne' });
             case 'borne': { const n = Math.max(1, parseInt(p.vias, 10) || 2); return Object.assign(bornePeg(n, parseFloat(p.passo) || 5.08, Array.from({ length: n }, (_, i) => i), Array.from({ length: n }, (_, i) => String(i + 1))), { valor: p.titulo || 'conector' }); }
-            case 'entradaLogica': return Object.assign(emLinha([0, 'GND'], ['S', 'G'], 1), { valor: 'entrada lógica', enc: 'barra 2 pinos' });
+            case 'entradaLogica': return Object.assign(barraPeg([0, 'GND'], ['S', 'G']), { valor: 'entrada lógica', enc: 'barra 2 pinos' });
             case 'saidaLogica': return Object.assign(emLinha([0], ['S'], 1), { valor: 'ponto de teste', enc: 'barra 1 pino' });
             case 'rele': {
                 const m = d.RELES && d.RELES[p.modelo];
@@ -312,7 +316,7 @@
                     return Object.assign(dipPeg(8, 3, mapa, { 2: '−', 3: '+', 6: 'S', 4: 'V−', 7: 'V+' }), { valor: p.modelo, enc: 'DIP-8 (pinagem 741/TL071)' });
                 }
                 const nomes = d.nomesPinosDe(el, lib);
-                return Object.assign(emLinha(nomes.map((_, i) => i), nomes.map((x) => x.slice(0, 3)), 1.2), { valor: p.modelo || 'caixa', enc: `barra ${nomes.length} pinos` });
+                return Object.assign(barraPeg(nomes.map((_, i) => i), nomes.map((x) => x.slice(0, 3))), { valor: p.modelo || 'caixa', enc: `barra ${nomes.length} pinos` });
             }
             case 'mcu': case 'arduino': {
                 const pl = el.tipo === 'arduino' ? P.PLACAS.uno : (MCU().placaDe ? MCU().placaDe(el) : null);
@@ -654,7 +658,7 @@
         els.forEach((el) => { if (el.tipo === 'rotuloNo' && r.pinos[el.id] && el.props.nome) { const k = rede(r.pinos[el.id][0]); if (k !== 'GND') nomesRede[k] = String(el.props.nome).trim(); } });
         if (!tiras) {
             const pt = pecasSobreTrilhas({ trilhas: lig.trilhas, pecas });
-            if (pt.size) avisos.push(`${pt.size} peça(s) com trilha passando por baixo (${[...pt].map((p) => p.ref).slice(0, 6).join(', ')}${pt.size > 6 ? '…' : ''}): a peça serve de ponte; desenho dela em cinza claro.`);
+            if (pt.size) avisos.push(`${pt.size} peça(s) com trilha passando por baixo (${[...pt].map((p) => p.ref).slice(0, 6).join(', ')}${pt.size > 6 ? '…' : ''}): a trilha fica embaixo, no lado da solda (a peça aparece por cima, com o corpo meio transparente).`);
         }
         const naoCouberam = pecas.filter((pc) => pc.fora && pc.x === null && !pc.unido && !pc.guardada).map((pc) => pc.ref);
         // área que as peças ocupam (furos): para sugerir uma placa maior quando alguma não cabe
@@ -1229,12 +1233,28 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
                 // caminho = fio por cima que veio do roteamento automático: as curvas são só o trajeto, ligam só as pontas
                 const pts = l.caminho ? [l.pontos[0], l.pontos[l.pontos.length - 1]] : l.pontos;
                 const ok = pts.every(([x, y]) => x >= 0 && y >= 0 && x < N && y < M && (dono[x][y] === null || dono[x][y] === rede || dono[x][y] === '~' + rede));
-                if (!ok) { if (avisos) avisos.push(`O fio por cima desenhado da rede ${rede} ficou com a ponta num furo ocupado e saiu: desenhe de novo.`); return; }
+                if (!ok) { // no roteamento livre o fio fica, em vermelho, até a pessoa resolver (mover a peça ou apagar o fio)
+                    if (livre) { trilhas.push(Object.assign({ rede, pontos: l.pontos, manual: true, camada: 'top', conflito: true }, l.caminho ? { caminho: true } : {})); if (avisos) avisos.push(`O fio por cima da rede ${rede} ficou com a ponta num furo de outra ligação (em vermelho): mova a peça ou apague o fio.`); return; }
+                    if (avisos) avisos.push(`O fio por cima desenhado da rede ${rede} ficou com a ponta num furo ocupado e saiu: desenhe de novo.`); return;
+                }
                 pts.forEach(([x, y]) => { if (dono[x][y] === null) { dono[x][y] = rede; trilhaEm[x][y] = rede; } });
                 trilhas.push(Object.assign({ rede, pontos: l.pontos, manual: true, camada: 'top' }, l.caminho ? { caminho: true } : {}));
             });
+            const livreOk = (c) => c.every(([x, y]) => x >= 0 && y >= 0 && x < N && y < M && (dono[x][y] === null || dono[x][y] === rede || dono[x][y] === '~' + rede));
+            if (livre) { // cada trilha desenhada vale sozinha; a que passa num pino (ou trilha) de outra ligação fica em vermelho, não some
+                const csOk = [];
+                linhas.forEach((l) => {
+                    const c = celulas(l);
+                    if (livreOk(c)) { csOk.push(...c); trilhas.push({ rede, pontos: l, manual: true, camada: 'bottom' }); return; }
+                    trilhas.push({ rede, pontos: l, manual: true, camada: 'bottom', conflito: true });
+                    if (avisos) avisos.push(`A trilha desenhada da rede ${rede} passa por um furo de outra ligação (em vermelho = curto): mova a peça ou corte/apague a trilha.`);
+                });
+                csOk.forEach(([x, y]) => { if (dono[x][y] === null) { dono[x][y] = rede; trilhaEm[x][y] = rede; } });
+                celManual[rede] = csOk;
+                return;
+            }
             const cs = linhas.flatMap((l) => celulas(l));
-            const ok = cs.every(([x, y]) => x >= 0 && y >= 0 && x < N && y < M && (dono[x][y] === null || dono[x][y] === rede || dono[x][y] === '~' + rede));
+            const ok = livreOk(cs);
             if (!ok) { if (avisos) avisos.push(livre ? `A trilha desenhada da rede ${rede} ficou em cima de outra peça e saiu: desenhe de novo.` : `A trilha arrastada da rede ${rede} esbarrou em outra peça e foi refeita automaticamente.`); return; }
             cs.forEach(([x, y]) => { if (dono[x][y] === null) { dono[x][y] = rede; trilhaEm[x][y] = rede; } });
             linhas.forEach((l) => trilhas.push({ rede, pontos: l, manual: true, camada: 'bottom' }));
@@ -1425,10 +1445,10 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         if (opcoes.ligacoes !== false) {
             const larg = solda ? 0.9 : 0.45, cor = solda ? '#222' : '#5b8f86';
             // embaixo (solda): trilhas de solda; por cima (componentes): fios isolados, em laranja, que podem cruzar as de baixo
-            placa.trilhas.filter((t) => t.camada !== 'top').forEach((t) => L.push(`<polyline points="${t.pontos.map(([x, y]) => `${X(x).toFixed(2)},${Y(y).toFixed(2)}`).join(' ')}" fill="none" stroke="${t.rede === 'GND' ? (solda ? '#000' : '#2f5d55') : cor}" stroke-width="${larg}" stroke-linecap="round" stroke-linejoin="round" ${solda || t.manual ? '' : 'stroke-dasharray="1.2 0.6"'}><title>${esc(t.rede)} · embaixo (solda)${t.manual ? ' · posição escolhida por você' : ''}</title></polyline>`));
+            placa.trilhas.filter((t) => t.camada !== 'top').forEach((t) => L.push(`<polyline points="${t.pontos.map(([x, y]) => `${X(x).toFixed(2)},${Y(y).toFixed(2)}`).join(' ')}" fill="none" stroke="${t.conflito ? '#d50000' : t.rede === 'GND' ? (solda ? '#000' : '#2f5d55') : cor}" stroke-width="${t.conflito ? Math.max(larg, 0.7) : larg}" stroke-linecap="round" stroke-linejoin="round" ${solda || t.manual ? '' : 'stroke-dasharray="1.2 0.6"'}${t.conflito ? ' data-conflito="1"' : ''}><title>${esc(t.rede)} · embaixo (solda)${t.conflito ? ' · PROBLEMA: passa por um furo de outra ligação (curto)' : t.manual ? ' · posição escolhida por você' : ''}</title></polyline>`));
             placa.trilhas.filter((t) => t.camada === 'top').forEach((t) => {
                 const pts = t.pontos.map(([x, y]) => `${X(x).toFixed(2)},${Y(y).toFixed(2)}`).join(' '), [a, b] = [t.pontos[0], t.pontos[t.pontos.length - 1]];
-                L.push(`<polyline points="${pts}" fill="none" stroke="#e65100" stroke-width="${solda ? 0.35 : 0.6}" stroke-linecap="round" stroke-linejoin="round" ${solda ? 'stroke-dasharray="0.8 0.6" opacity="0.6"' : ''}><title>${esc(t.rede)} · fio por cima (lado dos componentes)</title></polyline>`
+                L.push(`<polyline points="${pts}" fill="none" stroke="${t.conflito ? '#d50000' : '#e65100'}" stroke-width="${solda ? 0.35 : 0.6}" stroke-linecap="round" stroke-linejoin="round" ${solda ? 'stroke-dasharray="0.8 0.6" opacity="0.6"' : ''}><title>${esc(t.rede)} · fio por cima (lado dos componentes)</title></polyline>`
                     + `<circle cx="${X(a[0]).toFixed(2)}" cy="${Y(a[1]).toFixed(2)}" r="0.45" fill="#e65100"/><circle cx="${X(b[0]).toFixed(2)}" cy="${Y(b[1]).toFixed(2)}" r="0.45" fill="#e65100"/>`);
             });
             (placa.barras || []).forEach((b) => { // fio do furo da borda até a faixa
@@ -1500,15 +1520,15 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         const sobTrilha = pecasSobreTrilhas(placa);
         placa.pecas.forEach((pc) => {
             if (pc.x === null || pc.fora) return;
-            const sel = opcoes.selecionada === pc.ref, ponte = sobTrilha.has(pc);
+            const sel = opcoes.selecionada === pc.ref || !!(opcoes.selecionadas && opcoes.selecionadas.has(pc.ref)), ponte = sobTrilha.has(pc);
             const pt = (dx, dy) => { const [a, b] = girarPad(dx, dy, pc.rot); return [X(pc.x + a), Y(pc.y + b)]; };
             const c = pc.peg.corpo;
             const g = [`<g data-ref="${esc(pc.ref)}" style="cursor:move"${ponte ? ' data-ponte="1"' : ''}>`];
-            // peça com trilha passando por baixo (ela serve de ponte): serigrafia em cinza claro e corpo transparente, para a trilha aparecer
+            // peça com trilha passando por baixo: desenho normal (numa perfurada a trilha sempre vai embaixo), só o corpo meio transparente para a trilha aparecer
             const baixo = pc.face === 'baixo'; // peça na face de baixo: azul
-            const cor = sel ? '#409580' : ponte ? '#b4b4b4' : baixo ? '#1565c0' : '#000', w = sel ? 0.35 : 0.22;
-            const fundo = ponte ? 'rgba(255,255,255,.12)' : baixo ? 'rgba(21,101,192,.10)' : 'rgba(255,255,255,.75)';
-            const dica = ponte ? `<title>${esc(pc.ref)}: há trilha passando por baixo (a peça serve de ponte)</title>` : baixo ? `<title>${esc(pc.ref)}: na face de baixo (lado da solda), pegada espelhada</title>` : '';
+            const cor = sel ? '#409580' : baixo ? '#1565c0' : '#000', w = sel ? 0.35 : 0.22;
+            const fundo = ponte ? 'rgba(255,255,255,.4)' : baixo ? 'rgba(21,101,192,.10)' : 'rgba(255,255,255,.75)';
+            const dica = ponte ? `<title>${esc(pc.ref)}: há trilha passando por baixo, no lado da solda</title>` : baixo ? `<title>${esc(pc.ref)}: na face de baixo (lado da solda), pegada espelhada</title>` : '';
             if (c.t === 'rect') {
                 const cs = [pt(c.x0, c.y0), pt(c.x1, c.y0), pt(c.x1, c.y1), pt(c.x0, c.y1)];
                 g.push(`<polygon points="${cs.map((p) => p.map((v) => v.toFixed(2)).join(',')).join(' ')}" fill="${c.modulo ? 'rgba(18,60,62,.06)' : fundo}" stroke="${cor}" stroke-width="${w}">${dica}</polygon>`);
@@ -1534,7 +1554,7 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
                     if (!q) return;
                     internos.push(q.r);
                     const forte = txt === '+' || txt === '−' || /^[+−]/.test(txt) || txt === 'GND';
-                    g.push(`<text x="${q.x.toFixed(2)}" y="${q.y.toFixed(2)}" font-size="${q.fs.toFixed(2)}" text-anchor="middle" dominant-baseline="central" fill="${ponte ? '#9e9e9e' : forte ? '#000' : '#444'}"${forte ? ' font-weight="bold"' : ''}${q.rot ? ` transform="rotate(-90 ${q.x.toFixed(2)} ${q.y.toFixed(2)})"` : ''} style="pointer-events:none">${esc(txt)}</text>`);
+                    g.push(`<text x="${q.x.toFixed(2)}" y="${q.y.toFixed(2)}" font-size="${q.fs.toFixed(2)}" text-anchor="middle" dominant-baseline="central" fill="${forte ? '#000' : '#444'}"${forte ? ' font-weight="bold"' : ''}${q.rot ? ` transform="rotate(-90 ${q.x.toFixed(2)} ${q.y.toFixed(2)})"` : ''} style="pointer-events:none">${esc(txt)}</text>`);
                 } else if (p.rotulo && pc.peg.pads.length <= 40) { // CI e módulo: nome do pino ao lado do furo (dentro do módulo)
                     const wl = String(p.rotulo).length * 0.5, esq = x + 0.95 + wl > W - 0.4, cima = y - 0.75 - 0.85 < 0.4;
                     g.push(`<text x="${(esq ? x - 0.95 : x + 0.95).toFixed(2)}" y="${(cima ? y + 1.55 : y - 0.75).toFixed(2)}" font-size="0.85" fill="#555"${esq ? ' text-anchor="end"' : ''}>${esc(p.rotulo)}</text>`);
@@ -1555,7 +1575,7 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
                 const valor = String(pc.peg.valor || '');
                 if (valor) {
                     const lv = lugar(pc, caixas.get(pc), valor.length * 0.66 + 0.3, 1.0, ['abaixo', 'acima', 'direita', 'esquerda', 'dentro'], mr.valor);
-                    g.push(`<text x="${lv.x.toFixed(2)}" y="${lv.y.toFixed(2)}" font-size="1.15" fill="${ponte ? '#a0a0a0' : '#333'}" data-rotulo="valor" style="cursor:grab">${esc(valor)}</text>`);
+                    g.push(`<text x="${lv.x.toFixed(2)}" y="${lv.y.toFixed(2)}" font-size="1.15" fill="#333" data-rotulo="valor" style="cursor:grab">${esc(valor)}</text>`);
                 }
             }
             g.push('</g>');
@@ -1579,6 +1599,25 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
     function sobreposicaoCorpo(placa, opcoes, X, Y) {
         const L = [];
         if (opcoes.ligacoes !== false) (placa.ratsnest || []).forEach((r) => L.push(`<line x1="${X(r.a[0]).toFixed(2)}" y1="${Y(r.a[1]).toFixed(2)}" x2="${X(r.b[0]).toFixed(2)}" y2="${Y(r.b[1]).toFixed(2)}" stroke="#f5c400" stroke-width="0.22" stroke-linecap="round" opacity="0.95" pointer-events="none"><title>falta ligar (${esc(r.rede)})</title></line>`));
+        (opcoes.trilhasSel || []).forEach((ti) => { // trilhas do grupo selecionado (Shift)
+            const t = placa.trilhas[ti]; if (!t) return;
+            L.push(`<polyline points="${t.pontos.map(([x, y]) => `${X(x).toFixed(2)},${Y(y).toFixed(2)}`).join(' ')}" fill="none" stroke="#00b8d4" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.55" pointer-events="none"/>`);
+        });
+        if (opcoes.banda) { // retângulo de seleção (Shift + arrastar no fundo)
+            const { a, b } = opcoes.banda, xa = X(Math.min(a[0], b[0]) - 0.5), xb = X(Math.max(a[0], b[0]) + 0.5), ya = Y(Math.min(a[1], b[1]) - 0.5), yb = Y(Math.max(a[1], b[1]) + 0.5);
+            L.push(`<rect x="${Math.min(xa, xb).toFixed(2)}" y="${Math.min(ya, yb).toFixed(2)}" width="${Math.abs(xb - xa).toFixed(2)}" height="${Math.abs(yb - ya).toFixed(2)}" fill="rgba(0,184,212,.08)" stroke="#00b8d4" stroke-width="0.25" stroke-dasharray="0.8 0.5" pointer-events="none"/>`);
+        }
+        if (opcoes.redeDestaque) { // ligação escolhida (desenhando trilha): todos os pinos que vão juntos ficam roxos
+            const rd = opcoes.redeDestaque;
+            placa.pecas.forEach((pc) => {
+                if (pc.x === null || pc.fora) return;
+                pc.peg.pads.forEach((p) => {
+                    if (p.rede !== rd) return;
+                    const [dx, dy] = girarPad(p.dx, p.dy, pc.rot), x = X(pc.x + dx), y = Y(pc.y + dy);
+                    L.push(`<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="1.05" fill="rgba(142,36,170,.25)" stroke="#8e24aa" stroke-width="0.35" pointer-events="none" data-destaque="1"><title>${esc(pc.ref)} ${esc(p.rotulo || '')}: ${esc(rd)}</title></circle>`);
+                });
+            });
+        }
         if (opcoes.trechoSel) { // trecho de trilha selecionado (Delete apaga)
             const t = placa.trilhas[opcoes.trechoSel.tr], i = opcoes.trechoSel.seg;
             if (t && t.pontos[i]) { const a = t.pontos[i - 1], b = t.pontos[i]; L.push(`<line x1="${X(a[0]).toFixed(2)}" y1="${Y(a[1]).toFixed(2)}" x2="${X(b[0]).toFixed(2)}" y2="${Y(b[1]).toFixed(2)}" stroke="#00b8d4" stroke-width="1.3" stroke-linecap="round" opacity="0.8" pointer-events="none"/>`); }
