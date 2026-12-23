@@ -480,6 +480,13 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    PF.limparTrajeto: percorre a trilha furo a furo e tira tudo entre duas passagens pelo mesmo furo (espinhos e laços),
    depois deixa só os cantos. Vale ao arrastar e também ao abrir a placa (limpa trilhas já guardadas com apêndices).
 
+137 [resolvido 23/12/2026] Ainda sobravam apêndices. Três causas: (a) no automático, arrastar uma trilha passa a rede
+   inteira para "manual" e as pontas que iam até o barramento perdiam o fio até a faixa (ficavam soltas na borda e a
+   rede abria): agora trilha manual que termina na borda junto da faixa da mesma rede ganha o fio, como a automática;
+   (b) mover ou girar uma peça deixava as trilhas desenhadas presas no lugar antigo do pino: agora a ponta vai atrás do
+   pino (trecho em L) e, ao voltar a peça, a trilha volta igual; (c) pontas que não chegam a nada: no automático saem
+   sozinhas, no roteamento livre há o botão "✂ Tirar pontas soltas" (aparece só quando há alguma).
+
 === QA (18/12/2026, 44ª rodada)
 - 134 de 134 testes (novo: placa automática → roteamento livre sem ligação aberta nem curto; corte de um vão abre só
   aquela rede).
@@ -755,4 +762,11 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
 - 137 de 137 testes (novo: limparTrajeto — ida e volta, espinho, laço; trilha reta e a 45° ficam iguais).
 - Playwright: trilha GND embaixo da MCU1 arrastada 3 furos e de volta → [[7,20],[20,20],...] igual à original, sem
   apêndice, no automático e no roteamento livre.
+
+=== QA (23/12/2026, 48ª rodada)
+- 138 de 138 testes (novo: rede GND toda manual mantém os 3 fios até o barramento, sem rede aberta).
+- Playwright: arrastar a trilha GND no automático → barras GND 3 de 3 e verificação sem abertas (antes: 0 e "GND (4
+  partes)"); 15 arrastes aleatórios de trecho e volta (seeds 5, 9, 11 livre; 7 automático), incluindo peças pegas no
+  arraste → 0 pontas soltas; R1 movida 3 furos no livre: trilhas acompanham (0 linhas amarelas, sem abertas) e, de
+  volta, perfLivres idêntico ao original; apêndice de teste → botão aparece, "1 ponta solta cortada".
 

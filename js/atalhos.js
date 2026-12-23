@@ -27,6 +27,8 @@
             ['Arrastar a linha da trilha', 'Desloca o trecho, também embaixo de peça (no corpo fora da trilha, ou com Alt, arrasta a peça)'],
             ['Shift + clique', 'Põe/tira a peça ou trilha desenhada do grupo'], ['Shift + arrastar no fundo', 'Seleciona por retângulo'],
             ['Arrastar uma peça do grupo', 'Move o grupo todo (peças e trilhas desenhadas); Esc desfaz o grupo'],
+            ['Mover/girar peça', 'As trilhas presas nos pinos dela vão junto; voltar a peça volta a trilha como era'],
+            ['✂ Tirar pontas soltas', 'Roteamento livre: corta pontas de trilha que não chegam a nada'],
             ['Trilha em vermelho', 'Passa num furo de outra ligação (curto): mova a peça ou corte a trilha'],
             ['Pinos roxos', 'Na ferramenta Trilha, os pinos da mesma ligação do pino clicado']
         ]],

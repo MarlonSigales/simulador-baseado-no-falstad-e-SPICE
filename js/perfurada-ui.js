@@ -66,6 +66,7 @@
                                 <button type="button" class="btn btn-secondary btn-sm pf-modo" data-pf="modo-cortar" title="Cortar (Backspace ou C): clique num trecho de trilha para apagá-lo">✂ Cortar</button>
                             </span>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="livre-limpar" title="Apaga as trilhas desenhadas no roteamento livre" hidden>🗑 Apagar trilhas desenhadas</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-pf="podar" title="Corta as pontas de trilha que não chegam a nenhum pino, trilha ou barramento da mesma ligação (apêndices)" hidden>✂ Tirar pontas soltas</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="trilhas-auto" title="Desfaz as trilhas que você arrastou e refaz todas automaticamente">↺ Trilhas automáticas</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="nomes-auto" title="Volta os nomes arrastados para a posição automática">↺ Nomes automáticos</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-pf="lado">↔ Ver lado da solda</button>
@@ -244,6 +245,9 @@
             this.placa = PF.montar(els, this.app.lib, { auto, chanfro: this.chanfro !== false, esforcos: this.app.esforcos, fs: this.fs, tamanho: this.op.tamanho, pers: this.op.pers, tipo: this.op.tipo, livre: this.livre, manuais: (this.livre ? this.app.perfLivres : this.app.perfTrilhas) || {}, desacoplar: this.desacoplar !== false });
             const bl = document.querySelector('[data-pf="livre"]'); if (bl) { bl.textContent = '✎ Roteamento livre: ' + (this.livre ? 'sim' : 'não'); bl.classList.toggle('ativo', this.livre); }
             const bx = document.querySelector('[data-pf="livre-limpar"]'); if (bx) bx.hidden = !this.livre;
+            // trilhas arrastadas no modo automático: ponta solta nunca é de propósito, sai sozinha
+            if (!this.livre && this.app.perfTrilhas && !this._podando) { this._podando = true; try { if (this.podar(true)) { this._podando = false; return; } } finally { this._podando = false; } }
+            const bpd = document.querySelector('[data-pf="podar"]'); if (bpd) bpd.hidden = !this.livre || !this.pontasSoltas().length;
             // guarda as posições no circuito (vão junto no .json); borne no canto guarda o canto
             // capacitores de desacoplamento: a posição fica no componente dono (eles não existem no esquema)
             const fc = (pc) => (pc.face === 'baixo' ? { face: 'baixo' } : {});
@@ -579,8 +583,97 @@
             if (a.canto) { if (a.canto === a.canto0) { this.desenhar(); return; } this.app.antes(a.snap); a.pc.el.perf = { canto: a.canto }; this.refazer(); this.app.aviso('Borne encaixado no ' + PF.CANTOS[a.canto].nome + '.'); return; }
             if (a.pc.x === a.x0 && a.pc.y === a.y0 && a.pc.rot === a.rot0) return;
             this.app.antes(a.snap); // Ctrl+Z volta a peça para onde estava
+            this.seguirTrilhas([{ pc: a.pc, x0: a.x0, y0: a.y0, rot0: a.rot0, x1: a.pc.x, y1: a.pc.y, rot1: a.pc.rot }]);
             this.guardarPos(a.pc, { x: a.pc.x, y: a.pc.y, rot: a.pc.rot });
             this.refazer();
+        },
+        /**
+         * Peça movida ou girada: as trilhas desenhadas/arrastadas que terminavam num pino dela vão atrás do pino (ganham
+         * um trecho em L até o lugar novo), em vez de ficarem com a ponta solta no furo antigo. Voltar a peça desfaz o
+         * trecho (limparTrajeto tira a ida e volta). movs: [{ pc, x0, y0, rot0, x1, y1, rot1 }].
+         */
+        seguirTrilhas(movs, pular) {
+            const chave = this.livre ? 'perfLivres' : 'perfTrilhas', man = this.app[chave];
+            if (!man || !movs.length) return;
+            const mapa = new Map(); // "x,y|rede" antigo -> [x, y] novo
+            movs.forEach(({ pc, x0, y0, rot0, x1, y1, rot1 }) => {
+                if (x0 === null || x0 === undefined) return;
+                pc.peg.pads.forEach((q) => {
+                    if (!q.rede) return;
+                    const a = PF.girarPad(q.dx, q.dy, rot0), b = PF.girarPad(q.dx, q.dy, rot1);
+                    const de = [x0 + a[0], y0 + a[1]], para = [x1 + b[0], y1 + b[1]];
+                    if (de[0] !== para[0] || de[1] !== para[1]) mapa.set(de.join(',') + '|' + q.rede, para);
+                });
+            });
+            if (!mapa.size) return;
+            const perna = (de, para) => (de[0] === para[0] || de[1] === para[1] ? [para] : [[para[0], de[1]], para]);
+            let mudou = false; const n = {};
+            Object.entries(man).forEach(([rede, ls]) => {
+                n[rede] = (Array.isArray(ls) ? ls : []).map((l) => {
+                    const ehLinha = Array.isArray(l), pts = ehLinha ? l : l && l.pontos;
+                    if (!pts || pts.length < 2 || (pular && pular.has(rede + '|' + JSON.stringify(pts)))) return l;
+                    let novo = pts.map((q) => q.slice());
+                    const fim = mapa.get(novo[novo.length - 1].join(',') + '|' + rede), ini = mapa.get(novo[0].join(',') + '|' + rede);
+                    if (!fim && !ini) return l;
+                    mudou = true;
+                    if (!ehLinha) { if (ini) novo[0] = ini; if (fim) novo[novo.length - 1] = fim; return Object.assign({}, l, { pontos: novo }); } // fio por cima: só a ponta
+                    if (fim) novo = novo.concat(perna(novo[novo.length - 1], fim));
+                    if (ini) novo = [ini].concat(perna(ini, novo[0]), novo.slice(1));
+                    return PF.limparTrajeto(novo);
+                }).filter((l) => !Array.isArray(l) || l.length >= 2);
+            });
+            if (mudou) this.app[chave] = n;
+        },
+        /** Pontas de trilha (embaixo) que não chegam a pino, outra trilha, fio por cima ou barramento da mesma rede. */
+        pontasSoltas() {
+            const pl = this.placa; if (!pl) return [];
+            const liga = new Map(), k = (c) => c[0] + ',' + c[1], marca = (c, r) => { const q = k(c); if (!liga.has(q)) liga.set(q, new Set()); liga.get(q).add(r); };
+            pl.pecas.forEach((pc) => { if (pc.x === null || pc.fora) return; pc.peg.pads.forEach((q) => { if (!q.rede) return; const [dx, dy] = PF.girarPad(q.dx, q.dy, pc.rot); marca([pc.x + dx, pc.y + dy], q.rede); }); });
+            (pl.barras || []).forEach((b) => marca(b.furo, b.rede));
+            const out = [];
+            pl.trilhas.forEach((t, ti) => {
+                if (t.camada === 'top' || !t.manual) return;
+                const proprias = PF.celulas(t.pontos);
+                [0, 1].forEach((fim) => {
+                    const e = fim ? t.pontos[t.pontos.length - 1] : t.pontos[0];
+                    if (liga.has(k(e)) && liga.get(k(e)).has(t.rede)) return;
+                    if (proprias.filter((c) => c[0] === e[0] && c[1] === e[1]).length > 1) return;
+                    const outra = pl.trilhas.some((u, ui) => ui !== ti && u.rede === t.rede && (u.camada === 'top' ? [u.pontos[0], u.pontos[u.pontos.length - 1]] : PF.celulas(u.pontos)).some((c) => c[0] === e[0] && c[1] === e[1]));
+                    if (!outra) out.push({ ti, fim });
+                });
+            });
+            return out;
+        },
+        /**
+         * Corta as pontas soltas: anda de furo em furo a partir da ponta até chegar num furo que liga em algo (pino,
+         * outra trilha da rede, barramento). Trilha que não liga em nada sai inteira. Devolve quantas pontas cortou.
+         */
+        podar(silencioso) {
+            const soltas = this.pontasSoltas(); if (!soltas.length) return 0;
+            const pl = this.placa, k = (c) => c[0] + ',' + c[1], chave = this.livre ? 'perfLivres' : 'perfTrilhas';
+            const ligados = (t, ti) => { // furos onde a trilha t encosta em algo da mesma rede
+                const s = new Set();
+                pl.pecas.forEach((pc) => { if (pc.x === null || pc.fora) return; pc.peg.pads.forEach((q) => { if (q.rede !== t.rede) return; const [dx, dy] = PF.girarPad(q.dx, q.dy, pc.rot); s.add(k([pc.x + dx, pc.y + dy])); }); });
+                (pl.barras || []).forEach((b) => { if (b.rede === t.rede) s.add(k(b.furo)); });
+                pl.trilhas.forEach((u, ui) => { if (ui !== ti && u.rede === t.rede) (u.camada === 'top' ? [u.pontos[0], u.pontos[u.pontos.length - 1]] : PF.celulas(u.pontos)).forEach((c) => s.add(k(c))); });
+                return s;
+            };
+            const man = Object.assign({}, this.app[chave] || {}); let n = 0;
+            const porTr = new Map(); soltas.forEach((p) => { if (!porTr.has(p.ti)) porTr.set(p.ti, []); porTr.get(p.ti).push(p.fim); });
+            porTr.forEach((fins, ti) => {
+                const t = pl.trilhas[ti], lig = ligados(t, ti); let cs = PF.celulas(t.pontos);
+                if (fins.includes(1)) { let j = cs.length - 1; while (j > 0 && !lig.has(k(cs[j]))) j--; cs = cs.slice(0, j + 1); }
+                if (fins.includes(0)) { let j = 0; while (j < cs.length - 1 && !lig.has(k(cs[j]))) j++; cs = cs.slice(j); }
+                const novo = cs.length >= 2 ? PF.simplificar(cs) : null, alvo = JSON.stringify(t.pontos), lista = (man[t.rede] || []).slice();
+                const i = lista.findIndex((l) => JSON.stringify(Array.isArray(l) ? l : l.pontos) === alvo);
+                if (i < 0) return;
+                if (novo) lista[i] = novo; else lista.splice(i, 1);
+                man[t.rede] = lista; n += fins.length;
+            });
+            if (!n) return 0;
+            this.app[chave] = man; this.refazer();
+            if (!silencioso) this.app.aviso(`${n} ponta(s) solta(s) cortada(s).`);
+            return n;
         },
         // ---------------------------------------------------------------- seleção em grupo (Shift)
         // Shift + clique numa peça ou trilha desenhada põe/tira do grupo; Shift + arrastar no fundo seleciona por retângulo.
@@ -656,6 +749,7 @@
                 novas.add(t.rede + '|' + JSON.stringify(nov));
             });
             if (a.trs.length) this.app[chave] = man;
+            this.seguirTrilhas(a.pecas.map(({ pc, x0, y0 }) => ({ pc, x0, y0, rot0: pc.rot, x1: pc.x, y1: pc.y, rot1: pc.rot })), novas);
             this.grupoTr = novas;
             this.refazer();
         },
@@ -963,6 +1057,7 @@
             if (!ok) { this.app.aviso('Não cabe girada aí: arraste para um lugar livre e tente de novo.'); return; }
             this.app.antes();
             this.giroCentro = ok[0] === bx && ok[1] === by ? { ref: pc.ref, x: ok[0], y: ok[1], rot, pivo } : null;
+            this.seguirTrilhas([{ pc, x0: pc.x, y0: pc.y, rot0: pc.rot, x1: ok[0], y1: ok[1], rot1: rot }]);
             this.guardarPos(pc, { x: ok[0], y: ok[1], rot });
             this.refazer();
         },
@@ -1036,6 +1131,7 @@
                 case 'trecho-apagar': this.acaoTrecho('trecho'); break;
                 case 'trecho-trilha': this.acaoTrecho('trilha'); break;
                 case 'trecho-fechar': this.trechoSel = null; this.desenhar(); break;
+                case 'podar': { this.app.antes(); const n = this.podar(); if (!n) this.app.aviso('Nenhuma ponta solta.'); break; }
                 case 'livre-limpar': this.app.antes(); this.app.perfLivres = null; this.desenho = null; this.refazer(); break;
                 case 'auto': this.app.antes(); this.refazer(true); break;
                 case 'usar-tamanho': {

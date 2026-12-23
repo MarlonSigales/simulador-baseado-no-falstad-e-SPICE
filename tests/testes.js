@@ -1838,6 +1838,19 @@ teste('Trilha arrastada para fora e de volta não deixa apêndices (limparTrajet
     ok(L([[1, 1], [3, 3], [6, 3]]) === '[[1,1],[3,3],[6,3]]', '45° fica igual');
 });
 
+teste('Trilha arrastada (manual) que termina na borda junto da faixa da rede mantém o fio até o barramento', () => {
+    const ex = EXEMPLOS.find((e) => e.id === 'esp32-valvulas-12v'), L = lib(), els = SC.achatar(comIds(ex.els, ex.ligar), L);
+    const p0 = PF_.montar(els, L, { auto: true, tamanho: '10x15' });
+    p0.pecas.forEach((pc) => { if (!pc.extra && pc.x !== null && !pc.fora) pc.el.perf = pc.canto ? { canto: pc.canto } : { x: pc.x, y: pc.y, rot: pc.rot }; });
+    p0.pecas.forEach((pc) => { if (pc.extra && pc.x !== null) { const d = pc.extra.dono; d.perfDesac = Object.assign({}, d.perfDesac, { [pc.extra.chave]: { x: pc.x, y: pc.y, rot: pc.rot } }); } });
+    const gnd = p0.barras.filter((b) => b.rede === 'GND').length;
+    ok(gnd > 0, 'exemplo tem GND no barramento');
+    const man = { GND: p0.trilhas.filter((t) => t.rede === 'GND').map((t) => t.pontos) }; // como depois de arrastar uma trilha GND
+    const p1 = PF_.montar(els, L, { auto: false, tamanho: '10x15', manuais: man });
+    ok(p1.barras.filter((b) => b.rede === 'GND').length === gnd, `fios até a faixa: ${p1.barras.filter((b) => b.rede === 'GND').length} de ${gnd}`);
+    const v = PF_.verificar(p1); ok(!v.abertas.length && !v.curtos.length, v.abertas.concat(v.curtos).join('; '));
+});
+
 teste('Exemplo placa de válvulas: LM2596 dá 5 V à ESP32 e aos relés; uma válvula por vez', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'esp32-valvulas-12v'), els = comIds(ex.els, ex.ligar), net = Circuito.construir(els, lib()), m = new Motor(net), g = new MCU.Gerente();
     g.sincronizar(els); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);

@@ -1261,6 +1261,15 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
             celManual[rede] = cs;
         });
         const ladosDe = (rede) => Object.keys(faixas).filter((l) => faixas[l] === rede);
+        // trilha manual (desenhada ou arrastada) que termina na borda junto da faixa da mesma rede: leva o fio até a faixa,
+        // como nas automáticas (sem isso a ponta ficava solta na borda e a rede abria)
+        trilhas.forEach((t) => {
+            if (!t.manual || t.camada === 'top' || t.conflito) return;
+            [t.pontos[0], t.pontos[t.pontos.length - 1]].forEach(([x, y]) => {
+                const lado = ladosDe(t.rede).find((l) => (l === 'cima' && y === 0) || (l === 'baixo' && y === M - 1) || (l === 'esq' && x === 0) || (l === 'dir' && x === N - 1));
+                if (lado && !barras.some((b) => b.furo[0] === x && b.furo[1] === y)) barras.push({ rede: t.rede, lado, furo: [x, y] });
+            });
+        });
         if (livre) return Object.assign({ trilhas, jumpers, barras, redes: Object.keys(padsPorRede) }, ratsnest(padsPorRede, manuais, ladosDe, N, M, barras));
         const ordem = Object.entries(padsPorRede).filter(([nome, ps]) => ps.length > 1 || (ps.length && ladosDe(nome).length))
             .sort((a, b) => { const pa = prioridade.indexOf(a[0]), pb = prioridade.indexOf(b[0]); if (pa !== pb) return (pa < 0 ? 1e9 : pa) - (pb < 0 ? 1e9 : pb); return (a[0] === 'GND') - (b[0] === 'GND') || caixaDe(a[1]) - caixaDe(b[1]); });
