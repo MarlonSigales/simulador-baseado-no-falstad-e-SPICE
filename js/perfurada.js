@@ -1387,6 +1387,21 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         });
     }
     /** Tira os pontos do meio dos trechos retos. */
+    /**
+     * Limpa o trajeto de uma trilha: tira os "apêndices" (ir e voltar pelos mesmos furos, que sobram ao arrastar um trecho
+     * para fora e de volta) e os laços, e deixa só os cantos. Trabalha furo a furo: se o caminho passa de novo num furo
+     * por onde já passou, tudo entre as duas passagens sai.
+     */
+    function limparTrajeto(pontos) {
+        if (!pontos || pontos.length < 2) return pontos;
+        const out = [], pos = new Map();
+        celulas(pontos).forEach((c) => {
+            const k = c[0] + ',' + c[1];
+            if (pos.has(k)) { const j = pos.get(k); out.splice(j + 1).forEach((q) => pos.delete(q[0] + ',' + q[1])); return; }
+            pos.set(k, out.length); out.push([c[0], c[1]]);
+        });
+        return out.length < 2 ? out : simplificar(out);
+    }
     function simplificar(c) {
         if (c.length < 3) return c;
         const out = [c[0]];
@@ -1833,7 +1848,7 @@ ${L.map((g) => `<tr><td>${e(g.refs.join(', '))}</td><td>${e(g.tipo)}</td><td>${e
         Object.entries(CANTOS).forEach(([k, c]) => { const [cx, cy] = c.pos(N, M), d = Math.abs(cx - x) + Math.abs(cy + 1 - y); if (d <= 4 && (!melhor || d < melhor.d)) melhor = { k, d }; });
         return melhor && melhor.k;
     }
-    const API = { chanfrar, encDimensionado, opcoesEnc, encAuto, personalizada, furosNaMedida, barramentos, virarPeg, pivoGiro, girarEmVolta, verificar, centroPeca, fioCimaValido, sobreposicao, e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
+    const API = { chanfrar, encDimensionado, opcoesEnc, encAuto, personalizada, furosNaMedida, barramentos, virarPeg, pivoGiro, girarEmVolta, verificar, centroPeca, fioCimaValido, sobreposicao, e24, dimensionar, ocupacaoJusta, legenda, legendaHtml, corpoMm, refDentro, pecasSobreTrilhas, simplificar, limparTrajeto, trilhaValida, cantoPerto, CANTOS, celulas, ladoFaixa, gabarito, materiaisCSV, pegada, redes, montar, svg, listaMateriais, extensao, girarPad, cabe, ocupacao, margens, gerber, zip, TAMANHOS, N_FUROS, PASSO, PLACA_MM };
     if (nodeJS) module.exports = API;
     else raiz.Perfurada = API;
 })(typeof window !== 'undefined' ? window : globalThis);

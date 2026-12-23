@@ -476,6 +476,10 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    (fora dos pinos) pega a trilha; no resto do corpo, ou com Alt, pega a peça. O cursor muda (↕/↔) em cima da trilha.
    No roteamento livre a trilha desenhada também arrasta (soltar sem mover só seleciona, como antes).
 
+136 [resolvido 23/12/2026] Arrastar um trecho e voltar deixava "apêndices" (ir e voltar pelos mesmos furos). Novo
+   PF.limparTrajeto: percorre a trilha furo a furo e tira tudo entre duas passagens pelo mesmo furo (espinhos e laços),
+   depois deixa só os cantos. Vale ao arrastar e também ao abrir a placa (limpa trilhas já guardadas com apêndices).
+
 === QA (18/12/2026, 44ª rodada)
 - 134 de 134 testes (novo: placa automática → roteamento livre sem ligação aberta nem curto; corte de um vão abre só
   aquela rede).
@@ -746,4 +750,9 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
 - 136 de 136 testes. Playwright (válvulas, 10 × 15): trilha automática que passa embaixo da MCU1 arrastada 2 furos sem
   mexer a MCU1; no roteamento livre, a trilha GND embaixo da MCU1 arrastada (perfLivres atualizado); cursor ↕ em cima
   da trilha; arrastar a MCU1 por um ponto do corpo longe das trilhas ainda move a peça.
+
+=== QA (23/12/2026, 47ª rodada)
+- 137 de 137 testes (novo: limparTrajeto — ida e volta, espinho, laço; trilha reta e a 45° ficam iguais).
+- Playwright: trilha GND embaixo da MCU1 arrastada 3 furos e de volta → [[7,20],[20,20],...] igual à original, sem
+  apêndice, no automático e no roteamento livre.
 

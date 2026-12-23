@@ -230,6 +230,16 @@
             if (auto) limpar('perfDesac');
             if (auto) this.app.perfLivres = null;
             this.livre = !!this.app.perfLivre;
+            // trilhas guardadas com apêndices (de versões antigas ou de arrastes): limpa antes de montar
+            ['perfLivres', 'perfTrilhas'].forEach((ch) => {
+                const m = this.app[ch]; if (!m) return;
+                let mudou = false; const n = {};
+                Object.entries(m).forEach(([r, ls]) => {
+                    n[r] = (Array.isArray(ls) ? ls : []).map((l) => { if (!Array.isArray(l)) return l; const c = PF.limparTrajeto(l); if (JSON.stringify(c) !== JSON.stringify(l)) mudou = true; return c; }).filter((l) => !Array.isArray(l) || l.length >= 2);
+                    if (n[r].length !== ls.length) mudou = true;
+                });
+                if (mudou) this.app[ch] = n;
+            });
             if (!this.livre) this.modo = 'mover'; else if (!this.modo) this.modo = 'trilha';
             this.placa = PF.montar(els, this.app.lib, { auto, chanfro: this.chanfro !== false, esforcos: this.app.esforcos, fs: this.fs, tamanho: this.op.tamanho, pers: this.op.pers, tipo: this.op.tipo, livre: this.livre, manuais: (this.livre ? this.app.perfLivres : this.app.perfTrilhas) || {}, desacoplar: this.desacoplar !== false });
             const bl = document.querySelector('[data-pf="livre"]'); if (bl) { bl.textContent = '✎ Roteamento livre: ' + (this.livre ? 'sim' : 'não'); bl.classList.toggle('ativo', this.livre); }
@@ -664,7 +674,7 @@
             const ps = a.t.pontos, p0 = ps[a.i - 1], p1 = ps[a.i];
             const d = a.hz ? [0, off] : [off, 0];
             const q0 = [p0[0] + d[0], p0[1] + d[1]], q1 = [p1[0] + d[0], p1[1] + d[1]];
-            const novo = PF.simplificar(ps.slice(0, a.i).concat([q0, q1], ps.slice(a.i)).filter((p, k, arr) => !k || p[0] !== arr[k - 1][0] || p[1] !== arr[k - 1][1]));
+            const novo = PF.limparTrajeto(ps.slice(0, a.i).concat([q0, q1], ps.slice(a.i))); // sem apêndices ao voltar o trecho
             a.novo = novo;
             this.previa = off ? { pontos: novo, ok: PF.trilhaValida(this.placa, a.t.rede, novo, a.t) } : null;
             this.desenhar();

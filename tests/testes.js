@@ -1829,6 +1829,15 @@ teste('Barra de pinos 2,54 mm: corpo com 2,54 mm de largura (não o de um borne)
     ok(pb.corpo.y1 - pb.corpo.y0 === 1, 'entrada lógica: ' + JSON.stringify(pb.corpo));
 });
 
+teste('Trilha arrastada para fora e de volta não deixa apêndices (limparTrajeto)', () => {
+    const L = (p) => JSON.stringify(PF_.limparTrajeto(p));
+    ok(L([[0, 0], [0, 2], [0, 0], [6, 0], [6, 2], [6, 0]]) === '[[0,0],[6,0]]', 'ida e volta: ' + L([[0, 0], [0, 2], [0, 0], [6, 0], [6, 2], [6, 0]]));
+    ok(L([[0, 0], [5, 0], [5, 3], [5, 0], [8, 0]]) === '[[0,0],[8,0]]', 'espinho no meio');
+    ok(L([[0, 0], [4, 0], [4, 2], [2, 2], [2, 0], [8, 0]]) === '[[0,0],[8,0]]', 'laço');
+    ok(L([[0, 0], [4, 0], [4, 4]]) === '[[0,0],[4,0],[4,4]]', 'trilha normal fica igual');
+    ok(L([[1, 1], [3, 3], [6, 3]]) === '[[1,1],[3,3],[6,3]]', '45° fica igual');
+});
+
 teste('Exemplo placa de válvulas: LM2596 dá 5 V à ESP32 e aos relés; uma válvula por vez', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'esp32-valvulas-12v'), els = comIds(ex.els, ex.ligar), net = Circuito.construir(els, lib()), m = new Motor(net), g = new MCU.Gerente();
     g.sincronizar(els); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);
