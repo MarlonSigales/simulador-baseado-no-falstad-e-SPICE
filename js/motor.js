@@ -85,12 +85,71 @@
         }
         return Int32Array.from(ordem);
     }
-    /** Resolve com as incógnitas reordenadas (ordem[k] = qual incógnita entra na posição k). */
-    function resolverOrdenado(A, b, n, ordem, Ap, bp) {
-        for (let i = 0; i < n; i++) { const oi = ordem[i] * n, ri = i * n; for (let j = 0; j < n; j++) Ap[ri + j] = A[oi + ordem[j]]; bp[i] = b[ordem[i]]; }
-        if (!resolver(Ap, bp, n)) return false;
-        for (let i = 0; i < n; i++) b[ordem[i]] = bp[i];
-        return true;
+    /**
+     * Solução esparsa com refatoração, como no SPICE: a primeira solução escolhe os pivôs (Gauss com pivotamento parcial na ordem de
+     * grau mínimo) e guarda quais posições são não nulas, contando o preenchimento; as seguintes refazem só essas contas. Um valor
+     * novo fora do padrão, ou um pivô que ficou fraco (multiplicador acima de 1000), faz escolher tudo de novo.
+     */
+    class Esparsa {
+        constructor(n) { this.n = n; this.W = new Float64Array(n * n); this.y = new Float64Array(n); this.pad = new Uint8Array(n * n); this.pronta = false; this.escolhas = 0; }
+        resolver(A, b, ordem) {
+            const n = this.n, pad = this.pad;
+            let novo = false;
+            for (let i = 0; i < pad.length; i++) if (A[i] !== 0 && pad[i] === 0) { pad[i] = 1; novo = true; }
+            if (this.pronta && !novo && this.refazer(A, b)) return true;
+            return this.escolher(A, ordem) && this.refazer(A, b);
+        }
+        /** Escolhe os pivôs com os valores atuais e monta as listas de posições. */
+        escolher(A, ordem) {
+            const n = this.n, W = this.W, perm = new Int32Array(n);
+            for (let i = 0; i < n; i++) { const oi = ordem[i] * n; for (let j = 0; j < n; j++) W[i * n + j] = A[oi + ordem[j]]; }
+            this.pronta = false; this.escolhas++;
+            if (!fatorar(W, n, perm)) return false;
+            this.lin = perm.map((k) => ordem[k]); this.col = Int32Array.from(ordem);
+            const U = [], L = [], ent = [], marca = new Uint8Array(n);
+            for (let i = 0; i < n; i++) {
+                marca.fill(0); marca[i] = 1; const e = [], l = [];
+                for (let j = 0; j < n; j++) if (this.pad[this.lin[i] * n + this.col[j]]) { marca[j] = 1; e.push(j); }
+                for (let k = 0; k < i; k++) if (marca[k]) { l.push(k); for (const j of U[k]) marca[j] = 1; }
+                const u = []; for (let j = i + 1; j < n; j++) if (marca[j]) u.push(j);
+                U.push(u); L.push(l); ent.push(e);
+            }
+            const junta = (v) => { const ini = new Int32Array(n + 1); v.forEach((x, i) => { ini[i + 1] = ini[i] + x.length; }); return [ini, Int32Array.from(v.flat())]; };
+            [this.Ui, this.Uj] = junta(U); [this.Li, this.Lj] = junta(L); [this.Ei, this.Ej] = junta(ent);
+            this.Eo = new Int32Array(this.Ej.length);
+            for (let i = 0; i < n; i++) for (let q = this.Ei[i]; q < this.Ei[i + 1]; q++) this.Eo[q] = this.lin[i] * n + this.col[this.Ej[q]];
+            this.pronta = true;
+            return true;
+        }
+        /** Refaz a eliminação só nas posições não nulas. Devolve false (sem mexer em b) se um pivô ficou fraco. */
+        refazer(A, b) {
+            const { n, W, y, Ui, Uj, Li, Lj, Ei, Ej, Eo, lin, col } = this;
+            for (let i = 0; i < n; i++) {
+                const ri = i * n; W[ri + i] = 0;
+                for (let q = Li[i]; q < Li[i + 1]; q++) W[ri + Lj[q]] = 0;
+                for (let q = Ui[i]; q < Ui[i + 1]; q++) W[ri + Uj[q]] = 0;
+                for (let q = Ei[i]; q < Ei[i + 1]; q++) W[ri + Ej[q]] = A[Eo[q]];
+                let s = b[lin[i]];
+                for (let q = Li[i]; q < Li[i + 1]; q++) {
+                    const k = Lj[q], rk = k * n, a = W[ri + k];
+                    if (a === 0) continue;
+                    const f = a / W[rk + k];
+                    if (!(f <= 1000 && f >= -1000)) return false;
+                    for (let m = Ui[k], fim = Ui[k + 1]; m < fim; m++) { const j = Uj[m]; W[ri + j] -= f * W[rk + j]; }
+                    s -= f * y[k];
+                }
+                const d = W[ri + i];
+                if (!(d > 1e-30 || d < -1e-30)) return false;
+                y[i] = s;
+            }
+            for (let i = n - 1; i >= 0; i--) {
+                const ri = i * n; let s = y[i];
+                for (let q = Ui[i]; q < Ui[i + 1]; q++) s -= W[ri + Uj[q]] * y[Uj[q]];
+                y[i] = s / W[ri + i];
+            }
+            for (let i = 0; i < n; i++) b[col[i]] = y[i];
+            return true;
+        }
     }
 
     function resolver(A, b, n) {
@@ -289,7 +348,7 @@
                         this.luOk = true; this.fatoracoes = (this.fatoracoes || 0) + 1;
                     }
                     substituir(this.LU, n, this.perm, b, this.tmp);
-                } else if (!(n > 24 ? this.resolverOrd(A, b, n) : resolver(A, b, n))) throw new Error('Circuito sem solução: verifique nós soltos, fontes de tensão em paralelo ou laço de indutores e fontes.');
+                } else if (!(n > 12 ? this.resolverOrd(A, b, n) : resolver(A, b, n))) throw new Error('Circuito sem solução: verifique nós soltos, fontes de tensão em paralelo ou laço de indutores e fontes.');
                 // Newton amortecido (só com MOSFET): o passo inteiro é encolhido para nenhuma tensão mudar mais de 2 V
                 // por iteração. Encolher o vetor todo mantém as equações lineares (fontes, fios) coerentes; portas CMOS divergem sem isso.
                 let limitou = false;
@@ -619,8 +678,8 @@
 
         /** Circuito não linear grande: elimina na ordem de grau mínimo (o padrão de não nulos é o da primeira montagem). */
         resolverOrd(A, b, n) {
-            if (!this.ordem || this.ordem.length !== n) { this.ordem = ordemGrauMinimo(A, n); this.Ap = new Float64Array(n * n); this.bp = new Float64Array(n); }
-            return resolverOrdenado(A, b, n, this.ordem, this.Ap, this.bp);
+            if (!this.ordem || this.ordem.length !== n) { this.ordem = ordemGrauMinimo(A, n); this.esparsa = new Esparsa(n); }
+            return this.esparsa.resolver(A, b, this.ordem);
         }
 
         /** Alguma chave com histerese mudaria de estado com a solução atual (this.x)? */

@@ -796,11 +796,13 @@ void loop() {
                 for (; feitos < passos; feitos++) {
                     this.motor.passo(this.dt);
                     this.amostrarOsc();
-                    if ((feitos & 15) === 15 && performance.now() - inicio > 14) break;
+                    // a conta do tempo acompanha o custo do passo: circuito pesado (ou celular) confere a cada passo, leve a cada 16
+                    if ((feitos & (this.passoLeve ? 15 : 0)) === 0 && performance.now() - inicio > 11) { feitos++; break; }
                 }
             } catch (e) {
                 this.erro = e.message; this.rodando = false; this.atualizarBotaoRodar(); this.mostrarAvisos();
             }
+            if (feitos) this.passoLeve = (performance.now() - inicio) / feitos < 0.1;
             if (feitos < passos && this.velocidade !== 'max') this.acumulado = 0; // não acumula atraso
             this.tratarQueimas();
             this.tSimJanela += feitos * this.dt; this.tReal += dtReal;

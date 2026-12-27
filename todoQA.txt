@@ -781,3 +781,5 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
 - 138 de 138 testes (limparTrajeto: toco de 1 furo sai; desvio largo, toco que passa num pino e escada reta ficam).
 - Playwright: 14 idas e voltas aleatórias no livre (seed 2): sem pontas soltas; trilhas presas na peça seguem; podar ok.
 
+[resolvido — 27/12/2026] Curadoria de dez/2026: fluidez. Solução esparsa com refatoração (classe Esparsa em js/motor.js): escolhe os pivôs uma vez, guarda o padrão de não nulos e refaz só essas contas; escolhe de novo se o padrão muda ou um pivô enfraquece. O laço confere o tempo a cada passo em circuito pesado. Link de volta à Central de Aplicativos (da organização) no menu lateral.
+   QA: 138 testes ok; 30 exemplos × 1500 passos comparados com a versão anterior: diferença máxima de 1,5 nV e metade do tempo de cálculo; pior exemplo no celular simulado (CPU 4× mais lenta) de 11 para 24 quadros/s.
