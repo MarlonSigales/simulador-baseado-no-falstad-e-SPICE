@@ -264,3 +264,9 @@ ARQUITETURA.md           arquitetura e próximas etapas (ngspice e microcontrola
 - Marlon Soares Sigales — autor e desenvolvedor (Engenharia Agrícola, CEng/UFPel)
 - Alexandre Filgueira — colaborador
 - Alan Junio da Silva Borela — colaborador
+
+## Como citar
+
+SIGALES, Marlon Soares; ARAÚJO, Ádamo de Sousa; *et al.* **Simulador de Circuitos (Falstad + SPICE)**. Pelotas: UFPel, 2026. Software. Disponível em: https://marlonsigales.github.io/simulador-baseado-no-falstad-e-SPICE/index.html. Código: https://github.com/MarlonSigales/simulador-baseado-no-falstad-e-SPICE. Acesso em: dia mês ano.
+
+Lista completa dos autores: [AUTORES.md](AUTORES.md). O GitHub também gera a citação em BibTeX e APA no botão "Cite this repository" (arquivo `CITATION.cff`).
