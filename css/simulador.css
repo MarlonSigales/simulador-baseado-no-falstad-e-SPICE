@@ -6,7 +6,7 @@ kbd { font: 600 0.7rem/1 Consolas, monospace; padding: 2px 5px; border-radius: 4
 code { font-family: Consolas, monospace; font-size: 0.85em; background: var(--verde-claro); padding: 0 4px; border-radius: 4px; }
 
 /* menu de componentes */
-.sidebar-link.ferramenta { width: 100%; font: inherit; font-size: 0.9rem; text-align: left; background: none; border: 0; border-left: 3px solid transparent; cursor: pointer; padding: 0.42rem 1rem; }
+.sidebar-link.ferramenta, button.sidebar-link { width: 100%; font: inherit; font-size: 0.9rem; text-align: left; background: none; border: 0; border-left: 3px solid transparent; cursor: pointer; padding: 0.42rem 1rem; }
 .sidebar-link.ferramenta.ativa { background: rgba(168,225,86,.18); border-left-color: var(--limao); color: #fff; font-weight: 600; }
 .sidebar-futuro { opacity: .55; cursor: default; font-style: italic; }
 .sidebar-select { font: inherit; font-size: 0.85rem; padding: 0.35rem; border-radius: 6px; border: 0; width: 100%; }

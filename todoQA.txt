@@ -786,3 +786,5 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
 
 [resolvido — 27/12/2026] Data de hoje: depois das 21h (Brasília) saía a do dia seguinte, porque usava o horário UTC; agora usa o fuso do computador.
    QA: relógio em 22h de Brasília mostra 27/12; em Tóquio, 28/12.
+
+28/12/2026 - Caixa "Atualizar versao" (ligada por padrão): mostra primeiro o essencial; o resto fica em "Mostrar tudo desta tela" e "Mais telas". Nenhum dado muda ao ligar ou desligar.
