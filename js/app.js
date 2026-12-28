@@ -1122,7 +1122,7 @@ void loop() {
                 case 'desfazer': this.voltar(this.desfazer, this.refazer); break;
                 case 'refazer': this.voltar(this.refazer, this.desfazer); break;
                 case 'novo': this.pedir('Começar um circuito novo?', null, 'Começar', 'O atual será apagado (salve antes se quiser; Ctrl+Z desfaz).').then((ok) => { if (ok) { this.antes(); this.ed.caminho = []; this.ed.raiz = []; this.projetoFolhas = null; this.mostrarCaminho(); this.osc = []; this.listarOsc(); this.reiniciar(); this.guardar(); } }); break;
-                case 'salvar': this.jogo('salvar'); this.baixar(`circuito-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(this.dados(), null, 1), 'application/json'); break;
+                case 'salvar': this.jogo('salvar'); this.baixar(`circuito-${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}.json`, JSON.stringify(this.dados(), null, 1), 'application/json'); break;
                 case 'abrir': $('#abrir-json').click(); break;
                 case 'exportar-kicad': this.exportarKicad(); break;
                 case 'folhas-projeto': if (window.Folhas) window.Folhas.abrir(this); break;

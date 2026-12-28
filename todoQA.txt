@@ -783,3 +783,6 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
 
 [resolvido — 27/12/2026] Curadoria de dez/2026: fluidez. Solução esparsa com refatoração (classe Esparsa em js/motor.js): escolhe os pivôs uma vez, guarda o padrão de não nulos e refaz só essas contas; escolhe de novo se o padrão muda ou um pivô enfraquece. O laço confere o tempo a cada passo em circuito pesado. Link de volta à Central de Aplicativos (da organização) no menu lateral.
    QA: 138 testes ok; 30 exemplos × 1500 passos comparados com a versão anterior: diferença máxima de 1,5 nV e metade do tempo de cálculo; pior exemplo no celular simulado (CPU 4× mais lenta) de 11 para 24 quadros/s.
+
+[resolvido — 27/12/2026] Data de hoje: depois das 21h (Brasília) saía a do dia seguinte, porque usava o horário UTC; agora usa o fuso do computador.
+   QA: relógio em 22h de Brasília mostra 27/12; em Tóquio, 28/12.

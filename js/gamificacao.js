@@ -42,7 +42,7 @@
         const e = JSON.parse(JSON.stringify(estado || novoEstado()));
         e.eventos[evento] = (e.eventos[evento] || 0) + 1;
         const ganhou = MISSOES.filter((m) => m.evento === evento && !e.feitas[m.id]);
-        ganhou.forEach((m) => { e.feitas[m.id] = new Date().toISOString().slice(0, 10); e.xp += m.xp; });
+        ganhou.forEach((m) => { e.feitas[m.id] = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); e.xp += m.xp; });
         return { estado: e, ganhou, xp: ganhou.reduce((a, m) => a + m.xp, 0) };
     }
     const proxima = (e) => MISSOES.find((m) => !e.feitas[m.id]) || null;

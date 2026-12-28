@@ -396,7 +396,7 @@
             arquivos[arquivo] = `(kicad_sch (version 20230121) (generator simulador_falstad_spice)
   (uuid ${q(meuUuid)})
   (paper ${q(papel[0])})
-  (title_block (title ${q(titulo)}) (date ${q(new Date().toISOString().slice(0, 10))}) (company "Simulador de Circuitos (Falstad + SPICE)") (comment 1 "Exportado do simulador; símbolos e pegadas embutidos (biblioteca SimFS)"))
+  (title_block (title ${q(titulo)}) (date ${q(new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10))}) (company "Simulador de Circuitos (Falstad + SPICE)") (comment 1 "Exportado do simulador; símbolos e pegadas embutidos (biblioteca SimFS)"))
   (lib_symbols
     ${[...lib_.values()].join('\n    ')}
   )
