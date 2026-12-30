@@ -67,6 +67,8 @@ HTML, CSS e JavaScript puros, sem servidor e sem bibliotecas externas.
   Shift + clique/retângulo monta um grupo (peças e trilhas desenhadas) que anda junto; na ferramenta Trilha os pinos da
   mesma ligação ficam roxos; trilha que passa num furo de outra ligação fica vermelha. Esc não fecha a placa: volte pelo
   botão **Esquemático** ou pela tecla **1** (a tecla **2** abre a placa).
+- **Osciloscópio:** cursores de tempo e amplitude (Δt, 1/Δt, ΔV), sinais matemáticos (A ± B, A × B, A ÷ B), sonda
+  do mouse (tensão do ponto embaixo do mouse), altura ajustável e janelas extras de osciloscópio.
 - **Esquema:** a roda do mouse rola a página e o zoom é Ctrl + roda (marque "Roda = zoom" para o jeito do Falstad);
   as propriedades abrem com duplo clique rápido; no fio, a tensão mostrada é a do nó em relação ao GND.
 - **Modo escuro** (🌙 no topo), guardado no navegador. Imprime em 1:1 o lado dos componentes (top),

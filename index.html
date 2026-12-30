@@ -10,7 +10,7 @@
     <link rel="apple-touch-icon" href="img/icone-instagri-180.png">
     <script>try { var t = localStorage.getItem('simfs-tema'); if (t === 'escuro' || (!t && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.tema = 'escuro'; } catch (e) {}</script>
     <link rel="stylesheet" href="css/style.css?v=20261227h">
-    <link rel="stylesheet" href="css/simulador.css?v=20261228v">
+    <link rel="stylesheet" href="css/simulador.css?v=20261228vop">
 </head>
 <body>
     <header class="topbar">
@@ -92,21 +92,7 @@
                                     <button type="button" data-acao="centralizar" title="Zoom total (f)">⤢</button>
                                 </div>
                             </div>
-                            <section class="card sim-osc-card" aria-label="Osciloscópio">
-                                <div class="card-topo">
-                                    <h2>📈 Osciloscópio</h2>
-                                    <span class="osc-controles">
-                                        <label class="sim-campo">Tempo <select id="osc-tdiv" title="Tempo por divisão (10 divisões na tela)"></select></label>
-                                        <label class="sim-campo">Disparo <select id="osc-trig" title="Disparo pelo 1º traço"><option value="livre">livre</option><option value="subida">subida</option><option value="descida">descida</option></select></label>
-                                        <label class="sim-campo">Nível <input id="osc-nivel" type="text" size="5" placeholder="auto" title="Nível do disparo (vazio = meio do sinal); aceita sufixo SPICE" spellcheck="false"></label>
-                                        <button type="button" class="btn btn-secondary btn-sm" data-acao="osc-congelar">❄ Congelar</button>
-                                        <button type="button" class="btn btn-secondary btn-sm" data-acao="osc-apagar" title="Apaga as curvas e recomeça">⌫ Apagar</button>
-                                        <button type="button" class="btn btn-secondary btn-sm" data-acao="osc-limpar" title="Tira todos os traços">Tirar todos</button>
-                                    </span>
-                                </div>
-                                <div class="osc-tracos" id="osc-traços"></div>
-                                <div class="osc-tela"><canvas id="osc"></canvas></div>
-                            </section>
+                            <section class="card sim-osc-card" aria-label="Osciloscópio"><!-- montado por js/osciloscopio.js --></section>
                         </div>
 
                         <div class="sim-direita">
@@ -160,7 +146,8 @@
                                     <li>Pinos que se tocam na grade ficam ligados; ponto preto = nó com 3 ou mais ligações; círculo vermelho = pino solto.</li>
                                     <li>Verde = tensão positiva, vermelho = negativa; os pontos amarelos andam com a corrente.</li>
                                     <li>Clique na chave para abrir/fechar. Passe o mouse para ver tensão, corrente e potência.</li>
-                                    <li><b>Arraste o fundo</b> para mover a vista; <b>roda do mouse</b> (ou pinça com dois dedos) aproxima; <b>⤢</b> leva até o circuito. <kbd>Shift</kbd>+arrastar seleciona uma área. A borda de baixo da área de trabalho pode ser puxada para aumentar a altura; ▭ e ⛶ ampliam.</li>
+                                    <li><b>Arraste o fundo</b> para mover a vista; <b>Ctrl + roda do mouse</b> (ou pinça com dois dedos) aproxima (a roda sozinha rola a página; marque "Roda = zoom" para o jeito do Falstad); <b>⤢</b> leva até o circuito. <kbd>Shift</kbd>+arrastar seleciona uma área. A borda de baixo da área de trabalho pode ser puxada para aumentar a altura; ▭ e ⛶ ampliam.</li>
+                                    <li><b>Osciloscópio:</b> ⊹ Cursores (retas de Δt e ΔV, arraste na tela), ∑ Sinal matemático (A + B, A − B, A × B, A ÷ B), ⌖ Sonda (a tensão do ponto embaixo do mouse) e ⊡ Nova janela (outro osciloscópio; “No osciloscópio” vai para o último usado). A alça embaixo da tela muda a altura.</li>
                                 </ul>
                                 <details class="bib-det">
                                     <summary>Atalhos do teclado (os mesmos do Falstad)</summary>
@@ -263,7 +250,7 @@
         <div class="fw-botoes"><button type="button" class="btn btn-secondary btn-sm" data-acao="firmware-abrir-ino" title="Abre um sketch .ino/.c do Arduino IDE no editor">📂 Abrir .ino</button><input type="file" id="fw-arquivo" accept=".ino,.c,.cpp,.h,.txt" hidden><button type="button" class="btn btn-primary btn-sm" data-acao="firmware-carregar">▶ Carregar no microcontrolador</button><button type="button" class="btn btn-secondary btn-sm" data-acao="firmware-fechar">Fechar</button></div>
     </dialog>
 
-    <script src="js/icones.js?v=20261227h"></script>
+    <script src="js/icones.js?v=20261227ho"></script>
     <script src="js/spice.js?v=20261227h"></script>
     <script src="js/motor.js?v=20261227h"></script>
     <script src="js/componentes-extra.js?v=20261227h"></script>
@@ -300,7 +287,8 @@
     <script src="js/atalhos.js?v=20261227h"></script>
     <script src="js/colaboradores.js?v=20261227h"></script>
     <script src="js/movel.js?v=20261227h"></script>
-    <script src="js/app.js?v=20261227h"></script>
+    <script src="js/osciloscopio.js?v=20261230ab"></script>
+    <script src="js/app.js?v=20261227ho"></script>
 <script src="js/versao-nova.js?v=20261228w"></script>
 <script src="js/versao-nova-config.js?v=20261228w"></script>
 <div class="menu-sub" id="menu-sub" hidden role="menu"></div>

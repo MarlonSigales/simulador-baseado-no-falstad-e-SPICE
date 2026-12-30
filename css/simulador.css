@@ -71,6 +71,22 @@ body.area-grande .sim-tela { height: calc(100vh - 170px); }
 .osc-medidas { font-variant-numeric: tabular-nums; color: var(--teal); white-space: nowrap; min-width: 17em; }
 .osc-tracos { overflow-x: auto; }
 .osc-tela { height: 240px; border-radius: 6px; overflow: hidden; }
+.osc-alca { height: 10px; margin: 2px 30% 0; border-radius: 5px; cursor: ns-resize; touch-action: none; background: repeating-linear-gradient(0deg, transparent 0 3px, var(--borda) 3px 4px); }
+.osc-alca:hover { background-color: rgba(0,128,128,.12); }
+.osc-leitura { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-top: 0.35rem; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.osc-leitura .osc-cor { width: 10px; height: 10px; margin-right: 0.25rem; vertical-align: -1px; }
+.osc-leitura select { font: inherit; font-size: 0.8rem; padding: 0 0.2rem; }
+.osc-mat { margin: 0.35rem 0; padding: 0.35rem 0.5rem; border: 1px dashed var(--borda); border-radius: 6px; font-size: 0.85rem; }
+.osc-mat-linha { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.osc-mat select { font: inherit; font-size: 0.85rem; }
+.osc-controles .btn.ativo { background: var(--teal); color: #fff; }
+.osc-ativo { outline: 2px solid var(--teal); outline-offset: 2px; }
+.osc-janela { position: fixed; z-index: 60; display: flex; flex-direction: column; min-width: 320px; min-height: 260px; resize: both; overflow: hidden; padding: 0 0.6rem 0.6rem; box-shadow: 0 8px 28px rgba(0,0,0,.25); }
+.osc-janela-barra { display: flex; align-items: center; justify-content: space-between; margin: 0 -0.6rem 0.3rem; padding: 0.3rem 0.6rem; background: var(--teal); color: #fff; cursor: move; font-weight: 600; font-size: 0.85rem; user-select: none; touch-action: none; }
+.osc-janela-barra .link-botao { color: #fff; }
+.osc-janela-corpo { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.osc-janela-corpo .osc-titulo { display: none; }
+.osc-janela-corpo .osc-tela { flex: 1 1 140px; height: auto; min-height: 120px; }
 .osc-tela { position: relative; }
 .osc-tela canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 

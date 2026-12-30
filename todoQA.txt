@@ -494,6 +494,17 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    agora procura o caminho mais curto pelos próprios furos (só passos retos; os de 45° existentes valem; empate mantém o
    original) e tira o desvio, sem pular pino nem emenda com outra trilha da rede (desvio largo, de propósito, fica).
 
+139 [resolvido 30/12/2026] Sugestões do Allan para o osciloscópio (novo js/osciloscopio.js; cada osciloscópio é uma
+   instância com traços, tempo/div, disparo e nível próprios):
+   - Sonda (⌖): traço com a tensão (ao GND) do ponto embaixo do mouse — pino mais perto no componente apontado, nó no fio.
+   - Altura da tela pela alça embaixo dela (mouse ou dedo; lembrada); janelas extras mudam de tamanho e de lugar.
+   - Cursores (⊹): retas de tempo t1/t2 (Δt, 1/Δt e o valor de cada traço nelas) e de amplitude y1/y2 (ΔV na escala do
+     traço escolhido), arrastáveis.
+   - Sinal matemático (∑): A + B, A − B, A × B, A ÷ B entre traços do mesmo osciloscópio, com unidade (V × A = W, V ÷ A
+     = Ω); tirar um traço tira os matemáticos que dependem dele.
+   - Nova janela (⊡): osciloscópios extras; "No osciloscópio" vai para o ativo (o último clicado, com contorno).
+   - Arquivo: osc (principal, formato antigo mantido, agora com mat/sonda) + oscJanelas (traços, controles, lugar e tamanho).
+
 === QA (18/12/2026, 44ª rodada)
 - 134 de 134 testes (novo: placa automática → roteamento livre sem ligação aberta nem curto; corte de um vão abre só
   aquela rede).
@@ -788,3 +799,10 @@ Atualizado em 18/11/2026 (versão 0.1). Os números são fixos (servem de refer�
    QA: relógio em 22h de Brasília mostra 27/12; em Tóquio, 28/12.
 
 28/12/2026 - Caixa "Atualizar versao" (ligada por padrão): mostra primeiro o essencial; o resto fica em "Mostrar tudo desta tela" e "Mais telas". Nenhum dado muda ao ligar ou desligar.
+
+=== QA (30/12/2026, 50ª rodada)
+- 139 de 139 testes (novo: unidades dos sinais matemáticos, escala 1-2-5, medidas de seno de 50 Hz, divisão por zero).
+- Playwright (exemplo RC, chave fechada): VM1 − VM1 = 0 V; cursores com Δt 30,1 ms e VM1 de 1,02 V (t1) a 4,8 V (t2);
+  t1 arrastado de 0,3 para 0,5; sonda sobre o fio do capacitor ≈ 4,99 V; nova janela recebe R1 I (ativa); alça
+  240 → 360 px; recarregar mantém as 2 janelas e os traços (VM1, sonda, mat; R1 I). Celular (Pixel 7): sem erros.
+

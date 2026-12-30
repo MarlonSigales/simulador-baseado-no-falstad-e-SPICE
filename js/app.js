@@ -51,7 +51,18 @@ void loop() {
         fatorCorrente: 4000,
         mostrarCorrente: true,
         escalaV: 5,
-        osc: [], oscN: 5, oscCont: 0, _ppa: 5, oscTdiv: 'auto', oscTrig: 'livre', oscNivel: '', oscCongelado: false,
+        oscs: null, _oscAtivo: null, sondaAlvo: null, sondaNome: '',
+        // traços do osciloscópio principal (os outros osciloscópios ficam em this.oscs)
+        get osc() { return this.oscs ? this.oscs[0].tracos : []; },
+        set osc(v) { if (this.oscs) this.oscs[0].tracos = v; },
+        get oscTdiv() { return this.oscs ? this.oscs[0].tdiv : 'auto'; },
+        set oscTdiv(v) { if (this.oscs) this.oscs[0].tdiv = v; },
+        get oscTrig() { return this.oscs ? this.oscs[0].trig : 'livre'; },
+        set oscTrig(v) { if (this.oscs) this.oscs[0].trig = v; },
+        get oscNivel() { return this.oscs ? this.oscs[0].nivel : ''; },
+        set oscNivel(v) { if (this.oscs) this.oscs[0].nivel = v; },
+        get oscN() { return this.oscs ? this.oscs[0].n : 5; },
+        set oscN(v) { if (this.oscs) this.oscs[0].n = v; },
         desfazer: [], refazer: [],
         avisos: [], erro: '',
         tReal: 0, tSimJanela: 0, razao: 0,
@@ -59,6 +70,7 @@ void loop() {
         iniciar() {
             this.carregarBiblioteca();
             this.ed = new window.Editor($('#tela'), this);
+            this.oscs = [new window.Osciloscopios.Osciloscopio(this, $('.sim-osc-card'), { principal: true, nome: 'Osciloscópio', num: 1 })];
             this.montarMenu();
             this.montarControles();
             this.montarBiblioteca();
@@ -495,7 +507,7 @@ void loop() {
 
         excluir(id) {
             this.ed.els = this.ed.els.filter((e) => e.id !== id);
-            this.osc = this.osc.filter((o) => o.el !== id);
+            this.oscs.forEach((o) => o.tirarEls(new Set([id])));
             this.ed.sels.delete(id);
             if (this.ed.sel === id) { this.ed.sel = null; this.selecionou(null); }
             this.mudouTopologia();
@@ -819,18 +831,22 @@ void loop() {
             $('#razao').textContent = this.rodando && this.razao ? '×' + (this.razao >= 0.01 ? this.razao.toFixed(this.razao >= 1 ? 2 : 3) : this.razao.toExponential(1)).replace('.', ',') : '—';
         },
 
-        // ------------------------------------------------------------ osciloscópio
-        // Grade de 10 × 8 divisões. Cada traço tem grandeza (V, I, P), escala por divisão (auto ou fixa) e posição.
-        // Todos os traços guardam as amostras juntos (mesmo índice = mesmo instante), alinhados pela direita.
+        // ------------------------------------------------------------ osciloscópios (js/osciloscopio.js)
+        // O da página e as janelas extras ("⧉ Nova janela"). "No osciloscópio" manda para o ativo (o último usado).
+        oscAtivo() { return this.oscs.includes(this._oscAtivo) ? this._oscAtivo : this.oscs[0]; },
+        ativarOsc(o) {
+            this._oscAtivo = o;
+            this.oscs.forEach((x) => (x.janela || x.caixa).classList.toggle('osc-ativo', x === o && this.oscs.length > 1));
+        },
         adicionarOsc(el, g, conf) {
             if (!conf) this.jogo('osc');
             const id = conf && conf.idPlano ? conf.idPlano : this.ed.prefixo + el.id; // dentro de subcircuito: "SC1.R2"
-            if (this.osc.some((o) => o.el === id && o.g === g)) return;
-            if (this.osc.length >= 4) this.osc.shift();
-            const usadas = this.osc.map((o) => o.cor);
-            const len = this.osc.length ? this.osc[0].dados.length : 0;
-            this.osc.push(Object.assign({ el: id, g, cor: CORES_OSC.find((c) => !usadas.includes(c)) || CORES_OSC[0], escala: 'auto', pos: 0 }, conf || {}, { idPlano: undefined, dados: new Array(len).fill(NaN) }));
-            this.listarOsc();
+            const t = { el: id, g };
+            if (conf && conf.escala !== undefined) t.escala = conf.escala;
+            if (conf && conf.pos !== undefined) t.pos = conf.pos;
+            const alvo = (conf && conf.osc) || this.oscAtivo();
+            alvo.adicionar(t);
+            if (!conf && alvo !== this.oscs[0]) this.aviso(`Traço posto no ${alvo.nome}.`);
         },
         valorOsc(o) {
             const el = (this.elsPlano || this.ed.raiz).find((e) => e.id === o.el);
@@ -841,130 +857,67 @@ void loop() {
             if (o.g === 'P') return C.DEFS[el.tipo].bipolo ? this.potEl(el, inf) : Math.abs(v * inf.i);
             return v;
         },
-        /** Passos por amostra: com tempo/div fixo, sai da largura da tela (1 amostra por pixel). */
-        passosPorAmostra() {
-            if (this.oscTdiv === 'auto' || !this.oscTdiv) return this.oscN || 5;
-            const w = Math.max(100, Math.floor(($('#osc').parentElement.clientWidth) || 600));
-            return Math.max(1, Math.floor(parseFloat(this.oscTdiv) * 10 / (w * this.dt)));
+        /**
+         * Sonda do mouse: tensão (ao GND) do ponto do circuito embaixo do mouse — o pino mais perto dele no componente
+         * apontado (no fio, o nó do fio). Fora do circuito: NaN (o traço fica em branco).
+         */
+        valorSonda() {
+            const a = this.sondaAlvo;
+            if (!a || !a.el || !this.motor) return NaN;
+            const el = this.ed.el(a.el.id) || a.el, inf = this.info(el);
+            if (el.tipo === 'fio') return inf.v[0];
+            const ps = C.pinos(el, this.lib) || [];
+            if (!ps.length || !a.pt) return inf.v[0];
+            let k = 0, dm = Infinity;
+            ps.forEach((p, i) => { const d = Math.hypot(p[0] - a.pt[0], p[1] - a.pt[1]); if (d < dm) { dm = d; k = i; } });
+            return inf.v[k];
         },
-        /** Amostras na tela: com tempo/div fixo, as que cabem em exatamente 10 divisões. */
-        amostrasNaTela(w) {
-            if (this.oscTdiv === 'auto' || !this.oscTdiv) return Math.max(2, Math.floor(w));
-            return Math.max(2, Math.round(parseFloat(this.oscTdiv) * 10 / (this._ppa * this.dt)));
-        },
-        amostrarOsc() {
-            if (!this.osc.length || this.oscCongelado) return;
-            if (++this.oscCont < this._ppa) return;
-            this.oscCont = 0;
-            this.osc.forEach((o) => { o.dados.push(this.valorOsc(o)); if (o.dados.length > 20000) o.dados.splice(0, o.dados.length - 20000); });
-        },
-        limparOsc() { this.osc.forEach((o) => { o.dados = []; }); this.oscCont = 0; },
+        amostrarOsc() { if (this.oscs) this.oscs.forEach((o) => o.amostrar()); },
+        limparOsc() { if (this.oscs) this.oscs.forEach((o) => o.apagar()); },
+        listarOsc() { if (this.oscs) this.oscs.forEach((o) => o.listar()); },
+        desenharOsc() { if (this.oscs) this.oscs.forEach((o) => o.desenhar()); },
         unidade: (g) => (g === 'I' ? 'A' : g === 'P' ? 'W' : 'V'),
-        listarOsc() {
-            const box = $('#osc-traços');
-            if (!this.osc.length) { box.innerHTML = '<p class="muted">Selecione um componente e clique em “No osciloscópio” (V, I ou P).</p>'; return; }
-            const escalas = (u) => ['auto', ...[1e-6, 2e-6, 5e-6, 1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 5e-3, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100]]
-                .map((v) => `<option value="${v}">${v === 'auto' ? 'automática' : S.formatar(v, u) + '/div'}</option>`).join('');
-            box.innerHTML = `<table class="osc-tabela"><thead><tr><th></th><th>Componente</th><th>Grandeza</th><th>Escala</th><th>Posição (div)</th><th>Medidas na tela</th><th></th></tr></thead><tbody>
-                ${this.osc.map((o, i) => `<tr data-traco="${i}">
-                    <td><span class="osc-cor" style="background:${o.cor}"></span></td>
-                    <td><b>${esc(o.el)}</b></td>
-                    <td><select data-osc="g"><option value="V" ${o.g === 'V' ? 'selected' : ''}>Tensão</option><option value="I" ${o.g === 'I' ? 'selected' : ''}>Corrente</option><option value="P" ${o.g === 'P' ? 'selected' : ''}>Potência</option></select></td>
-                    <td><select data-osc="escala">${escalas(this.unidade(o.g))}</select></td>
-                    <td><input type="number" data-osc="pos" value="${o.pos}" step="0.5" min="-4" max="4"></td>
-                    <td class="osc-medidas" data-medidas="${i}">—</td>
-                    <td><button type="button" class="link-botao" data-tirar-osc="${i}" title="Tirar do osciloscópio">✕</button></td></tr>`).join('')}
-                </tbody></table>`;
-            box.querySelectorAll('tr[data-traco]').forEach((tr) => {
-                const o = this.osc[+tr.dataset.traco];
-                tr.querySelector('[data-osc="escala"]').value = String(o.escala);
-                tr.querySelectorAll('[data-osc]').forEach((inp) => inp.addEventListener('change', () => {
-                    const k = inp.dataset.osc;
-                    if (k === 'g') { o.g = inp.value; o.dados = o.dados.map(() => NaN); o.escala = 'auto'; this.listarOsc(); }
-                    else if (k === 'escala') o.escala = inp.value === 'auto' ? 'auto' : parseFloat(inp.value);
-                    else o.pos = Math.max(-4, Math.min(4, parseFloat(inp.value) || 0));
-                    this.guardar();
-                }));
+        /** Abre um osciloscópio extra numa janela que anda e muda de tamanho. d = dados salvos (opcional). */
+        novaJanelaOsc(d) {
+            const num = Math.max(1, ...this.oscs.map((o) => o.num)) + 1;
+            const jan = document.createElement('section');
+            jan.className = 'card osc-janela'; jan.setAttribute('aria-label', 'Osciloscópio ' + num);
+            const k = this.oscs.length - 1, pos = d && d.jan ? d.jan : { x: 80 + 30 * k, y: 90 + 30 * k, w: Math.min(620, innerWidth - 40), h: 420 };
+            Object.assign(jan.style, { left: pos.x + 'px', top: pos.y + 'px', width: pos.w + 'px', height: pos.h + 'px' });
+            jan.innerHTML = `<div class="osc-janela-barra" title="Arraste para mudar de lugar"><span>Osciloscópio ${num}</span><button type="button" class="link-botao" data-fechar-osc title="Fechar esta janela">✕</button></div><div class="osc-janela-corpo"></div>`;
+            document.body.appendChild(jan);
+            const o = new window.Osciloscopios.Osciloscopio(this, jan.querySelector('.osc-janela-corpo'), { nome: 'Osciloscópio ' + num, num });
+            o.janela = jan;
+            this.oscs.push(o);
+            if (window.Icones && window.Icones.trocar) window.Icones.trocar(jan);
+            jan.querySelector('[data-fechar-osc]').addEventListener('click', () => { jan.remove(); this.oscs = this.oscs.filter((x) => x !== o); this.ativarOsc(this.oscs[0]); this.listarOsc(); this.guardar(); });
+            const barra = jan.querySelector('.osc-janela-barra');
+            barra.addEventListener('pointerdown', (ev) => {
+                if (ev.target.closest('button')) return;
+                const x0 = ev.clientX - jan.offsetLeft, y0 = ev.clientY - jan.offsetTop;
+                barra.setPointerCapture(ev.pointerId);
+                const mov = (e) => { jan.style.left = Math.max(0, Math.min(innerWidth - 60, e.clientX - x0)) + 'px'; jan.style.top = Math.max(0, Math.min(innerHeight - 30, e.clientY - y0)) + 'px'; };
+                const fim = () => { barra.removeEventListener('pointermove', mov); barra.removeEventListener('pointerup', fim); this.guardar(); };
+                barra.addEventListener('pointermove', mov); barra.addEventListener('pointerup', fim);
             });
+            if (typeof ResizeObserver !== 'undefined') { let t = null; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => this.guardar(), 400); }).observe(jan); }
+            if (d) this.carregarOsc(o, d);
+            this.ativarOsc(o); this.listarOsc();
+            if (!d) this.guardar();
+            return o;
         },
-        /** Índice inicial da janela: com disparo, a última borda que ainda deixa a tela cheia. */
-        inicioJanela(d, n) {
-            let ini = Math.max(0, d.length - n);
-            if (this.oscTrig === 'livre' || !this.osc.length) return ini;
-            const fin = d.filter(isFinite);
-            if (fin.length < 4) return ini;
-            const nivel = this.oscNivel === '' || this.oscNivel === undefined || isNaN(S.valor(this.oscNivel))
-                ? (Math.max(...fin) + Math.min(...fin)) / 2 : S.valor(this.oscNivel);
-            const sobe = this.oscTrig === 'subida';
-            for (let i = d.length - n; i > Math.max(1, d.length - 3 * n); i--) {
-                if (sobe ? (d[i - 1] < nivel && d[i] >= nivel) : (d[i - 1] > nivel && d[i] <= nivel)) return i;
-            }
-            return ini;
-        },
-        medidas(d) {
-            const f = d.filter(isFinite);
-            if (!f.length) return null;
-            const max = Math.max(...f), min = Math.min(...f);
-            const media = f.reduce((a, b) => a + b, 0) / f.length;
-            const rms = Math.sqrt(f.reduce((a, b) => a + b * b, 0) / f.length);
-            // frequência: cruzamentos da média subindo (com histerese de 10 % do pico a pico)
-            const h = (max - min) * 0.1, idx = [];
-            let baixo = false;
-            f.forEach((x, i) => { if (x < media - h) baixo = true; else if (baixo && x > media + h) { idx.push(i); baixo = false; } });
-            const amostraT = this._ppa * this.dt;
-            const freq = idx.length >= 2 && max - min > 1e-12 ? (idx.length - 1) / ((idx[idx.length - 1] - idx[0]) * amostraT) : NaN;
-            return { max, min, pp: max - min, media, rms, freq };
-        },
-        escalaAuto(lim) {
-            // menor 1-2-5 que põe o pico dentro de ±4 divisões
-            const alvo = Math.max(lim, 1e-12) / 4;
-            const p = Math.pow(10, Math.floor(Math.log10(alvo)));
-            for (const m of [1, 2, 5, 10]) if (m * p >= alvo) return m * p;
-            return 10 * p;
-        },
-        desenharOsc() {
-            const cv = $('#osc'), wrap = cv.parentElement;
-            const dpr = window.devicePixelRatio || 1, w = wrap.clientWidth, h = wrap.clientHeight;
-            if (!w || !h) return;
-            if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); } // tamanho na tela só pelo CSS
-            this._ppa = this.passosPorAmostra();
-            const g = cv.getContext('2d');
-            g.setTransform(dpr, 0, 0, dpr, 0, 0);
-            g.fillStyle = '#0d2b2c'; g.fillRect(0, 0, w, h);
-            const DX = 10, DY = 8;
-            g.strokeStyle = 'rgba(255,255,255,.09)'; g.lineWidth = 1;
-            for (let i = 1; i < DX; i++) { g.beginPath(); g.moveTo(i * w / DX, 0); g.lineTo(i * w / DX, h); g.stroke(); }
-            for (let i = 1; i < DY; i++) { g.beginPath(); g.moveTo(0, i * h / DY); g.lineTo(w, i * h / DY); g.stroke(); }
-            g.strokeStyle = 'rgba(255,255,255,.25)'; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke();
-            const n = this.amostrasNaTela(w);
-            const ref = this.osc[0] ? this.osc[0].dados : [];
-            const ini = this.inicioJanela(ref, n);
-            g.font = '11px Segoe UI, Roboto, Arial'; g.textBaseline = 'top';
-            this.osc.forEach((o, k) => {
-                const d = o.dados.slice(ini, ini + n);
-                const fin = d.filter(isFinite);
-                if (!fin.length) return;
-                const lim = Math.max(...fin.map(Math.abs));
-                const div = o.escala === 'auto' ? this.escalaAuto(lim) : o.escala;
-                const y = (x) => h / 2 - (x / div + o.pos) * (h / DY);
-                g.strokeStyle = o.cor; g.lineWidth = 1.6; g.beginPath();
-                let caneta = false;
-                d.forEach((x, i) => { if (!isFinite(x)) { caneta = false; return; } const px = i * w / n, py = y(x); caneta ? g.lineTo(px, py) : g.moveTo(px, py); caneta = true; });
-                g.stroke();
-                // marcador do zero do traço
-                g.fillStyle = o.cor; g.beginPath(); g.moveTo(0, y(0) - 4); g.lineTo(6, y(0)); g.lineTo(0, y(0) + 4); g.fill();
-                const u = this.unidade(o.g);
-                g.fillText(`${o.el} ${o.g}: ${S.formatar(d[d.length - 1], u)}   ${S.formatar(div, u)}/div${o.escala === 'auto' ? ' (auto)' : ''}`, 10, 4 + k * 14);
-                const m = this.medidas(d), cel = document.querySelector(`[data-medidas="${k}"]`);
-                if (cel && m && (this._medT || 0) < performance.now() - 300) {
-                    cel.textContent = `pp ${S.formatar(m.pp, u)} · méd ${S.formatar(m.media, u)} · RMS ${S.formatar(m.rms, u)}${isFinite(m.freq) ? ' · ' + S.formatar(m.freq, 'Hz') : ''}`;
-                }
+        /** Põe num osciloscópio os traços e controles salvos ({ tracos, tdiv, trig, nivel }). */
+        carregarOsc(o, d) {
+            o.tracos = []; o.tdiv = d.tdiv || 'auto'; o.trig = d.trig || 'livre'; o.nivel = d.nivel || '';
+            o.aplicarControles();
+            const mats = [];
+            (d.tracos || []).forEach((t) => {
+                if (t.tipo === 'mat') { mats.push(t); return; }
+                if (t.tipo === 'sonda') { o.adicionar({ tipo: 'sonda', el: 'sonda', g: 'V', escala: t.escala || 'auto', pos: t.pos || 0 }); return; }
+                const el = this.plano().find((e) => e.id === t.el);
+                if (el) this.adicionarOsc(el, t.g, { idPlano: t.el, escala: t.escala || 'auto', pos: t.pos || 0, osc: o });
             });
-            if ((this._medT || 0) < performance.now() - 300) this._medT = performance.now();
-            g.fillStyle = 'rgba(255,255,255,.6)'; g.textBaseline = 'bottom'; g.textAlign = 'right';
-            const tdiv = n * this._ppa * this.dt / DX;
-            g.fillText(`${S.formatar(tdiv, 's')}/div${this.oscTdiv === 'auto' ? ' (auto)' : ''}${this.oscTrig !== 'livre' ? ' · disparo ' + this.oscTrig : ''}${this.oscCongelado ? ' · CONGELADO' : ''}`, w - 6, h - 4);
-            g.textAlign = 'left';
+            mats.forEach((t) => { if (o.porChave(t.a) && o.porChave(t.b)) o.adicionar({ tipo: 'mat', a: t.a, op: t.op, b: t.b, escala: t.escala || 'auto', pos: t.pos || 0 }); });
         },
 
         // ------------------------------------------------------------ painéis
@@ -1030,17 +983,9 @@ void loop() {
             const cor = $('#vel-corrente');
             cor.addEventListener('input', () => { this.fatorCorrente = Math.pow(10, parseFloat(cor.value)); });
             $('#mostrar-corrente').addEventListener('change', (ev) => { this.mostrarCorrente = ev.target.checked; });
-            const td = $('#osc-tdiv');
-            td.innerHTML = '<option value="auto">automático</option>' + [1e-9, 2e-9, 5e-9, 1e-8, 2e-8, 5e-8, 1e-7, 2e-7, 5e-7, 1e-6, 2e-6, 5e-6, 1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 5e-3, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5]
-                .map((v) => `<option value="${v}">${S.formatar(v, 's')}/div</option>`).join('');
-            td.addEventListener('change', () => { this.oscTdiv = td.value; this.limparOsc(); this.guardar(); });
-            $('#osc-trig').addEventListener('change', (ev) => { this.oscTrig = ev.target.value; this.guardar(); });
-            $('#osc-nivel').addEventListener('change', (ev) => { this.oscNivel = ev.target.value.trim(); this.guardar(); });
             document.addEventListener('click', (ev) => {
                 const a = ev.target.closest('[data-acao]');
                 if (a) this.acao(a.dataset.acao, a);
-                const t = ev.target.closest('[data-tirar-osc]');
-                if (t) { this.osc.splice(+t.dataset.tirarOsc, 1); this.listarOsc(); }
             });
             $('#abrir-json').addEventListener('change', (ev) => this.abrirArquivoCircuito(ev.target));
             $('#fal-arquivo').addEventListener('change', (ev) => { const f = ev.target.files[0]; ev.target.value = ''; if (f) f.text().then((t) => { $('#fal-texto').value = t; this.importarFalstad(t); }); });
@@ -1138,9 +1083,6 @@ void loop() {
                 case 'tudo': this.ed.sels = new Set(this.ed.els.map((e) => e.id)); this.ed.sel = null; this.selecionou(null); break;
                 case 'osc-v': if (sel) this.adicionarOsc(sel, 'V'); break;
                 case 'osc-i': if (sel) this.adicionarOsc(sel, 'I'); break;
-                case 'osc-limpar': this.osc = []; this.listarOsc(); break;
-                case 'osc-apagar': this.limparOsc(); break;
-                case 'osc-congelar': this.oscCongelado = !this.oscCongelado; alvo.textContent = this.oscCongelado ? '▶ Continuar' : '❄ Congelar'; break;
                 case 'osc-p': if (sel) this.adicionarOsc(sel, 'P'); break;
                 case 'bib-pasta': if (window.showDirectoryPicker) this.escolherPasta(); else $('#bib-pasta').click(); break;
                 case 'bib-reabrir': this.reabrirPasta(true); break;
@@ -1212,7 +1154,7 @@ void loop() {
             if (!ids.length) return;
             this.antes();
             this.ed.els = this.ed.els.filter((e) => !this.ed.sels.has(e.id));
-            this.osc = this.osc.filter((o) => !this.ed.sels.has(o.el)); this.listarOsc();
+            this.oscs.forEach((o) => o.tirarEls(this.ed.sels));
             this.ed.selecionarSo(null); this.selecionou(null);
             this.mudouTopologia();
         },
@@ -1357,7 +1299,7 @@ void loop() {
                 ${avisoQ}${linhas}${serial}
                 ${leitura}
                 <div class="prop-botoes">
-                    <button type="button" class="btn btn-secondary btn-sm" data-acao="osc-v">📈 No osciloscópio (V)</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-acao="osc-v" title="Vai para o osciloscópio ativo${this.oscs && this.oscs.length > 1 ? ': ' + esc(this.oscAtivo().nome) : ''}">📈 No osciloscópio (V)</button>
                     ${d.bipolo ? '<button type="button" class="btn btn-secondary btn-sm" data-acao="osc-i">📈 (I)</button><button type="button" class="btn btn-secondary btn-sm" data-acao="osc-p">📈 (P)</button>' : ''}
                     <button type="button" class="btn btn-secondary btn-sm" data-acao="girar" title="R ou Tab (com o componente selecionado): gira 90° em volta do centro">⟳ Girar</button><button type="button" class="btn btn-secondary btn-sm" data-acao="espelhar-x" title="X: espelha (esquerda ↔ direita)">⇋ Espelhar X</button><button type="button" class="btn btn-secondary btn-sm" data-acao="espelhar-y" title="Y: espelha (cima ↔ baixo)">⇵ Espelhar Y</button>${d.bipolo ? '<button type="button" class="btn btn-secondary btn-sm" data-acao="inverter" title="Troca as pontas (polaridade)">⇄ Inverter</button>' : ''}
                     <button type="button" class="btn btn-secondary btn-sm" data-acao="duplicar" title="Ctrl+D">⧉ Duplicar</button><button type="button" class="btn btn-secondary btn-sm" data-acao="copiar" title="Ctrl+C (cola com Ctrl+V ou o botão Colar, aqui ou dentro de outro subcircuito)">⧉ Copiar</button>
@@ -1422,6 +1364,8 @@ void loop() {
         },
         infoHover(el, pt) {
             const box = $('#hover');
+            this.sondaAlvo = el ? { el, pt } : null; // sonda do osciloscópio (⌖): o ponto embaixo do mouse
+            this.sondaNome = el ? el.id : '';
             if (!el) { box.hidden = true; return; }
             const d = C.DEFS[el.tipo], inf = this.info(el);
             let txt = `<b>${esc(el.id)}</b> ${esc(d.curto || d.nome)}`;
@@ -1642,7 +1586,8 @@ void loop() {
         },
 
         // ------------------------------------------------------------ arquivos
-        dados() { return { formato: 'simulador-falstad-spice', versao: 1, els: this.ed.raiz.map((e) => { const c = Object.assign({}, e); delete c._fase; return c; }), dt: this.dt, dtAuto: !!this.dtAuto, perfTrilhas: this.perfTrilhas || undefined, perfLivres: this.perfLivres || undefined, perfLivre: this.perfLivre || undefined, velocidade: this.velocidade, osc: this.osc.map((o) => ({ el: o.el, g: o.g, escala: o.escala, pos: o.pos })), oscN: this.oscN, oscTdiv: this.oscTdiv, oscTrig: this.oscTrig, oscNivel: this.oscNivel, projeto: this.projetoFolhas || undefined }; },
+        dados() { return { formato: 'simulador-falstad-spice', versao: 1, els: this.ed.raiz.map((e) => { const c = Object.assign({}, e); delete c._fase; return c; }), dt: this.dt, dtAuto: !!this.dtAuto, perfTrilhas: this.perfTrilhas || undefined, perfLivres: this.perfLivres || undefined, perfLivre: this.perfLivre || undefined, velocidade: this.velocidade, osc: this.oscs[0].dados().tracos, oscN: this.oscN, oscTdiv: this.oscTdiv, oscTrig: this.oscTrig, oscNivel: this.oscNivel,
+            oscJanelas: this.oscs.length > 1 ? this.oscs.slice(1).map((o) => Object.assign(o.dados(), { jan: { x: o.janela.offsetLeft, y: o.janela.offsetTop, w: o.janela.offsetWidth, h: o.janela.offsetHeight } })) : undefined, projeto: this.projetoFolhas || undefined }; },
         /** Grava já (sem esperar) e avisa as outras abas abertas (placa em nova aba). */
         salvarAgora() { clearTimeout(this._g); salvarLS(CHAVE_CIRCUITO, this.dados()); this.avisarAbas(); },
         /** Sincroniza o circuito entre abas (ex.: a placa aberta numa aba nova): quem muda manda, as outras aplicam. */
@@ -1688,11 +1633,13 @@ void loop() {
             this.mostrarPasso();
             $('#velocidade').value = this.velocidade;
             this.oscTdiv = d.oscTdiv || 'auto'; this.oscTrig = d.oscTrig || 'livre'; this.oscNivel = d.oscNivel || '';
-            $('#osc-tdiv').value = this.oscTdiv; $('#osc-trig').value = this.oscTrig; $('#osc-nivel').value = this.oscNivel;
             this.ed.selecionarSo(null); this.selecionou(null);
             this.reiniciar();
-            this.osc = [];
-            (d.osc || []).forEach((o) => { const el = this.plano().find((e) => e.id === o.el); if (el) this.adicionarOsc(el, o.g, { idPlano: o.el, escala: o.escala || 'auto', pos: o.pos || 0 }); });
+            // osciloscópio principal (formato antigo: osc = lista de traços) e janelas extras (oscJanelas)
+            this.oscs.slice(1).forEach((o) => o.janela && o.janela.remove()); this.oscs = [this.oscs[0]]; this._oscAtivo = this.oscs[0];
+            this.carregarOsc(this.oscs[0], { tracos: d.osc || [], tdiv: d.oscTdiv, trig: d.oscTrig, nivel: d.oscNivel });
+            (d.oscJanelas || []).forEach((j) => this.novaJanelaOsc(j));
+            this.ativarOsc(this.oscs[0]);
             this.listarOsc();
             this.enquadrar();
             if (!silencioso) this.guardar();

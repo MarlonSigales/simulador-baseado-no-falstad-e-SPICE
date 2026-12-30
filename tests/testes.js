@@ -1855,6 +1855,16 @@ teste('Trilha arrastada (manual) que termina na borda junto da faixa da rede man
     const v = PF_.verificar(p1); ok(!v.abertas.length && !v.curtos.length, v.abertas.concat(v.curtos).join('; '));
 });
 
+teste('Osciloscópio: unidades dos sinais matemáticos, escala 1-2-5 e medidas', () => {
+    const O = require('../js/osciloscopio.js');
+    ok(O.unidadeOp('V', '-', 'V') === 'V' && O.unidadeOp('V', '*', 'A') === 'W' && O.unidadeOp('V', '/', 'A') === 'Ω' && O.unidadeOp('V', '/', 'V') === '', 'unidades');
+    ok(O.escalaAuto(3.9) === 1 && O.escalaAuto(4.1) === 2 && O.escalaAuto(15) === 5, 'escala');
+    const d = Array.from({ length: 1000 }, (_, i) => Math.sin(2 * Math.PI * 50 * i * 1e-4));
+    const m = O.medidas(d, 1e-4);
+    ok(Math.abs(m.pp - 2) < 1e-3 && Math.abs(m.rms - Math.SQRT1_2) < 1e-2 && Math.abs(m.freq - 50) < 1, JSON.stringify(m));
+    ok(O.OPS['/'](1, 0) !== O.OPS['/'](1, 0), 'divisão por zero vira NaN');
+});
+
 teste('Exemplo placa de válvulas: LM2596 dá 5 V à ESP32 e aos relés; uma válvula por vez', () => {
     const ex = EXEMPLOS.find((e) => e.id === 'esp32-valvulas-12v'), els = comIds(ex.els, ex.ligar), net = Circuito.construir(els, lib()), m = new Motor(net), g = new MCU.Gerente();
     g.sincronizar(els); m.aoPasso = (mm) => g.passo(mm, net, mm.dtUlt);
